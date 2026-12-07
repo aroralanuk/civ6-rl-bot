@@ -1,0 +1,3 @@
+[submodule "third_party/CIVVIS"]
+	path = third_party/CIVVIS
+	url = https://github.com/MartinHalvorson/CIVVIS.git
