@@ -10,11 +10,19 @@
 # Usage: civvis-rl/scripts/fetch_civvis.sh [DEST]
 #   DEST defaults to <repo>/third_party/CIVVIS, i.e. it fills the submodule path
 #   that a superproject clone made without --recurse-submodules leaves empty.
-# Safe to re-run: exits 0 if DEST is already a checkout at the pin. It never
-# deletes, moves or overwrites anything. Settings come only from arguments.
+# A clean checkout at the pin is reused. A failed fetch leaves DEST untouched.
 set -euo pipefail
 
 die() { printf 'fetch_civvis: %s\n' "$*" >&2; exit 1; }
+
+at_pin() {
+  local dir=$1 top changes
+  # Git can answer for the superproject from an uninitialised submodule.
+  top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" &&
+    [[ $top -ef $dir && $(git -C "$dir" rev-parse --verify --quiet HEAD) == "$pin" ]] &&
+    changes="$(git --no-optional-locks -C "$dir" status --porcelain=v1 --untracked-files=no)" &&
+    [[ -z $changes ]]
+}
 
 (( $# <= 1 )) || die "usage: $0 [DEST]"
 
@@ -30,32 +38,40 @@ url="$(git config -f "$root/.gitmodules" submodule.third_party/CIVVIS.url)" \
 
 dest="${1:-$root/third_party/CIVVIS}"
 
-if [[ -d $dest ]]; then
-  # Inside an uninitialised submodule dir, git answers for the superproject, so
-  # only treat DEST as a checkout if its own toplevel is DEST (physical paths).
-  top="$(git -C "$dest" rev-parse --show-toplevel 2>/dev/null || true)"
-  if [[ -n $top && "$(cd "$top" && pwd -P)" == "$(cd "$dest" && pwd -P)" ]]; then
-    head="$(git -C "$dest" rev-parse --verify --quiet 'HEAD^{commit}' || true)"
-    if [[ $head == "$pin" ]]; then
-      echo "fetch_civvis: $dest already at pin $pin"
-      exit 0
-    fi
-    die "$dest is a git checkout at ${head:-<no commit>}, not pin $pin; leaving it untouched"
-  fi
-  [[ -z "$(ls -A "$dest")" ]] \
-    || die "$dest exists and is not empty; leaving it untouched (move it aside, then re-run)"
-elif [[ -e $dest ]]; then
-  die "$dest exists and is not a directory; leaving it untouched"
+if at_pin "$dest"; then
+  echo "fetch_civvis: $dest already at pin $pin"
+  exit 0
+fi
+if [[ -d $dest && ! -L $dest ]]; then
+  contents="$(ls -A -- "$dest")"
+  [[ -z $contents ]] || die "$dest must be empty or a clean checkout at $pin"
+  dest="$(cd -- "$dest" && pwd -P)"
+elif [[ -e $dest || -L $dest ]]; then
+  die "$dest exists and is not a regular directory"
 fi
 
-echo "fetch_civvis: fetching $url @ $pin into $dest"
-git clone --filter=tree:0 --no-checkout "$url" "$dest"
-git -C "$dest" sparse-checkout set --no-cone '/*' '!/docs/eval/'
-# Fetch the pin explicitly so it works even if no branch still contains it.
-git -C "$dest" fetch --quiet --filter=tree:0 origin "$pin"
-git -C "$dest" -c advice.detachedHead=false checkout --detach "$pin"
+parent="$(dirname -- "$dest")"
+name="$(basename -- "$dest")"
+mkdir -p -- "$parent"
+parent="$(cd -- "$parent" && pwd -P)"
+dest="$parent/$name"
+staging="$(mktemp -d "$parent/.civvis-fetch.XXXXXXXX")"
+trap 'rm -rf -- "$staging"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+checkout="$staging/$name"
 
-head="$(git -C "$dest" rev-parse HEAD)"
-[[ $head == "$pin" ]] || die "HEAD is $head after checkout, expected pin $pin"
+echo "fetch_civvis: fetching $url @ $pin into $dest"
+git clone --filter=tree:0 --no-checkout -- "$url" "$checkout"
+git -C "$checkout" sparse-checkout set --no-cone '/*' '!/docs/eval/'
+git -C "$checkout" fetch --quiet --filter=tree:0 origin "$pin"
+git -C "$checkout" -c advice.detachedHead=false checkout --detach "$pin"
+at_pin "$checkout" || die "checkout did not produce clean CIVVIS source at $pin"
+
+# Move by basename into the parent so Git's empty submodule directory can be
+# replaced by a single rename. A concurrent fetch may have already done it.
+if ! mv -- "$checkout" "$parent/"; then
+  at_pin "$dest" || die "cannot install checkout at $dest"
+fi
 echo "fetch_civvis: $dest is at pin $pin"
 du -sh "$dest"

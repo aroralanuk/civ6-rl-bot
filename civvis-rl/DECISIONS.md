@@ -6,13 +6,12 @@ Each entry gives the decision, the evidence behind it and how to reverse it. "Ph
 
 - **Decision:** link CIVVIS `0e087d42e7e21ccba2bf941a528bf305fc9da50f` (2026-12-06, #6794; crate version 0.6.0, `git describe` v0.6.0-5387-g0e087d42e) with feature `closed-experiments`, and never patch it. CIVVIS's own contributor workflow (`tools/civvis_collab.py`, its `AGENTS.md`/`CLAUDE.md`) is not followed.
 - **Evidence:** the user's pin amendment to the Step 1 brief.
-- **Guard:** `crates/env/tests/pin.rs::civvis_is_pinned` checks the checked-out HEAD of `third_party/CIVVIS` and `manifests/civvis_pin.txt`.
+- **Guard:** `crates/env/tests/pin.rs::civvis_is_pinned` checks the CIVVIS gitlink, the checked-out HEAD and tracked files, and `manifests/civvis_pin.txt`.
 
 ## D2. CIVVIS is a git submodule, populated cheaply by `fetch_civvis.sh` (2026-12-10)
 
-- **Decision:** the repository tracks CIVVIS as a submodule at `third_party/CIVVIS` (bootstrap commit `b481ef1`), and its gitlink is the pin. The plan assumed a gitignored clone, so `third_party/` is **not** in `.gitignore`. A full submodule clone costs about 31 GB (measured on the submodule git dir). `scripts/fetch_civvis.sh` instead fills the submodule path with a treeless clone and a sparse checkout that skips `docs/eval/` (617 MB), then checks out the pin.
+- **Decision:** the repository tracks the CIVVIS gitlink at `third_party/CIVVIS` (bootstrap commit `b481ef1`). `.gitignore` excludes untracked files under `third_party/`. A full submodule clone costs about 31 GB (measured on the submodule git dir). `scripts/fetch_civvis.sh` stages a treeless clone at the pin, skips `docs/eval/` in the sparse checkout (617 MB), and publishes the checkout after it succeeds.
 - **Consequence:** CIVVIS's own `civvis_orders` bin tests read `docs/eval/2026-11-05-same-turn-wall-handoff.native.json` with `include_str!` (`src/bin/civvis_orders/same_turn_wall_handoff_tests.rs:138`), so `cargo test` or `--all-targets` *of CIVVIS itself* does not compile on the sparse tree. The wrapper only links CIVVIS as a library, and `cargo check --lib` passes on the sparse tree. CIVVIS's own test suite is not part of this workflow.
-- **Reverse:** to go back to an untracked clone, remove the submodule, add `third_party/` to `.gitignore` and keep using `fetch_civvis.sh`.
 
 ## D3. Lockfile seeded from CIVVIS's (2026-12-10)
 
@@ -23,7 +22,7 @@ Each entry gives the decision, the evidence behind it and how to reverse it. "Ph
 ## D4. Toolchain 1.97.1
 
 - **Decision:** `civvis-rl/rust-toolchain.toml` pins `1.97.1`, the compiler Phase 0 used.
-- **Caveat:** rustup looks for toolchain files from the *current directory* upwards. The plan's commands run from the repository root with `--manifest-path`, so they use the caller's default toolchain, which is 1.97.1 on the measurement machine. Run from inside `civvis-rl/` to get the pin enforced.
+- **Usage:** run Cargo from inside `civvis-rl/` so rustup selects 1.97.1. From the repository root, use `cargo +1.97.1 test --manifest-path civvis-rl/Cargo.toml --locked`.
 
 ## D5. Blind seeds re-drawn to `20100..=20199` (2026-12-07)
 

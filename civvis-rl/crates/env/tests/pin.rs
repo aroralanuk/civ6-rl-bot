@@ -5,12 +5,33 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use civvis::ai::{AdvancedAi, Ai, BasicAi, RandomAi};
+use civvis::game::Game;
+
 const PIN: &str = "0e087d42e7e21ccba2bf941a528bf305fc9da50f";
 
 #[test]
 fn civvis_is_pinned() {
-    assert_eq!(git_head(&repo("third_party/CIVVIS")), PIN);
-    // `fetch_civvis.sh` checks out whatever this file names.
+    let checkout = repo("third_party/CIVVIS");
+    assert!(
+        git(&checkout, &["rev-parse", "--show-prefix"]).is_empty(),
+        "{} is not a checkout of its own",
+        checkout.display()
+    );
+    assert_eq!(git(&checkout, &["rev-parse", "HEAD"]), PIN);
+    let changes = git(
+        &checkout,
+        &["status", "--porcelain=v1", "--untracked-files=no"],
+    );
+    assert!(
+        changes.is_empty(),
+        "tracked CIVVIS files differ from the pinned commit:\n{changes}"
+    );
+    assert_eq!(
+        git(&repo("."), &["rev-parse", "HEAD:third_party/CIVVIS"]),
+        PIN,
+        "the CIVVIS submodule gitlink disagrees with the pin"
+    );
     assert_eq!(
         read(&repo("manifests/civvis_pin.txt")).trim(),
         PIN,
@@ -22,18 +43,13 @@ fn civvis_is_pinned() {
 fn shared_lock_versions_match_civvis() {
     let theirs = lock_versions(&repo("third_party/CIVVIS/Cargo.lock"));
     let ours = lock_versions(&repo("civvis-rl/Cargo.lock"));
-    // CIVVIS has no dev-dependencies, so its whole graph must be in our lock;
-    // otherwise the comparison below could pass by having nothing to compare.
-    for name in theirs.keys() {
-        assert!(
-            ours.contains_key(name),
-            "{name} from CIVVIS's lock is missing from ours"
+    // CIVVIS has no dev-dependencies, so its whole graph is in the wrapper lock.
+    for (name, versions) in &theirs {
+        assert_eq!(
+            ours.get(name),
+            Some(versions),
+            "{name} is missing or drifted from CIVVIS's lock"
         );
-    }
-    for (name, ours) in ours {
-        if let Some(v) = theirs.get(&name) {
-            assert_eq!(&ours, v, "{name} drifted from CIVVIS's lock");
-        }
     }
 }
 
@@ -50,8 +66,11 @@ fn splits_are_valid_and_disjoint() {
 #[test]
 fn game_and_controllers_are_send() {
     fn send<T: Send>() {}
-    send::<civvis::game::Game>();
-    send::<Box<dyn civvis::ai::Ai + Send>>();
+    send::<Game>();
+    send::<Box<dyn Ai + Send>>();
+    send::<AdvancedAi>();
+    send::<BasicAi>();
+    send::<RandomAi>();
 }
 
 /// A path relative to the repository root.
@@ -65,39 +84,23 @@ fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
 }
 
-fn git_head(dir: &Path) -> String {
-    let git = |args: &[&str]| {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(args)
-            .output()
-            .expect("spawn git");
-        assert!(
-            out.status.success(),
-            "git {args:?} in {}: {}",
-            dir.display(),
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8(out.stdout)
-            .expect("git prints UTF-8")
-            .trim()
-            .to_owned()
-    };
-    // An uninitialised submodule directory has no repository of its own, and
-    // `git -C` would quietly answer with the superproject's HEAD instead.
-    let top = PathBuf::from(git(&["rev-parse", "--show-toplevel"]));
-    let canon = |p: &Path| {
-        p.canonicalize()
-            .unwrap_or_else(|e| panic!("canonicalize {}: {e}", p.display()))
-    };
-    assert_eq!(
-        canon(&top),
-        canon(dir),
-        "{} is not a git checkout of its own",
-        dir.display()
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .args(["--no-optional-locks", "-C"])
+        .arg(dir)
+        .args(args)
+        .output()
+        .expect("spawn git");
+    assert!(
+        out.status.success(),
+        "git {args:?} in {}: {}",
+        dir.display(),
+        String::from_utf8_lossy(&out.stderr)
     );
-    git(&["rev-parse", "HEAD"])
+    String::from_utf8(out.stdout)
+        .expect("git prints UTF-8")
+        .trim_end()
+        .to_owned()
 }
 
 /// Package name → every version of it in a `Cargo.lock`. A plain line scan for
