@@ -3,3 +3,20 @@ docs/*
 experiments/*
 research/*
 skills-lock.json
+
+# Clean-room hygiene (handoff 0.1): no Civ VI data, saves, binaries, model
+# weights or private seeds in git.
+.game_data/
+.venv/
+target/
+artifacts/
+*.Civ6Save
+*.sqlite
+*.dll
+*.pt
+*.npz
+.env
+private_eval_seeds/
+
+# Keep local third-party files out of Git. The CIVVIS gitlink is tracked.
+/third_party/
