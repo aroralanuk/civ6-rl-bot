@@ -1,0 +1,16 @@
+[workspace]
+# Later members are added by the task that creates them (golden: Task 5,
+# domination: Task 6, py: Task 12, ttm: Task 16), so every task builds cleanly.
+members = ["crates/env"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.97.1"
+publish = false
+
+# Copied from third_party/CIVVIS/Cargo.toml:225-229 so wrapper throughput is
+# measured under the same codegen as CIVVIS's own numbers.
+[profile.release]
+lto = "thin"
+codegen-units = 1

@@ -3,3 +3,24 @@ docs/*
 experiments/*
 research/*
 skills-lock.json
+
+# Clean-room hygiene (handoff 0.1): no Civ VI data, saves, binaries, model
+# weights or private seeds in git.
+.game_data/
+.venv/
+target/
+artifacts/
+*.Civ6Save
+*.sqlite
+*.dll
+*.pt
+*.npz
+.env
+private_eval_seeds/
+
+# civvis-rl build and tool outputs. `third_party/` is deliberately absent:
+# CIVVIS is a tracked submodule there, and its gitlink is the pin.
+civvis-rl/target/
+experiments/*/target/
+civvis-rl/.venv/
+civvis-rl/fuzz/artifacts/

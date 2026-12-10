@@ -1,0 +1,12 @@
+[package]
+name = "civvis-env"
+version = "0.1.0"
+description = "Generic batched environment core over pinned CIVVIS; knows nothing about Domination"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+civvis = { path = "../../../third_party/CIVVIS", features = ["closed-experiments"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
