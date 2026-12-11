@@ -4,3 +4,5 @@
 //! refusals, hashing, seeding, the batched pool and the buffer layout, and it
 //! knows nothing about Domination. `civvis-rl/CONTRACT.md` is the spec.
 #![forbid(unsafe_code)]
+
+pub mod config;
