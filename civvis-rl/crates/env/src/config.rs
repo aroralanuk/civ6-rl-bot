@@ -2,6 +2,8 @@
 
 use civvis::ai::{AdvancedAi, Ai};
 use civvis::game::{Game, GameOptions, VictoryConditions};
+use civvis::leader_roster;
+use civvis::rules::Rules;
 use civvis::setup::MapScript;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -46,6 +48,18 @@ pub enum ConfigError {
     VictoryParse(String),
     #[error("unknown CIVVIS map script {0:?}")]
     MapScript(String),
+    #[error("a CIVVIS game requires at least one major player")]
+    NoMajorPlayers,
+    #[error("invalid CIVVIS map dimensions {width}×{height} for {players} major players")]
+    MapDimensions {
+        width: i32,
+        height: i32,
+        players: usize,
+    },
+    #[error("unknown CIVVIS game speed {0:?}")]
+    Speed(String),
+    #[error("civilization {civ:?} is unavailable for CIVVIS seat {seat}")]
+    Civilization { seat: usize, civ: String },
 }
 
 impl EnvConfig {
@@ -74,8 +88,8 @@ impl EnvConfig {
     ///
     /// # Panics
     ///
-    /// Panics if the map script or victory list is invalid. Use [Self::build]
-    /// to handle these errors and validate the seat assignments.
+    /// Panics if validation fails. [Self::build] reports configuration errors
+    /// and checks the generated seat assignments.
     pub fn game_options(&self, seed: u64) -> GameOptions {
         self.try_game_options(seed)
             .expect("invalid CIVVIS game options")
@@ -85,8 +99,8 @@ impl EnvConfig {
     ///
     /// # Panics
     ///
-    /// CIVVIS requires valid native settings such as a supported game speed
-    /// and can panic during world generation if those requirements are violated.
+    /// CIVVIS world generation may panic if the chosen script cannot place
+    /// the requested major players on the map.
     pub fn build(&self, seed: u64) -> Result<Game, ConfigError> {
         let game = Game::new_with(self.try_game_options(seed)?);
         let expected = game.players.len();
@@ -106,6 +120,21 @@ impl EnvConfig {
     }
 
     fn try_game_options(&self, seed: u64) -> Result<GameOptions, ConfigError> {
+        if self.players == 0 {
+            return Err(ConfigError::NoMajorPlayers);
+        }
+        let tiles = self.width.checked_mul(self.height);
+        if self.width <= 0
+            || self.height <= 0
+            || tiles.is_none_or(|count| (count as usize) < self.players)
+        {
+            return Err(ConfigError::MapDimensions {
+                width: self.width,
+                height: self.height,
+                players: self.players,
+            });
+        }
+
         let mut options = GameOptions::new(
             self.players,
             self.width,
@@ -117,14 +146,37 @@ impl EnvConfig {
         options.barbarians = self.barbarians;
         options.map_script = MapScript::from_id(&self.map_script)
             .ok_or_else(|| ConfigError::MapScript(self.map_script.clone()))?;
-        options.speed.clone_from(&self.speed);
-        options.civs.clone_from(&self.civs);
         options.victory_conditions =
             VictoryConditions::parse(&self.victory).map_err(ConfigError::VictoryParse)?;
+        if !Rules::shared().speeds.contains_key(&self.speed) {
+            return Err(ConfigError::Speed(self.speed.clone()));
+        }
+        options.speed.clone_from(&self.speed);
+        options.civs.clone_from(&self.civs);
+        validate_civilizations(&options)?;
         // CIVVIS's default empty human_seats and handicap_exempt sets keep
         // learner and AI seats under the same game rules.
         Ok(options)
     }
+}
+
+fn validate_civilizations(options: &GameOptions) -> Result<(), ConfigError> {
+    if options.players == 2 && options.map_script.scenario_civs().is_some() {
+        return Ok(());
+    }
+
+    let pool = options.leader_pool.available_or_default();
+    for (seat, civ) in options.civs.iter().take(options.players).enumerate() {
+        if !civ.is_empty()
+            && !leader_roster::entry(civ).is_some_and(|entry| entry.available && entry.pool == pool)
+        {
+            return Err(ConfigError::Civilization {
+                seat,
+                civ: civ.clone(),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Reads the Phase 0 diagnostics from a game, including its JSON byte size.

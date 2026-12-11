@@ -1,4 +1,4 @@
-use civvis::setup::MapScript;
+use civvis::setup::{battlefield_sizes, MapScript};
 use civvis_env::config::{readback, ConfigError, EnvConfig, SeatKind};
 use serde_json::json;
 
@@ -133,6 +133,10 @@ fn free_cities_are_identified_with_city_states_and_barbarians_enabled() {
     config.seats.extend([SeatKind::Basic, SeatKind::Random]);
 
     let game = config.build(TRAIN_SEED).unwrap();
+    assert_eq!(
+        (game.map.width, game.map.height, game.map.tiles.len()),
+        (44, 26, 1_144)
+    );
     assert_eq!(game.players.len(), 5);
     assert!(game.players[3].is_free_city);
     assert!(game.players[4].is_barbarian);
@@ -164,4 +168,94 @@ fn build_rejects_an_unknown_or_empty_victory_list() {
             Err(ConfigError::VictoryParse(_))
         ));
     }
+}
+
+#[test]
+fn build_rejects_an_unknown_speed() {
+    let mut config = EnvConfig::micro_duel();
+    config.speed = "onlien".into();
+    assert!(
+        matches!(config.build(TRAIN_SEED), Err(ConfigError::Speed(speed)) if speed == "onlien")
+    );
+}
+
+#[test]
+fn build_rejects_invalid_map_dimensions() {
+    let mut config = EnvConfig::micro_duel();
+    for (width, height) in [(0, 18), (28, -1), (i32::MAX, 2)] {
+        config.width = width;
+        config.height = height;
+        assert!(matches!(
+            config.build(TRAIN_SEED),
+            Err(ConfigError::MapDimensions { width: w, height: h, players: 2 }) if (w, h) == (width, height)
+        ));
+    }
+}
+
+#[test]
+fn build_rejects_a_map_with_fewer_tiles_than_majors() {
+    let mut config = EnvConfig::micro_duel();
+    config.width = 1;
+    config.height = 1;
+    assert!(matches!(
+        config.build(TRAIN_SEED),
+        Err(ConfigError::MapDimensions {
+            width: 1,
+            height: 1,
+            players: 2
+        })
+    ));
+}
+
+#[test]
+fn build_rejects_a_game_without_major_players() {
+    let mut config = EnvConfig::micro_duel();
+    config.players = 0;
+    config.seats = vec![SeatKind::Advanced];
+    assert!(matches!(
+        config.build(TRAIN_SEED),
+        Err(ConfigError::NoMajorPlayers)
+    ));
+}
+
+#[test]
+fn build_rejects_an_unavailable_civilization() {
+    let mut config = EnvConfig::micro_duel();
+    config.civs[0] = "Rmoe".into();
+    assert!(matches!(
+        config.build(TRAIN_SEED),
+        Err(ConfigError::Civilization { seat: 0, civ }) if civ == "Rmoe"
+    ));
+}
+
+#[test]
+fn build_allows_the_stock_roster_to_fill_unspecified_civilizations() {
+    let mut config = EnvConfig::micro_duel();
+    config.civs.clear();
+
+    let game = config.build(TRAIN_SEED).unwrap();
+    assert_eq!(
+        game.players
+            .iter()
+            .filter(|player| !player.is_minor)
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn build_honors_a_scenario_roster() {
+    let size = battlefield_sizes()
+        .into_iter()
+        .find(|size| size.script == MapScript::Trafalgar)
+        .unwrap();
+    let mut config = EnvConfig::micro_duel();
+    config.map_script = size.script.id().into();
+    config.width = size.width;
+    config.height = size.height;
+    config.civs[0] = "unavailable-in-a-world-game".into();
+
+    let game = config.build(TRAIN_SEED).unwrap();
+    assert_eq!(game.players[0].civ, "England");
+    assert_eq!(game.players[1].civ, "France");
 }
