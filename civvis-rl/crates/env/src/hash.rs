@@ -63,15 +63,19 @@ pub fn replay(
     for (index, (seat, action)) in log.iter().enumerate() {
         game.apply(*seat, action).map_err(|error| (index, error))?;
     }
+    finish_turn_cap(&mut game, fog_memory);
+    Ok(game)
+}
 
+/// Gives a game past its turn cap the result native `run_game` records (C3):
+/// the empty controller list plays no turn and calls `finish_at_turn_limit`
+/// (`src/ai.rs:871`, `src/game/victory.rs:799-825`). That entry point also
+/// turns fog memory off, so `fog_memory` is restored.
+pub fn finish_turn_cap(game: &mut Game, fog_memory: bool) {
     if game.winner.is_none() && game.turn > game.max_turns {
-        // Past the cap, the native loop only finalizes the result. The empty
-        // controller list disables fog memory, so restore the requested mode.
-        run_game::<BasicAi>(&mut game, &mut []);
+        run_game::<BasicAi>(game, &mut []);
         game.set_fog_memory(fog_memory);
     }
-
-    Ok(game)
 }
 
 fn fnv1a(bytes: impl IntoIterator<Item = u8>) -> u64 {

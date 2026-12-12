@@ -1,0 +1,345 @@
+//! One CIVVIS game played step by step: learner seats yield, every other seat
+//! plays as in `run_game_observed` (`src/ai.rs:848-873`).
+
+use civvis::game::{Action, Game};
+use thiserror::Error;
+
+use crate::config::EnvConfig;
+use crate::controller::Seat;
+use crate::hash::finish_turn_cap;
+use crate::plugin::{DecisionCtx, EndCause, JudgeState, MenuOutcome, Outcome, Profile, TurnState};
+
+/// What a reset or step leaves pending.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Status {
+    /// The learner seat to act; `None` once the episode is over.
+    pub seat: Option<usize>,
+    /// The step's action was refused and changed nothing (C10).
+    pub refused: bool,
+    /// The game has a result, or a stall or the judge ended the episode (C3).
+    pub terminated: bool,
+    /// `EnvConfig::max_decisions` ended the episode; never with `terminated` (C3).
+    pub truncated: bool,
+    pub outcomes: Option<Vec<Outcome>>,
+    /// Per player: `JudgeState::reward` unless the step was refused, plus the
+    /// outcome's reward once the episode is over.
+    pub rewards: Vec<f32>,
+}
+
+#[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
+pub enum StepError {
+    #[error("no learner decision is pending")]
+    NotAwaitingDecision,
+    #[error("candidate index {index} is out of range for {count} candidates")]
+    IndexOutOfRange { index: usize, count: usize },
+}
+
+/// A single CIVVIS game behind the learner's step API.
+pub struct Env {
+    cfg: EnvConfig,
+    profile: Profile,
+    /// `None` until the first reset.
+    episode: Option<Episode>,
+}
+
+// The batched pool moves envs between worker threads.
+const _: () = {
+    const fn assert_send<T: Send>() {}
+    assert_send::<Env>();
+};
+
+impl Env {
+    pub fn new(cfg: EnvConfig, profile: Profile) -> Self {
+        Self {
+            cfg,
+            profile,
+            episode: None,
+        }
+    }
+
+    /// Starts a game on `seed` and plays it to the first learner decision.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `EnvConfig::build` rejects the configuration.
+    pub fn reset(&mut self, seed: u64) -> Status {
+        let episode = self
+            .episode
+            .insert(Episode::new(&self.cfg, &self.profile, seed));
+        let stop = episode.advance(&self.cfg, &self.profile);
+        episode.status(false, stop)
+    }
+
+    /// Applies candidate `index` for the pending learner seat, then plays on to
+    /// the next learner decision or the end of the episode.
+    pub fn step(&mut self, index: usize) -> Result<Status, StepError> {
+        let Self {
+            cfg,
+            profile,
+            episode,
+        } = self;
+        expect_reset(episode.as_mut()).step(index, cfg, profile)
+    }
+
+    /// The pending decision's menu; empty when no decision is pending.
+    pub fn candidates(&self) -> &[Action] {
+        &expect_reset(self.episode.as_ref()).cands
+    }
+
+    pub fn game(&self) -> &Game {
+        &expect_reset(self.episode.as_ref()).game
+    }
+
+    pub fn seed(&self) -> u64 {
+        expect_reset(self.episode.as_ref()).seed
+    }
+}
+
+fn expect_reset<T>(episode: Option<T>) -> T {
+    episode.expect("Env::reset must run before the env is used")
+}
+
+/// Everything one reset creates; the next reset replaces it whole.
+struct Episode {
+    seed: u64,
+    game: Game,
+    seats: Vec<Seat>,
+    judge: Box<dyn JudgeState>,
+    turn: TurnState,
+    /// Non-empty exactly while `turn.seat` has a decision pending.
+    cands: Vec<Action>,
+    view: Option<Game>,
+    /// Learner steps this episode, refused ones included.
+    decisions: u32,
+    /// The log length the judge has observed.
+    observed: usize,
+}
+
+/// Where `advance` stopped.
+enum Stop {
+    Decision,
+    End {
+        cause: EndCause,
+        outcomes: Option<Vec<Outcome>>,
+    },
+}
+
+impl Episode {
+    fn new(cfg: &EnvConfig, profile: &Profile, seed: u64) -> Self {
+        let mut game = cfg
+            .build(seed)
+            .unwrap_or_else(|error| panic!("invalid EnvConfig: {error}"));
+        // C14: fog memory always on, war ledger always off.
+        game.set_fog_memory(true);
+        game.set_war_ledger(false);
+        let seats = cfg
+            .seats
+            .iter()
+            .enumerate()
+            .map(|(seat, &kind)| Seat::new(kind, cfg, seed, seat))
+            .collect();
+        let judge = profile.judge.start(&game, cfg);
+        let mut episode = Self {
+            seed,
+            game,
+            seats,
+            judge,
+            // Turn 0 precedes CIVVIS's first turn, so the first learner
+            // seat-turn starts fresh.
+            turn: TurnState::default(),
+            cands: Vec::new(),
+            view: None,
+            decisions: 0,
+            observed: 0,
+        };
+        episode.observe();
+        episode
+    }
+
+    fn step(
+        &mut self,
+        index: usize,
+        cfg: &EnvConfig,
+        profile: &Profile,
+    ) -> Result<Status, StepError> {
+        let count = self.cands.len();
+        if count == 0 {
+            return Err(StepError::NotAwaitingDecision);
+        }
+        let action = self
+            .cands
+            .get(index)
+            .cloned()
+            .ok_or(StepError::IndexOutOfRange { index, count })?;
+        self.turn.orders += 1;
+        self.decisions += 1;
+        let applied = self.play(action);
+        self.observe();
+        let stop = self.advance(cfg, profile);
+        Ok(self.status(!applied, stop))
+    }
+
+    /// The `run_game_observed` loop (`src/ai.rs:859-871`), stopping at the next
+    /// learner decision or at the end of the episode.
+    fn advance(&mut self, cfg: &EnvConfig, profile: &Profile) -> Stop {
+        let cause = loop {
+            if self.game.is_finished() {
+                break EndCause::Finished;
+            }
+            if self.game.turn > self.game.max_turns {
+                finish_turn_cap(&mut self.game, true);
+                break EndCause::TurnCap;
+            }
+            if let Some(outcomes) = self.judge.end(&self.game, EndCause::Continuing) {
+                return self.ended(EndCause::Continuing, Some(outcomes));
+            }
+            let seat = self.game.current;
+            match &mut self.seats[seat] {
+                Seat::Ai(ai) => {
+                    ai.take_turn(&mut self.game, seat);
+                    if self.game.winner.is_none() && self.game.current == seat {
+                        let _ = self.game.apply(seat, &Action::EndTurn);
+                    }
+                }
+                // Eliminated at its own turn start (e.g. a loyalty flip), with no
+                // city or unit left (`src/game/victory.rs:669-685`): end the turn
+                // as the native loop does, so the episode ends on this step.
+                Seat::Learner if !self.game.players[seat].alive => {
+                    let _ = self.game.apply(seat, &Action::EndTurn);
+                }
+                Seat::Learner if (self.turn.seat, self.turn.turn) != (seat, self.game.turn) => {
+                    self.turn = TurnState {
+                        seat,
+                        turn: self.game.turn,
+                        ..TurnState::default()
+                    };
+                    self.refresh_view(profile);
+                    let actions = profile.menu.auto_actions(&self.ctx(cfg));
+                    for action in actions {
+                        self.play(action);
+                    }
+                }
+                Seat::Learner => {
+                    if cfg.max_decisions != 0 && self.decisions >= cfg.max_decisions {
+                        break EndCause::DecisionLimit;
+                    }
+                    self.refresh_view(profile);
+                    let mut cands = std::mem::take(&mut self.cands);
+                    cands.clear();
+                    let menu = profile.menu.candidates(&self.ctx(cfg), &mut cands);
+                    self.cands = cands;
+                    if menu == MenuOutcome::Stall {
+                        break EndCause::Stall(seat);
+                    }
+                    // Never offer an empty menu (Review Focus 1); the batched
+                    // pool contains the panic.
+                    assert!(
+                        !self.cands.is_empty(),
+                        "empty menu for seat {seat} on turn {} of seed {}",
+                        self.game.turn,
+                        self.seed
+                    );
+                    if !profile.menu.auto_single() || self.cands.len() != 1 {
+                        return Stop::Decision;
+                    }
+                    // A refused lone candidate would be re-offered forever: a hang
+                    // the batched pool cannot contain, where a panic it can (C11).
+                    let only = self.cands.remove(0);
+                    if !self.play(only.clone()) {
+                        panic!(
+                            "auto-single {only:?} refused for seat {seat} on turn {} of seed {}",
+                            self.game.turn, self.seed
+                        );
+                    }
+                }
+            }
+            self.observe();
+        };
+        let outcomes = self.judge.end(&self.game, cause);
+        self.ended(cause, outcomes)
+    }
+
+    /// No decision is pending once the episode is over.
+    fn ended(&mut self, cause: EndCause, outcomes: Option<Vec<Outcome>>) -> Stop {
+        self.cands.clear();
+        Stop::End { cause, outcomes }
+    }
+
+    /// Applies `action` for the learner seat and records it on the seat-turn.
+    fn play(&mut self, action: Action) -> bool {
+        #[cfg(feature = "audit")]
+        let before = crate::hash::gameplay_hash(&self.game);
+        match self.game.apply(self.turn.seat, &action) {
+            Ok(()) => {
+                if let Action::Produce { city, .. } = action {
+                    self.turn.produced.push(city);
+                }
+                true
+            }
+            Err(_) => {
+                #[cfg(feature = "audit")]
+                assert_eq!(
+                    before,
+                    crate::hash::gameplay_hash(&self.game),
+                    "C10: refused {action:?} changed the game"
+                );
+                self.turn.refused.push(action);
+                false
+            }
+        }
+    }
+
+    /// Feeds the judge the log entries appended since its last observation.
+    fn observe(&mut self) {
+        let applied: Vec<_> = self.game.log.since(self.observed).cloned().collect();
+        self.observed = self.game.log.len();
+        self.judge.observe(&self.game, &applied);
+    }
+
+    fn refresh_view(&mut self, profile: &Profile) {
+        self.view = profile
+            .wants_view()
+            .then(|| self.game.player_decision_view(self.turn.seat));
+    }
+
+    fn ctx<'a>(&'a self, cfg: &'a EnvConfig) -> DecisionCtx<'a> {
+        DecisionCtx {
+            game: &self.game,
+            view: self.view.as_ref(),
+            seat: self.turn.seat,
+            turn: &self.turn,
+            cfg,
+        }
+    }
+
+    /// The one place a [`Status`] is built.
+    fn status(&mut self, refused: bool, stop: Stop) -> Status {
+        let mut rewards: Vec<f32> = (0..self.game.players.len())
+            .map(|seat| {
+                if refused {
+                    0.0
+                } else {
+                    self.judge.reward(&self.game, seat)
+                }
+            })
+            .collect();
+        let (seat, terminated, truncated, outcomes) = match stop {
+            Stop::Decision => (Some(self.turn.seat), false, false, None),
+            Stop::End { cause, outcomes } => {
+                let truncated = cause == EndCause::DecisionLimit;
+                (None, !truncated, truncated, outcomes)
+            }
+        };
+        for (reward, outcome) in rewards.iter_mut().zip(outcomes.iter().flatten()) {
+            *reward += outcome.reward;
+        }
+        Status {
+            seat,
+            refused,
+            terminated,
+            truncated,
+            outcomes,
+            rewards,
+        }
+    }
+}
