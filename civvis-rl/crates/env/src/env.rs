@@ -217,7 +217,10 @@ impl Episode {
                     let actions = profile.menu.auto_actions(&self.ctx(cfg));
                     for action in actions {
                         self.play(action);
+                        self.observe();
                     }
+                    // Skip the shared observation, including when there were no actions.
+                    continue;
                 }
                 Seat::Learner => {
                     if cfg.max_decisions != 0 && self.decisions >= cfg.max_decisions {

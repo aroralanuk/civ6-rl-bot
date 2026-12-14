@@ -220,6 +220,71 @@ fn eliminated_learner_ends_episode() {
     assert_eq!(status.rewards, [-1.0, 0.0, 0.0]);
 }
 
+/// Found the first capital and hand control to a second learner with no auto actions.
+struct FoundAndPass;
+
+impl MenuSource for FoundAndPass {
+    fn auto_actions(&self, ctx: &DecisionCtx<'_>) -> Vec<Action> {
+        if ctx.seat != 0 {
+            return vec![];
+        }
+        let found = ctx
+            .game
+            .legal_actions(0)
+            .into_iter()
+            .find(|a| matches!(a, Action::FoundCity { .. }))
+            .expect("initial settler can found a city");
+        vec![found, Action::EndTurn]
+    }
+
+    fn candidates(&self, ctx: &DecisionCtx<'_>, out: &mut Vec<Action>) -> MenuOutcome {
+        raw_profile().menu.candidates(ctx, out)
+    }
+}
+
+#[derive(Clone)]
+struct Observations(std::sync::mpsc::Sender<(usize, usize, usize)>);
+
+impl Judge for Observations {
+    fn start(&self, _: &Game, _: &EnvConfig) -> Box<dyn JudgeState> {
+        Box::new(self.clone())
+    }
+}
+
+impl JudgeState for Observations {
+    fn observe(&mut self, g: &Game, applied: &[(usize, Action)]) {
+        self.0
+            .send((g.current, g.cities.len(), applied.len()))
+            .unwrap();
+    }
+
+    fn end(&mut self, _: &Game, _: EndCause) -> Option<Vec<Outcome>> {
+        None
+    }
+
+    fn box_clone(&self) -> Box<dyn JudgeState> {
+        Box::new(self.clone())
+    }
+}
+
+#[test]
+fn judge_observes_each_automatic_action_once() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let profile = Profile {
+        menu: Arc::new(FoundAndPass),
+        judge: Arc::new(Observations(tx)),
+        ..raw_profile()
+    };
+    let cfg = config([SeatKind::Learner, SeatKind::Learner, SeatKind::Basic]);
+    let mut env = Env::new(cfg, profile);
+    assert_eq!(env.reset(100_001).seat, Some(1));
+    // (current seat, city count, new log entries) at reset, FoundCity, EndTurn.
+    assert_eq!(
+        rx.try_iter().collect::<Vec<_>>(),
+        [(0, 0, 0), (0, 1, 1), (1, 1, 1)]
+    );
+}
+
 /// Offers one action CIVVIS always refuses, to be applied without asking.
 struct LoneRefusedMenu;
 

@@ -122,8 +122,10 @@ pub trait Judge: Send + Sync {
 }
 
 pub trait JudgeState: Send {
-    /// Every log entry appended since the previous call: once at reset, then
-    /// after every learner step, AI seat-turn and automatic action.
+    /// Called once at reset, then after each learner step, AI seat-turn and
+    /// individual automatic action. Each call sees the game at that point and
+    /// only the log entries appended since the previous call. An empty
+    /// `auto_actions` list triggers no observation.
     fn observe(&mut self, g: &Game, applied: &[(usize, Action)]);
 
     /// `seat`'s reward for a step that was not refused.
