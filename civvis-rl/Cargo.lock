@@ -34,6 +34,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "civvis-golden"
+version = "0.1.0"
+dependencies = [
+ "civvis",
+ "civvis-env",
+ "serde_json",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"

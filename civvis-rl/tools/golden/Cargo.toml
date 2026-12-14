@@ -1,0 +1,15 @@
+[package]
+name = "civvis-golden"
+version = "0.1.0"
+description = "Native CIVVIS oracle for the Micro-Duel learner traces"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+civvis = { path = "../../../third_party/CIVVIS", features = ["closed-experiments"] }
+serde_json = "1"
+
+# The executable never links the wrapper. Only the hash agreement test does.
+[dev-dependencies]
+civvis-env = { path = "../../crates/env" }
