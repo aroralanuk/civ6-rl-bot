@@ -54,8 +54,8 @@ Each entry gives the decision, the evidence behind it and how to reverse it. "Ph
 
 - **Decision:** when the current seat is a learner that CIVVIS has eliminated (`players[seat].alive == false`), `Env::advance()` applies `EndTurn` for it and plays on. The learner is never offered that decision. With one learner, the episode therefore ends on the step that eliminated it. In self-play the other learner keeps playing, and the dead seat's outcome arrives when the episode ends.
 - **Evidence:** a loyalty flip at the start of a seat's own turn can take its last city, so CIVVIS marks it dead (`src/game/victory.rs:669`) while it is still `current`. `legal_actions` does not check `alive` and still lists 12 to 58 actions. With a passive learner (found the capital, then only `EndTurn`) against AdvancedAi at `max_turns = 100`, this happened on 5 of seeds `100100..=100199`: 100113, 100139, 100152, 100163 and 100188. CIVVIS's own loop also ends the turn of a seat that is still current (`src/ai.rs:866-868`).
-- **Guard:** `crates/env/tests/env_loop.rs::eliminated_learner_ends_episode`. Task 5 adds an independent golden trace on seed 100139.
-- **Open:** contract C2 says "Learner seats yield" with no exception. The amended wording is drafted in Task 5 of the plan and bumps the contract to `civvis-rl/2`.
+- **Guard:** `crates/env/tests/env_loop.rs::eliminated_learner_ends_episode`. The independent passive golden trace covers seed 100139.
+- **Contract:** `civvis-rl/2` records this rule in C2 and clarifies the terminal reward and raw capture-menu exceptions to C10.
 - **Reverse:** remove the dead-seat arm in `Env::advance()`, the matching rule in the `env_loop.rs` oracle, and the Task 5 trace.
 
 ## D11. An eliminated major scores a loss, even in a drawn game (2026-12-12)
@@ -64,6 +64,10 @@ Each entry gives the decision, the evidence behind it and how to reverse it. "Ph
 - **Evidence:** eliminating a seat does not end the game by itself under domination-only rules. On seeds 100139 and 100188 (setup as in D10) the learner dies on turns 84 and 83, and the game runs on to a turn-cap draw. Scoring those games as draws would reward dying the same as surviving.
 - **Guard:** `WinLossJudge` in `crates/env/src/raw.rs`, checked by `eliminated_learner_ends_episode`. Task 6 applies the same rule to `DominationJudge`.
 - **Reverse:** score by `winner` alone in both judges.
+
+## D13. Training rollouts and recovery (2026-12-12)
+
+- To regenerate the independent fixtures from `civvis-rl/`, use `cargo run --locked --release -p civvis-golden -- --seeds 100001,100002 --opponents advanced,basic,random --passive 100139:advanced --out tests/golden`. The random policy uses a 6% EndTurn draw and otherwise samples an unrefused order when possible.
 
 ## Go/no-go: PyO3 path vs Unix-socket fallback
 

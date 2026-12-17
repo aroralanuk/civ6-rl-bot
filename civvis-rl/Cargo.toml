@@ -1,7 +1,5 @@
 [workspace]
-# Later members are added by the task that creates them (golden: Task 5,
-# domination: Task 6, py: Task 12, ttm: Task 16), so every task builds cleanly.
-members = ["crates/env"]
+members = ["crates/env", "tools/golden"]
 resolver = "2"
 
 [workspace.package]
