@@ -1,0 +1,16 @@
+[package]
+name = "civvis-domination"
+version = "0.1.0"
+description = "Domination-specific rules and rewards over civvis-env"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+civvis = { path = "../../../third_party/CIVVIS", features = ["closed-experiments"] }
+civvis-env = { path = "../env" }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+civvis-env = { path = "../env", features = ["testing"] }
+serde_json = "1"

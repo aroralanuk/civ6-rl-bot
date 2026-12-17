@@ -15,3 +15,5 @@ thiserror = "2.0.20"
 [features]
 # Asserts that an action CIVVIS refuses leaves the gameplay hash unchanged (C10).
 audit = []
+# Allows integration fixtures to prepare a game before the judge sees it.
+testing = []

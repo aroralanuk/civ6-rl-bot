@@ -4,10 +4,11 @@
 use civvis::game::{Action, Game};
 use thiserror::Error;
 
-use crate::config::EnvConfig;
+use crate::config::{civvis_env_var, ConfigError, EnvConfig};
 use crate::controller::Seat;
 use crate::hash::finish_turn_cap;
 use crate::plugin::{DecisionCtx, EndCause, JudgeState, MenuOutcome, Outcome, Profile, TurnState};
+use crate::seed::SeedPolicy;
 
 /// What a reset or step leaves pending.
 #[derive(Clone, Debug, PartialEq)]
@@ -49,7 +50,19 @@ const _: () = {
 };
 
 impl Env {
+    /// Panics on a forbidden CIVVIS setting. Use [Self::try_new] for fallible setup.
     pub fn new(cfg: EnvConfig, profile: Profile) -> Self {
+        Self::try_new(cfg, profile).unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    pub fn try_new(cfg: EnvConfig, profile: Profile) -> Result<Self, ConfigError> {
+        if let Some(name) = civvis_env_var() {
+            return Err(ConfigError::CivvisEnvVar(name));
+        }
+        Ok(Self::new_validated(cfg, profile))
+    }
+
+    pub(crate) fn new_validated(cfg: EnvConfig, profile: Profile) -> Self {
         Self {
             cfg,
             profile,
@@ -61,13 +74,38 @@ impl Env {
     ///
     /// # Panics
     ///
-    /// Panics if `EnvConfig::build` rejects the configuration.
+    /// Panics on a locked seed or invalid config. See [Self::try_reset].
     pub fn reset(&mut self, seed: u64) -> Status {
+        self.try_reset(seed)
+            .unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    pub fn try_reset(&mut self, seed: u64) -> Result<Status, ConfigError> {
+        if !SeedPolicy::from_splits(0, false).permits(seed) {
+            return Err(ConfigError::BlindSeed(seed));
+        }
+        self.start(seed, |_| {})
+    }
+
+    /// Prepare a fixture before the judge, decision view and menu see the game.
+    /// Mutating a pending decision instead would leave all three stale.
+    #[cfg(feature = "testing")]
+    pub fn reset_with(&mut self, seed: u64, setup: impl FnOnce(&mut Game)) -> Status {
+        assert!(
+            SeedPolicy::from_splits(0, false).permits(seed),
+            "blind fixture seed"
+        );
+        self.start(seed, setup).expect("invalid fixture config")
+    }
+
+    fn start(&mut self, seed: u64, setup: impl FnOnce(&mut Game)) -> Result<Status, ConfigError> {
+        let mut game = self.cfg.build(seed)?;
+        setup(&mut game);
         let episode = self
             .episode
-            .insert(Episode::new(&self.cfg, &self.profile, seed));
+            .insert(Episode::new(&self.cfg, &self.profile, seed, game));
         let stop = episode.advance(&self.cfg, &self.profile);
-        episode.status(false, stop)
+        Ok(episode.status(false, stop))
     }
 
     /// Applies candidate `index` for the pending learner seat, then plays on to
@@ -77,6 +115,7 @@ impl Env {
             cfg,
             profile,
             episode,
+            ..
         } = self;
         expect_reset(episode.as_mut()).step(index, cfg, profile)
     }
@@ -125,10 +164,7 @@ enum Stop {
 }
 
 impl Episode {
-    fn new(cfg: &EnvConfig, profile: &Profile, seed: u64) -> Self {
-        let mut game = cfg
-            .build(seed)
-            .unwrap_or_else(|error| panic!("invalid EnvConfig: {error}"));
+    fn new(cfg: &EnvConfig, profile: &Profile, seed: u64, mut game: Game) -> Self {
         // C14: fog memory always on, war ledger always off.
         game.set_fog_memory(true);
         game.set_war_ledger(false);

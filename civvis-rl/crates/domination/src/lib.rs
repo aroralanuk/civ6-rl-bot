@@ -1,0 +1,6 @@
+//! Domination-specific plugins for the generic CIVVIS environment.
+#![forbid(unsafe_code)]
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+pub mod verdict;
