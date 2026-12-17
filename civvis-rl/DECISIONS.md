@@ -62,8 +62,14 @@ Each entry gives the decision, the evidence behind it and how to reverse it. "Ph
 
 - **Decision:** a major that is dead when the episode ends gets the loss reward, whether or not the game has a winner. A major still alive at a turn-cap draw gets the draw reward.
 - **Evidence:** eliminating a seat does not end the game by itself under domination-only rules. On seeds 100139 and 100188 (setup as in D10) the learner dies on turns 84 and 83, and the game runs on to a turn-cap draw. Scoring those games as draws would reward dying the same as surviving.
-- **Guard:** `WinLossJudge` in `crates/env/src/raw.rs`, checked by `eliminated_learner_ends_episode`. Task 6 applies the same rule to `DominationJudge`.
+- **Guard:** `WinLossJudge` in `crates/env/src/raw.rs`, checked by `eliminated_learner_ends_episode`. `DominationJudge` applies the same rule at the turn cap, on truncation and when a peer stalls.
 - **Reverse:** score by `winner` alone in both judges.
+
+## D12. Only military conquests earn a win (2026-12-12)
+
+- **Decision:** `VerdictRewards` pays +1 for a military win, −1 for a loss or a policy stall, and −0.15 for surviving a turn-cap draw. An unfounded major receives −1 in an unfounded victory, everyone else receives 0. A peaceful winner and a surviving peer of a stalling seat also receive 0.
+- **Evidence:** CIVVIS can declare a winner without a military capture. Awarding +1 for a loyalty transfer, a rival that never founded or a stalled peer would train the wrong objective.
+- **Guard:** `crates/domination/tests/verdict.rs` checks the verdicts and rewards. Pass a different `VerdictRewards` to adjust the training objective.
 
 ## D13. Training rollouts and recovery (2026-12-12)
 

@@ -40,6 +40,10 @@ pub struct EnvConfig {
 
 #[derive(Debug, Error)]
 pub enum ConfigError {
+    #[error("unset {0} before creating environments (C14)")]
+    CivvisEnvVar(String),
+    #[error("seed {0} is in the locked blind split")]
+    BlindSeed(u64),
     #[error("expected {expected} seat controllers for the CIVVIS roster, got {got}")]
     SeatCount { expected: usize, got: usize },
     #[error("Free Cities seat {0} cannot be a learner")]
@@ -60,6 +64,12 @@ pub enum ConfigError {
     Speed(String),
     #[error("civilization {civ:?} is unavailable for CIVVIS seat {seat}")]
     Civilization { seat: usize, civ: String },
+}
+
+pub(crate) fn civvis_env_var() -> Option<String> {
+    std::env::vars_os()
+        .find(|(key, _)| key.as_encoded_bytes().starts_with(b"CIVVIS_"))
+        .map(|(key, _)| key.to_string_lossy().into_owned())
 }
 
 impl EnvConfig {

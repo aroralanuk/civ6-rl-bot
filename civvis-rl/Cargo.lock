@@ -24,6 +24,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "civvis-domination"
+version = "0.1.0"
+dependencies = [
+ "civvis",
+ "civvis-env",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "civvis-env"
 version = "0.1.0"
 dependencies = [

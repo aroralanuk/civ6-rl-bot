@@ -8,3 +8,40 @@ pub fn splitmix64(x: u64) -> u64 {
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     z ^ (z >> 31)
 }
+
+/// Inclusive seed ranges. Explicit evaluation seeds are allowed outside train,
+/// except for the locked blind split.
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+pub struct SeedPolicy {
+    pub base: u64,
+    pub train: (u64, u64),
+    pub dev: (u64, u64),
+    pub blind: (u64, u64),
+    pub allow_blind: bool,
+}
+
+impl SeedPolicy {
+    pub fn from_splits(base: u64, allow_blind: bool) -> Self {
+        #[derive(serde::Deserialize)]
+        struct Splits {
+            train: (u64, u64),
+            dev: (u64, u64),
+            blind: (u64, u64),
+        }
+        static SPLITS: std::sync::LazyLock<Splits> = std::sync::LazyLock::new(|| {
+            serde_json::from_str(include_str!("../../../../manifests/splits.json"))
+                .expect("invalid embedded seed manifest")
+        });
+        Self {
+            base,
+            train: SPLITS.train,
+            dev: SPLITS.dev,
+            blind: SPLITS.blind,
+            allow_blind,
+        }
+    }
+
+    pub(crate) fn permits(&self, seed: u64) -> bool {
+        self.allow_blind || !(self.blind.0..=self.blind.1).contains(&seed)
+    }
+}
