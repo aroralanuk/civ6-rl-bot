@@ -4,6 +4,7 @@ use std::sync::{Arc, OnceLock};
 
 use civvis::game::{Action, Game};
 use civvis::Pos;
+use civvis_domination::menu::{CapPolicy, DominationMenu};
 use civvis_domination::verdict::{
     classify, CapitalChange, DominationJudge, DominationState, EpisodeFacts,
     TerminalVerdict::{self, *},
@@ -13,9 +14,7 @@ use civvis_env::config::{
     SeatKind::{Advanced, Basic, Learner, Random},
 };
 use civvis_env::env::{Env, Status};
-use civvis_env::plugin::{
-    DecisionCtx, EndCause, Judge, JudgeState, MenuOutcome, MenuSource, Outcome, Profile,
-};
+use civvis_env::plugin::{EndCause, Judge, JudgeState, Outcome, Profile};
 use civvis_env::raw::raw_profile;
 
 const SEED: u64 = 100_200;
@@ -341,17 +340,6 @@ fn unfounded_rival_elimination_emits_exact_unfounded() {
     );
 }
 
-struct StallAtCap;
-impl MenuSource for StallAtCap {
-    fn candidates(&self, ctx: &DecisionCtx<'_>, out: &mut Vec<Action>) -> MenuOutcome {
-        if ctx.turn.orders >= ctx.cfg.order_cap {
-            return MenuOutcome::Stall;
-        }
-        out.extend(ctx.game.legal_actions(ctx.seat));
-        MenuOutcome::Ready
-    }
-}
-
 #[test]
 fn self_play_stall_assigns_outcomes_to_both_learners() {
     let cfg = EnvConfig {
@@ -362,7 +350,10 @@ fn self_play_stall_assigns_outcomes_to_both_learners() {
     let mut env = Env::new(
         cfg,
         Profile {
-            menu: Arc::new(StallAtCap),
+            menu: Arc::new(DominationMenu {
+                cap_policy: CapPolicy::Stall,
+                ..Default::default()
+            }),
             judge: Arc::new(report.clone()),
             ..raw_profile()
         },

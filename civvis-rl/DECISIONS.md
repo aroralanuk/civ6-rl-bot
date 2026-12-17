@@ -17,7 +17,7 @@ Each entry gives the decision, the evidence behind it and how to reverse it. "Ph
 
 - **Decision:** `civvis-rl/Cargo.lock` started as a copy of `third_party/CIVVIS/Cargo.lock`. Packages shared with CIVVIS keep its versions (libm 0.2.16, serde 1.0.229, serde_json 1.0.151, memchr 2.8.3, mimalloc 0.1.52, libmimalloc-sys 0.1.49, …).
 - **Evidence:** a fresh resolution on 2026-12-10 already drifted (`cc` 1.13.0 against CIVVIS's 1.4.5), so an unseeded lock would build a different CIVVIS from the one Phase 0 measured.
-- **Guard:** `pin.rs::shared_lock_versions_match_civvis`.
+- **Guard:** `pin.rs::shared_lock_versions_match_civvis` compares both locked Cargo dependency trees rooted at CIVVIS, including build dependencies. Proptest pulls in a second major version of `syn` through `zerocopy-derive`. The CIVVIS tree must still use the original version.
 
 ## D4. Toolchain 1.97.1
 
@@ -74,6 +74,12 @@ Each entry gives the decision, the evidence behind it and how to reverse it. "Ph
 ## D13. Training rollouts and recovery (2026-12-12)
 
 - To regenerate the independent fixtures from `civvis-rl/`, use `cargo run --locked --release -p civvis-golden -- --seeds 100001,100002 --opponents advanced,basic,random --passive 100139:advanced --out tests/golden`. The random policy uses a 6% EndTurn draw and otherwise samples an unrefused order when possible.
+
+## D14. Menu defaults for measurement (2026-12-12)
+
+- Resolve action indices in the current profile. The Domination and probe menus use the typed C7 ordering. The raw oracle preserves CIVVIS order with EndTurn moved to the front when available. The single-game Rust `Env` exposes the full menu. The batched `VecEnv` presents the first `k_max` entries and reports the overflow.
+- Use `ForceEndTurn` for the probe runs. With about 150 uniformly sampled candidates, a learner misses EndTurn for 64 decisions roughly 65% of the time. The configurable stall policy charges that learner −1 when the cap is reached.
+- Leave the production allowlist unset while measuring teacher choices. The Ancient/Classical preset is available for later training. Mandatory capture choices take priority over the order cap.
 
 ## Go/no-go: PyO3 path vs Unix-socket fallback
 

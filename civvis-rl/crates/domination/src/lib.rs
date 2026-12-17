@@ -3,4 +3,5 @@
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+pub mod menu;
 pub mod verdict;
