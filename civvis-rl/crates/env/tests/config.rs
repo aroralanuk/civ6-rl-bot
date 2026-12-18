@@ -259,3 +259,19 @@ fn build_honors_a_scenario_roster() {
     assert_eq!(game.players[0].civ, "England");
     assert_eq!(game.players[1].civ, "France");
 }
+
+#[test]
+fn c6_rejects_a_script_that_changes_board_dimensions() {
+    let cfg = EnvConfig {
+        map_script: "duel_pangaea".into(),
+        ..EnvConfig::micro_duel()
+    };
+    let err = cfg
+        .build(TRAIN_SEED)
+        .err()
+        .expect("changed board shape")
+        .to_string();
+    for value in ["duel_pangaea", "28×18", "35×16"] {
+        assert!(err.contains(value), "{err}");
+    }
+}

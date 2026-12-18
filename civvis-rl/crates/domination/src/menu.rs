@@ -8,6 +8,7 @@ use civvis::action_space::kind_name;
 use civvis::game::{Action, ActionFamilies};
 use civvis_env::plugin::{DecisionCtx, MenuOutcome, MenuSource, Profile};
 
+use crate::encoder::DominationEncoder;
 use crate::verdict::{DominationJudge, VerdictRewards};
 
 mod order;
@@ -166,7 +167,7 @@ impl MenuSource for DominationMenu {
 pub fn domination_profile(menu: DominationMenu, rewards: VerdictRewards) -> Profile {
     Profile {
         menu: Arc::new(menu),
-        encoder: civvis_env::raw::raw_profile().encoder,
+        encoder: Arc::new(DominationEncoder),
         judge: Arc::new(DominationJudge { rewards }),
     }
 }

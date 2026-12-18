@@ -17,7 +17,7 @@ pub enum SeatKind {
     Random,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EnvConfig {
     pub players: usize,
     pub width: i32,
@@ -59,6 +59,14 @@ pub enum ConfigError {
         width: i32,
         height: i32,
         players: usize,
+    },
+    #[error("map script {script:?} generated {actual_width}×{actual_height}, expected {width}×{height} for the observation layout")]
+    GeneratedDimensions {
+        script: String,
+        width: i32,
+        height: i32,
+        actual_width: i32,
+        actual_height: i32,
     },
     #[error("unknown CIVVIS game speed {0:?}")]
     Speed(String),
@@ -113,6 +121,15 @@ impl EnvConfig {
     /// the requested major players on the map.
     pub fn build(&self, seed: u64) -> Result<Game, ConfigError> {
         let game = Game::new_with(self.try_game_options(seed)?);
+        if (game.map.width, game.map.height) != (self.width, self.height) {
+            return Err(ConfigError::GeneratedDimensions {
+                script: self.map_script.clone(),
+                width: self.width,
+                height: self.height,
+                actual_width: game.map.width,
+                actual_height: game.map.height,
+            });
+        }
         let expected = game.players.len();
         let got = self.seats.len();
         if got != expected {

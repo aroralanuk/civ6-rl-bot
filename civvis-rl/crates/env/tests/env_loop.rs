@@ -41,6 +41,70 @@ fn config(seats: [SeatKind; 3]) -> EnvConfig {
 }
 
 #[test]
+fn decision_view_is_reused_until_an_order_changes_the_board() {
+    use std::collections::BTreeSet;
+
+    use civvis::name::Name;
+
+    // CIVVIS gives each decision view its own set, even on turn one
+    // (game/player_view.rs:112). Keep the Arc alive across both callbacks.
+    #[derive(Default)]
+    struct WatchView(Mutex<Option<Arc<BTreeSet<Name>>>>);
+    impl MenuSource for WatchView {
+        fn wants_view(&self) -> bool {
+            true
+        }
+        fn auto_actions(&self, ctx: &DecisionCtx<'_>) -> Vec<Action> {
+            *self.0.lock().unwrap() = Some(ctx.view.unwrap().blocked_pantheons.clone());
+            vec![]
+        }
+        fn candidates(&self, ctx: &DecisionCtx<'_>, out: &mut Vec<Action>) -> MenuOutcome {
+            let view = ctx.view.unwrap();
+            if let Some(first) = self.0.lock().unwrap().take() {
+                assert!(Arc::ptr_eq(&first, &view.blocked_pantheons));
+            }
+            assert_eq!(view.turn, ctx.game.turn);
+            assert_eq!(
+                view.player_city_ids(ctx.seat),
+                ctx.game.player_city_ids(ctx.seat)
+            );
+            out.extend(view.legal_actions(ctx.seat));
+            MenuOutcome::Ready
+        }
+    }
+
+    let profile = Profile {
+        menu: Arc::new(WatchView::default()),
+        ..raw_profile()
+    };
+    let mut env = Env::new(
+        config([SeatKind::Learner, SeatKind::Learner, SeatKind::Basic]),
+        profile,
+    );
+    assert!(env.decision().is_none());
+    env.reset(100_001);
+    assert_eq!(env.decision().unwrap().turn.orders, 0);
+    let found = env
+        .candidates()
+        .iter()
+        .position(|a| matches!(a, Action::FoundCity { .. }))
+        .unwrap();
+    assert!(!env.step(found).unwrap().refused);
+    let pending = env.decision().unwrap();
+    assert_eq!(pending.turn.orders, 1);
+    assert_eq!(pending.view.unwrap().player_city_ids(pending.seat).len(), 1);
+    let end = env
+        .candidates()
+        .iter()
+        .position(|a| *a == Action::EndTurn)
+        .unwrap();
+    assert!(!env.step(end).unwrap().refused);
+    let next = env.decision().unwrap();
+    assert_eq!((next.seat, next.turn.turn, next.turn.orders), (1, 1, 0));
+    assert_eq!(next.view.unwrap().current, 1);
+}
+
+#[test]
 fn c1_ai_only_env_matches_run_game_observed() {
     for (kind, seed) in [
         (SeatKind::Advanced, 100_010),
@@ -179,6 +243,7 @@ fn c3_max_decisions_truncates() {
         assert!(!status.terminated, "decision {decision}");
         assert_eq!(status.truncated, decision == 50, "decision {decision}");
     }
+    assert!(env.decision().is_none());
     assert_eq!(status.seat, None);
     assert!(env.candidates().is_empty());
     assert!(matches!(env.step(0), Err(StepError::NotAwaitingDecision)));
