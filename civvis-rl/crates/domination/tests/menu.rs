@@ -423,7 +423,13 @@ fn autopilot_offers_oligarchy_iff_real_legal() {
             cfg: &EnvConfig::micro_duel(),
         });
         assert_eq!(auto.contains(&oligarchy), expected);
-        assert!(auto.iter().all(|a| legal.contains(a)));
+        let mut replay = game.clone();
+        for action in auto {
+            assert!(replay
+                .legal_actions_within(0, ActionFamilies::EMPIRE)
+                .contains(&action));
+            replay.apply(0, &action).unwrap();
+        }
     }
 }
 
@@ -454,14 +460,6 @@ fn autopilot_does_not_compete_for_the_last_military_slot() {
 
 #[test]
 fn autopilot_logs_legal_government_and_both_cards_once() {
-    let mut env = env_with(DominationMenu::default());
-    env.reset_with(SEED, |g| {
-        // With no initial government there are no legal SlotPolicy actions.
-        g.players[0].government = Some("chiefdom".into());
-        g.players[0]
-            .civics
-            .extend(["political_philosophy", "craftsmanship", "code_of_laws"].map(Name::new));
-    });
     let expected = [
         (
             0,
@@ -482,7 +480,21 @@ fn autopilot_logs_legal_government_and_both_cards_once() {
             },
         ),
     ];
-    assert_eq!(env.game().log.iter().cloned().collect::<Vec<_>>(), expected);
-    found(&mut env);
-    assert_eq!(env.game().log.len(), expected.len() + 1);
+    // With no government, neither card is legal until Oligarchy opens the slots.
+    for initial in [None, Some("chiefdom")] {
+        let mut env = env_with(DominationMenu::default());
+        env.reset_with(SEED, |g| {
+            g.players[0].government = initial.map(str::to_owned);
+            g.players[0]
+                .civics
+                .extend(["political_philosophy", "craftsmanship", "code_of_laws"].map(Name::new));
+        });
+        assert_eq!(
+            env.game().log.iter().cloned().collect::<Vec<_>>(),
+            expected,
+            "initial government: {initial:?}"
+        );
+        found(&mut env);
+        assert_eq!(env.game().log.len(), expected.len() + 1);
+    }
 }

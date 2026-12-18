@@ -103,19 +103,24 @@ impl MenuSource for DominationMenu {
         if self.autopilot.is_empty() {
             return vec![];
         }
-        let legal = ctx
+        let mut legal = ctx
             .game
             .legal_actions_within(ctx.seat, ActionFamilies::EMPIRE);
-        let mut orders: Vec<_> = self
-            .autopilot
-            .iter()
-            .filter_map(|rule| legal.iter().find(|a| rule.matches(a)).cloned())
-            .collect();
-        if orders.len() > 1 {
-            // Two individually legal cards can compete for one slot. Check
-            // their combined effect before Env applies the orders for real.
-            let mut preview = ctx.game.clone();
-            orders.retain(|a| preview.apply(ctx.seat, a).is_ok());
+        let mut preview = None;
+        let mut orders = Vec::new();
+        for (i, rule) in self.autopilot.iter().enumerate() {
+            let Some(action) = legal.iter().find(|a| rule.matches(a)) else {
+                continue;
+            };
+            let game = preview.get_or_insert_with(|| ctx.game.clone());
+            if game.apply(ctx.seat, action).is_err() {
+                continue;
+            }
+            orders.push(action.clone());
+            // A government can open slots and a card can fill the last one.
+            if i + 1 < self.autopilot.len() {
+                legal = game.legal_actions_within(ctx.seat, ActionFamilies::EMPIRE);
+            }
         }
         orders
     }
