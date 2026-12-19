@@ -13,23 +13,25 @@ use super::Mutation;
 type Sight = BTreeSet<Pos>;
 
 impl Mutation {
-    /// None means the decision lacks a suitable hidden target. Never
-    /// consult a mutated menu or either encoder to decide eligibility.
-    pub(super) fn prepare(
-        self,
-        ctx: &DecisionCtx<'_>,
-        candidates: &[Action],
-        visible: &Sight,
-    ) -> Option<(Game, Game)> {
-        let mut g = ctx.game.clone();
+    /// None means the decision lacks a suitable hidden target.
+    pub(super) fn edit(self, g: &mut Game, candidates: &[Action], visible: &Sight) -> Option<()> {
         let met = g.has_met(0, 1);
         match self {
-            Self::M1 => move_unit(&mut g, visible)?,
-            Self::M2 => damage_city(&mut g, visible, met)?,
-            Self::M3 => toggle_improvement(&mut g, visible)?,
-            Self::M4 => change_research(&mut g, met)?,
-            Self::M5 => block_settlement(&mut g, visible, candidates)?,
+            Self::M1 => move_unit(g, visible),
+            Self::M2 => damage_city(g, visible, met),
+            Self::M3 => toggle_improvement(g, visible),
+            Self::M4 => change_research(g, met),
+            Self::M5 => block_settlement(g, visible, candidates),
         }
+    }
+
+    /// Reject changes to public information before consulting the menu or encoder.
+    pub(super) fn prepare_view(
+        self,
+        g: Game,
+        ctx: &DecisionCtx<'_>,
+        visible: &Sight,
+    ) -> Option<(Game, Game)> {
         let game = self.reindex(g);
         // A City Center adds one to the line-of-sight height of a tile
         // (visibility.rs:district_viewpoint_bonus). Bare land can be hidden
@@ -40,7 +42,9 @@ impl Mutation {
         // Even an unseen city's population and position can affect the
         // observer's own city panels and a met rival's science and culture
         // rates (player_view.rs:161, 467-507). Only their causes are hidden.
-        let original = ctx.view?;
+        let original = ctx
+            .view
+            .expect("fog sampling requires a player decision view");
         let view = game.player_decision_view(0);
         if view.observed_city_loyalty_per_turn != original.observed_city_loyalty_per_turn
             || view.observed_city_yield_adjustments != original.observed_city_yield_adjustments

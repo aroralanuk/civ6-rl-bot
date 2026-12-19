@@ -181,19 +181,26 @@ impl Iterator for FogPairs {
                 if quota[mutation as usize] == 0 {
                     continue;
                 }
-                let result = catch_unwind(AssertUnwindSafe(|| {
-                    mutation.prepare(&ctx, candidates, &visible)
-                }));
-                let (game, view) = match result {
-                    Ok(Some(sample)) => sample,
+                // Only the edit can be skipped and counted. Reindexing and
+                // building the player's view must fail immediately on panic.
+                let mut game = ctx.game.clone();
+                match catch_unwind(AssertUnwindSafe(|| {
+                    mutation.edit(&mut game, candidates, &visible)
+                })) {
+                    Ok(Some(())) => {}
                     Ok(None) => continue,
                     Err(_) => {
+                        eprintln!(
+                            "{mutation:?} panicked on seed {}, turn {}, order {}",
+                            ctx.game.seed, ctx.game.turn, ctx.turn.orders
+                        );
                         self.panics += 1;
                         break;
                     }
+                }
+                let Some((game, view)) = mutation.prepare_view(game, &ctx, &visible) else {
+                    continue;
                 };
-                // Keep all gates, menu and encoder assertions outside the
-                // mutation panic boundary. A regression must fail the suite.
                 let after = Sample::encode(&self.profile, &ctx, game, view);
                 let original = mutation.reindex(ctx.game.clone());
                 let view = original.player_decision_view(0);

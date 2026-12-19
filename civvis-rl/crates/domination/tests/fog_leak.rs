@@ -302,6 +302,11 @@ fn fog_leak() {
         decisions.last().unwrap().0,
         pairs.panics()
     );
+    assert_eq!(
+        pairs.panics(),
+        0,
+        "fog sampling skipped a panicking mutation"
+    );
     unmet.check("unmet", 100, &[Mutation::M2, Mutation::M3, Mutation::M4]);
     fogged.check("fogged", 50, &[Mutation::M3]);
 }
