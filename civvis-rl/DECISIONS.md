@@ -81,6 +81,15 @@ Each entry gives the decision, the evidence behind it and how to reverse it. "Ph
 - Use `ForceEndTurn` for the probe runs. With about 150 uniformly sampled candidates, a learner misses EndTurn for 64 decisions roughly 65% of the time. The configurable stall policy charges that learner −1 when the cap is reached.
 - Leave the production allowlist unset while measuring teacher choices. The Ancient/Classical preset is available for later training. Mandatory capture choices take priority over the order cap.
 
+## D15. Interpreting the learner's observation (2026-12-12)
+
+The board must match the requested dimensions. On the pinned simulator, selecting `duel_pangaea` with the 28×18 defaults produces 35×16 storage. Construction rejects the mismatch before exposing an invalid tensor layout.
+
+- A pending menu and its features read the same decision view. The environment releases that view before applying an order. Single-game tools can use `Env::decision()` to borrow the view and the turn counters together.
+- Plane 30 divides remaining movement by the unit type's ruleset allowance and clamps the result to [0, 1]. A unit with promotion or embarkation bonuses can still show 1 after spending part of its allowance. The dynamic denominator is private in CIVVIS (`src/game/movement.rs:498–630`). Revisit this if CIVVIS exposes it.
+- Candidate IDs are one-based. ID 0 means an action has no named payload and −1 marks padding. Use the manifest vocabulary from the run that produced the checkpoint. War targets follow the seven stock rival slots, with reserved IDs for additional opponents so targets stay distinct on larger maps.
+- Production duration is an estimate. It accounts for work invested at the matching placement and divides the remaining cost by modified city production, floored at one per turn.
+
 ## Go/no-go: PyO3 path vs Unix-socket fallback
 
 Task 19 fills in the measured values. The criteria and the fallback design are in the plan's "Go/no-go" section.

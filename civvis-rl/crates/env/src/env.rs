@@ -125,6 +125,14 @@ impl Env {
         &expect_reset(self.episode.as_ref()).cands
     }
 
+    /// Borrow the context that produced the pending menu. A single-game
+    /// caller can encode it without rebuilding the view or guessing which
+    /// orders were refused. There is no decision before reset or after done.
+    pub fn decision(&self) -> Option<DecisionCtx<'_>> {
+        let episode = self.episode.as_ref()?;
+        (!episode.cands.is_empty()).then(|| episode.ctx(&self.cfg))
+    }
+
     pub fn game(&self) -> &Game {
         &expect_reset(self.episode.as_ref()).game
     }
