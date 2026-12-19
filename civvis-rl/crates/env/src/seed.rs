@@ -45,3 +45,14 @@ impl SeedPolicy {
         self.allow_blind || !(self.blind.0..=self.blind.1).contains(&seed)
     }
 }
+
+/// Episode zero is the first reset, including when that reset has an explicit seed.
+pub fn episode_seed(p: &SeedPolicy, env_id: usize, episode: u64) -> u64 {
+    let (lo, hi) = p.train;
+    let mixed = splitmix64(p.base ^ ((env_id as u64) << 32) ^ episode);
+    // A policy spanning the entire u64 domain needs no reduction.
+    match (hi - lo).checked_add(1) {
+        Some(width) => lo + mixed % width,
+        None => mixed,
+    }
+}

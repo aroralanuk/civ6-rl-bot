@@ -73,6 +73,9 @@ Each entry gives the decision, the evidence behind it and how to reverse it. "Ph
 
 ## D13. Training rollouts and recovery (2026-12-12)
 
+- The first reset has episode id 0. Later resets, including explicit seeds and recovery from a failed reset, use the next id for that slot. A reset with selected ids pairs seeds in caller order. The first reset must cover every slot. Fork and restore replace a board while preserving the destination slot’s reset counter. Restoring into a fresh slot starts at id 0.
+- Apply the decision limit at the next real choice. If the last order also hits the order cap, resolve the stall penalty or forced end turn first. A terminal result takes priority. For a truncation, bootstrap from the final learner view. Menu-dependent state such as attack availability is encoded before the candidate payloads are cleared. Both endings reset on the following call. Explicit resets and automatic resets pay zero in batch output.
+- In contract v2, C4 keeps the reset and end flags independent. A probe can reject an opening position before the first decision. Such a position has a verdict and no legal index. An automatic reset still ignores the supplied index, so skip that row when recording transitions. All-AI evaluation stays available through the single-game API.
 - To regenerate the independent fixtures from `civvis-rl/`, use `cargo run --locked --release -p civvis-golden -- --seeds 100001,100002 --opponents advanced,basic,random --passive 100139:advanced --out tests/golden`. The random policy uses a 6% EndTurn draw and otherwise samples an unrefused order when possible.
 
 ## D14. Menu defaults for measurement (2026-12-12)
