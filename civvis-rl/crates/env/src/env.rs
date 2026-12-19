@@ -227,7 +227,10 @@ impl Episode {
                 break EndCause::TurnCap;
             }
             if let Some(outcomes) = self.judge.end(&self.game, EndCause::Continuing) {
-                return self.ended(EndCause::Continuing, Some(outcomes));
+                return Stop::End {
+                    cause: EndCause::Continuing,
+                    outcomes: Some(outcomes),
+                };
             }
             let seat = self.game.current;
             match &mut self.seats[seat] {
@@ -249,7 +252,7 @@ impl Episode {
                         turn: self.game.turn,
                         ..TurnState::default()
                     };
-                    self.refresh_view(profile);
+                    self.ensure_view(profile);
                     let actions = profile.menu.auto_actions(&self.ctx(cfg));
                     for action in actions {
                         self.play(action);
@@ -259,15 +262,8 @@ impl Episode {
                     continue;
                 }
                 Seat::Learner => {
-                    if cfg.max_decisions != 0 && self.decisions >= cfg.max_decisions {
-                        break EndCause::DecisionLimit;
-                    }
-                    self.refresh_view(profile);
-                    let mut cands = std::mem::take(&mut self.cands);
-                    cands.clear();
-                    let menu = profile.menu.candidates(&self.ctx(cfg), &mut cands);
-                    self.cands = cands;
-                    if menu == MenuOutcome::Stall {
+                    self.ensure_view(profile);
+                    if self.refresh_menu(cfg, profile) == MenuOutcome::Stall {
                         break EndCause::Stall(seat);
                     }
                     // Never offer an empty menu (Review Focus 1); the batched
@@ -279,6 +275,11 @@ impl Episode {
                         self.seed
                     );
                     if !profile.menu.auto_single() || self.cands.len() != 1 {
+                        // Only truncate at a real decision. A forced order may
+                        // finish the game, and a stall carries a terminal reward.
+                        if cfg.max_decisions != 0 && self.decisions >= cfg.max_decisions {
+                            break EndCause::DecisionLimit;
+                        }
                         return Stop::Decision;
                     }
                     // A refused lone candidate would be re-offered forever: a hang
@@ -295,17 +296,14 @@ impl Episode {
             self.observe();
         };
         let outcomes = self.judge.end(&self.game, cause);
-        self.ended(cause, outcomes)
-    }
-
-    /// No decision is pending once the episode is over.
-    fn ended(&mut self, cause: EndCause, outcomes: Option<Vec<Outcome>>) -> Stop {
-        self.cands.clear();
         Stop::End { cause, outcomes }
     }
 
     /// Applies `action` for the learner seat and records it on the seat-turn.
     fn play(&mut self, action: Action) -> bool {
+        // Release the decision board before CIVVIS mutates shared game data.
+        // This also invalidates it for any turn change or automatic order.
+        self.view = None;
         #[cfg(feature = "audit")]
         let before = crate::hash::gameplay_hash(&self.game);
         match self.game.apply(self.turn.seat, &action) {
@@ -335,10 +333,18 @@ impl Episode {
         self.judge.observe(&self.game, &applied);
     }
 
-    fn refresh_view(&mut self, profile: &Profile) {
-        self.view = profile
-            .wants_view()
-            .then(|| self.game.player_decision_view(self.turn.seat));
+    fn ensure_view(&mut self, profile: &Profile) {
+        if self.view.is_none() && profile.wants_view() {
+            self.view = Some(self.game.player_decision_view(self.turn.seat));
+        }
+    }
+
+    fn refresh_menu(&mut self, cfg: &EnvConfig, profile: &Profile) -> MenuOutcome {
+        let mut cands = std::mem::take(&mut self.cands);
+        cands.clear();
+        let outcome = profile.menu.candidates(&self.ctx(cfg), &mut cands);
+        self.cands = cands;
+        outcome
     }
 
     fn ctx<'a>(&'a self, cfg: &'a EnvConfig) -> DecisionCtx<'a> {
@@ -371,6 +377,9 @@ impl Episode {
         };
         for (reward, outcome) in rewards.iter_mut().zip(outcomes.iter().flatten()) {
             *reward += outcome.reward;
+        }
+        if terminated || truncated {
+            self.cands.clear();
         }
         Status {
             seat,

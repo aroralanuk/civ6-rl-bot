@@ -1,7 +1,6 @@
 //! Task 1 guards: the CIVVIS pin, the lockfile seeded from CIVVIS's, the seed
 //! manifest, and the `Send` bounds the batched env relies on.
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -41,16 +40,37 @@ fn civvis_is_pinned() {
 
 #[test]
 fn shared_lock_versions_match_civvis() {
-    let theirs = lock_versions(&repo("third_party/CIVVIS/Cargo.lock"));
-    let ours = lock_versions(&repo("civvis-rl/Cargo.lock"));
-    // CIVVIS has no dev-dependencies, so its whole graph is in the wrapper lock.
-    for (name, versions) in &theirs {
-        assert_eq!(
-            ours.get(name),
-            Some(versions),
-            "{name} is missing or drifted from CIVVIS's lock"
+    // A test tool can legitimately need another major version of a
+    // proc-macro dependency. Compare the actual graph rooted at CIVVIS,
+    // including its build dependencies, instead of all workspace packages.
+    let graph = |manifest: &str| {
+        let output = Command::new(env!("CARGO"))
+            .args([
+                "tree",
+                "--locked",
+                "--offline",
+                "--color",
+                "never",
+                "-p",
+                "civvis",
+                "--edges",
+                "normal,build",
+                "--manifest-path",
+            ])
+            .arg(repo(manifest))
+            .output()
+            .expect("run cargo tree");
+        assert!(
+            output.status.success(),
+            "{manifest}: {}",
+            String::from_utf8_lossy(&output.stderr)
         );
-    }
+        String::from_utf8(output.stdout).expect("cargo tree prints UTF-8")
+    };
+    assert_eq!(
+        graph("civvis-rl/Cargo.toml"),
+        graph("third_party/CIVVIS/Cargo.toml")
+    );
 }
 
 #[test]
@@ -101,33 +121,6 @@ fn git(dir: &Path, args: &[&str]) -> String {
         .expect("git prints UTF-8")
         .trim_end()
         .to_owned()
-}
-
-/// Package name → every version of it in a `Cargo.lock`. A plain line scan for
-/// `name = ` / `version = ` pairs, so no TOML dependency is needed. A set, not
-/// one version, so a package locked at two versions cannot hide one of them.
-fn lock_versions(path: &Path) -> BTreeMap<String, BTreeSet<String>> {
-    let unquote = |v: &str| v.trim().trim_matches('"').to_owned();
-    let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut name = None;
-    for line in read(path).lines() {
-        if line == "[[package]]" {
-            name = None;
-        } else if let Some(v) = line.strip_prefix("name = ") {
-            name = Some(unquote(v));
-        } else if let Some(v) = line.strip_prefix("version = ") {
-            // The lockfile's own `version = 4` header precedes any `name`.
-            if let Some(n) = name.take() {
-                out.entry(n).or_default().insert(unquote(v));
-            }
-        }
-    }
-    assert!(
-        !out.is_empty(),
-        "no packages parsed from {}",
-        path.display()
-    );
-    out
 }
 
 #[derive(serde::Deserialize)]
