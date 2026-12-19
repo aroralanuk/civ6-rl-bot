@@ -90,6 +90,17 @@ The board must match the requested dimensions. On the pinned simulator, selectin
 - Candidate IDs are one-based. ID 0 means an action has no named payload and −1 marks padding. Use the manifest vocabulary from the run that produced the checkpoint. War targets follow the seven stock rival slots, with reserved IDs for additional opponents so targets stay distinct on larger maps.
 - Production duration is an estimate. It accounts for work invested at the matching placement and divides the remaining cost by modified city production, floored at one per turn.
 
+## D16. What the fog test covers (2026-12-12)
+
+The two [mutation suites](crates/domination/tests/fog_leak.rs) each held every actor input and candidate list constant for 1,000 decisions on training seeds 300000–300102. No mutation panics were skipped. The sample covers the first 35 turns. On alternating maps the sampler delayed settlement to keep enough Settlers through first contact. Treat this as targeted coverage of hidden changes, not an estimate of their frequency.
+
+| Contact | Stock tensor changed on eligible mutations | Direct hidden-state reads changed | Real menus lost FoundCity |
+|---|---:|---:|---:|
+| Unmet | 600/600 | 800/800 | 200/200 |
+| Met, outside sight | 200/200 | 800/800 | 200/200 |
+
+The stock control checks fogged improvements in both suites and unseen city population and technology changes before contact. A moved city can raise the sight line or affect loyalty and public yields. Those changes make a pair ineligible before the encoder sees it.
+
 ## Go/no-go: PyO3 path vs Unix-socket fallback
 
 Task 19 fills in the measured values. The criteria and the fallback design are in the plan's "Go/no-go" section.
