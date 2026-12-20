@@ -14,7 +14,7 @@ use serde_json::Value;
 use thiserror::Error;
 
 use crate::config::{ConfigError, EnvConfig, SeatKind};
-use crate::env::{panic_message, Env};
+use crate::env::{panic_message, Env, SnapshotError};
 use crate::layout::{split_rows, BatchMut, BatchSpec, LayoutError};
 use crate::manifest::{self, NamedProfile};
 use crate::plugin::Profile;
@@ -52,6 +52,8 @@ pub enum BatchError {
     DuplicateEnv { env: usize },
     #[error("env {env} needs an initial reset")]
     NotReset { env: usize },
+    #[error("env {env}: {source}")]
+    Snapshot { env: usize, source: SnapshotError },
     #[error("env {env}: seed {seed} is in the locked blind split")]
     BlindSeed { env: usize, seed: u64 },
     #[error("env {env}: invalid action {index} for {count} candidates")]
@@ -244,6 +246,33 @@ impl VecEnv {
             return Err(BatchError::NotReset { env });
         }
         Ok(game)
+    }
+
+    pub fn snapshot(&self, env: usize) -> Result<Vec<u8>, BatchError> {
+        Ok(self.try_env(env)?.snapshot())
+    }
+
+    /// Replace one slot only after validating and reconstructing its board.
+    pub fn restore(&mut self, env: usize, bytes: &[u8]) -> Result<(), BatchError> {
+        self.check_slot(env)?;
+        let slot = &mut self.slots[env];
+        let policy = self.seeds;
+        let keep_origin = self.dump_dir.is_some();
+        self.pool
+            .install(move || slot.restore(bytes, policy, keep_origin))
+            .map_err(|source| BatchError::Snapshot { env, source })
+    }
+
+    /// Branch within the same batch. The next automatic reset uses the
+    /// destination's slot id, so future episodes have independent seeds.
+    pub fn fork_env(&mut self, src: usize, dst: usize) -> Result<(), BatchError> {
+        self.try_env(src)?;
+        self.check_slot(dst)?;
+        if src != dst {
+            let next = self.slots[dst].next_episode;
+            self.slots[dst] = self.slots[src].fork(self.dump_dir.is_some(), next)?;
+        }
+        Ok(())
     }
 
     pub fn manifest(&self) -> Value {

@@ -26,4 +26,18 @@ impl Seat {
         ai.set_fog_honest(cfg.opponents_fog_honest);
         Self::Ai(ai)
     }
+
+    pub(crate) fn fork(&self, cfg: &EnvConfig, seed: u64, seat: usize) -> Self {
+        match self {
+            Self::Learner => Self::Learner,
+            Self::Ai(ai) => match ai.fork() {
+                Some(copy) => Self::Ai(copy),
+                None => {
+                    // Only Random lacks a fork. Never silently discard a planner.
+                    assert_eq!(cfg.seats[seat], SeatKind::Random);
+                    Self::new(SeatKind::Random, cfg, seed, seat)
+                }
+            },
+        }
+    }
 }
