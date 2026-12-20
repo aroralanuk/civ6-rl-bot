@@ -10,6 +10,7 @@ use civvis_env::config::{ConfigError, EnvConfig, SeatKind};
 use civvis_env::env::Env;
 use civvis_env::hash::gameplay_hash;
 use civvis_env::layout::{BatchBuffers as Buffers, LayoutError};
+use civvis_env::manifest::NamedProfile;
 use civvis_env::plugin::{
     DecisionCtx, EndCause, Judge, JudgeState, MenuOutcome, MenuSource, ObsSpec, Outcome, Profile,
 };
@@ -240,13 +241,50 @@ fn c4_autoreset_preserves_immediate_judge_outcomes() {
     assert!(buf.cand_count[0] > 0);
 }
 
-struct Fault(Arc<dyn MenuSource>);
+#[test]
+fn c11_dumps_require_a_named_profile() {
+    let seeds = SeedPolicy::from_splits(42, false);
+    let cfg = EnvConfig::micro_duel();
+    let dir = Some(std::env::temp_dir());
+    let anonymous = VecEnv::new(cfg.clone(), raw_profile(), 1, Some(1), seeds, dir.clone());
+    assert!(matches!(anonymous, Err(BatchError::InvalidBatch(msg)) if msg.contains("new_named")));
+
+    let blank = NamedProfile {
+        name: "  ",
+        plugins: raw_profile(),
+        settings: Default::default(),
+    };
+    assert!(matches!(
+        VecEnv::new_named(cfg, blank, 1, Some(1), seeds, dir),
+        Err(BatchError::InvalidBatch(msg)) if msg.contains("profile")
+    ));
+}
+
+struct Fault {
+    menu: Arc<dyn MenuSource>,
+    turn: u32,
+}
 impl MenuSource for Fault {
     fn candidates(&self, ctx: &DecisionCtx<'_>, out: &mut Vec<Action>) -> MenuOutcome {
-        if ctx.game.seed == 100_303 && ctx.game.turn == 11 {
+        if ctx.game.seed == 100_303 && ctx.game.turn == self.turn {
             panic!("injected menu fault");
         }
-        self.0.candidates(ctx, out)
+        self.menu.candidates(ctx, out)
+    }
+}
+
+fn fault_profile(turn: u32) -> NamedProfile<'static> {
+    let raw = raw_profile();
+    NamedProfile {
+        name: "fault",
+        plugins: Profile {
+            menu: Arc::new(Fault {
+                menu: raw.menu,
+                turn,
+            }),
+            ..raw
+        },
+        settings: [("fault_turn".into(), turn.into())].into_iter().collect(),
     }
 }
 
@@ -257,19 +295,15 @@ fn c11_panic_poisons_only_that_env() {
         seats: vec![SeatKind::Learner, SeatKind::Basic, SeatKind::Basic],
         ..EnvConfig::micro_duel()
     };
-    let profile = Profile {
-        menu: Arc::new(Fault(raw_profile().menu)),
-        ..raw_profile()
-    };
     let seeds = std::array::from_fn::<_, 8, _>(|i| 100_300 + i as u64);
     let mut games = seeds.map(|seed| {
         let mut env = Env::new(cfg.clone(), raw_profile());
         env.reset(seed);
         env
     });
-    let mut v = VecEnv::new(
+    let mut v = VecEnv::new_named(
         cfg,
-        profile,
+        fault_profile(11),
         8,
         Some(4),
         SeedPolicy::from_splits(42, false),
@@ -299,8 +333,11 @@ fn c11_panic_poisons_only_that_env() {
         serde_json::json!(vec![Action::EndTurn; 10])
     );
     assert_eq!(dump["config"]["width"], 28);
+    assert_eq!(dump["config"]["fault_turn"], 11);
+    assert_eq!(dump["config"], v.manifest()["config"]);
     fs::remove_file(report.dump.as_ref().unwrap()).unwrap();
     fs::remove_dir(dir).unwrap();
+    replay_fault(&dump, &report.message);
     assert_eq!((buf.seat[3], buf.turn[3], buf.cand_count[3]), (-1, 0, 0));
     assert!(buf.cand_kind[3 * 512..4 * 512].iter().all(|&v| v == 0));
     assert!(buf.cand_mask[3 * 512..4 * 512].iter().all(|&v| !v));
@@ -346,6 +383,32 @@ fn c11_panic_poisons_only_that_env() {
         assert_eq!(gameplay_hash(v.env(i).game()), gameplay_hash(game.game()));
     }
     v.step(&[0; 8], buf.as_mut()).unwrap();
+}
+
+fn replay_fault(dump: &serde_json::Value, message: &str) {
+    assert_eq!(dump["profile"], "fault");
+    let cfg = serde_json::from_value(dump["config"].clone()).unwrap();
+    let turn = serde_json::from_value(dump["config"]["fault_turn"].clone()).unwrap();
+    let mut replay = batch(cfg, fault_profile(turn).plugins, 1).unwrap();
+    let mut buf = Buffers::new(replay.spec());
+    replay
+        .reset(Some(&[dump["seed"].as_u64().unwrap()]), None, buf.as_mut())
+        .unwrap();
+    let actions: Vec<Action> = serde_json::from_value(dump["learner_actions"].clone()).unwrap();
+    let (last, prefix) = actions.split_last().unwrap();
+    let mut play = |action: &Action| {
+        let menu = replay.env(0).candidates();
+        let index = menu.iter().position(|a| a == action).unwrap();
+        replay.step(&[index as i64], buf.as_mut())
+    };
+    for action in prefix {
+        play(action).unwrap();
+    }
+    let Err(BatchError::Panicked(reports)) = play(last) else {
+        panic!("the final recorded action did not reproduce the fault")
+    };
+    assert_eq!(reports[0].message, message);
+    assert!(reports[0].dump.is_none());
 }
 
 #[test]

@@ -77,8 +77,9 @@ pub struct VecEnv {
 }
 
 impl VecEnv {
-    /// Record the profile once for the batch. Settings extend the game config
-    /// but must not replace it, or the recorded game would not replay.
+    /// Record the profile once for the batch. To replay a panic, supply all
+    /// resolved plugin settings, including defaults, in [`NamedProfile`].
+    /// They extend the game config and must not replace any of its keys.
     pub fn new_named(
         cfg: EnvConfig,
         profile: NamedProfile<'_>,
@@ -87,7 +88,10 @@ impl VecEnv {
         seeds: SeedPolicy,
         dump_dir: Option<PathBuf>,
     ) -> Result<Self, BatchError> {
-        let mut batch = Self::new(cfg, profile.plugins, num_envs, num_threads, seeds, dump_dir)?;
+        if profile.name.trim().is_empty() {
+            return Err(BatchError::InvalidBatch("profile name must not be blank"));
+        }
+        let mut batch = Self::new(cfg, profile.plugins, num_envs, num_threads, seeds, None)?;
         batch.manifest["profile"] = profile.name.into();
         let config = &mut batch.manifest["config"];
         for (key, value) in profile.settings {
@@ -96,9 +100,12 @@ impl VecEnv {
             }
             config[key] = value;
         }
+        batch.dump_dir = dump_dir;
         Ok(batch)
     }
 
+    /// Run anonymous plugins without writing panic dumps. Pass `None` for
+    /// `dump_dir` or use [`Self::new_named`] to record the replay settings.
     pub fn new(
         cfg: EnvConfig,
         profile: Profile,
@@ -107,6 +114,11 @@ impl VecEnv {
         seeds: SeedPolicy,
         dump_dir: Option<PathBuf>,
     ) -> Result<Self, BatchError> {
+        if dump_dir.is_some() {
+            return Err(BatchError::InvalidBatch(
+                "use VecEnv::new_named to supply a profile name and settings for panic dumps",
+            ));
+        }
         if let Some(name) = crate::config::civvis_env_var() {
             return Err(BatchError::CivvisEnvVar(name));
         }

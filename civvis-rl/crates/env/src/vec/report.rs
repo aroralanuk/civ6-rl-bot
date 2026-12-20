@@ -89,8 +89,7 @@ impl PanicReport {
         struct Dump<'a> {
             contract: &'static str,
             civvis_commit: &'static str,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            profile: Option<&'a Value>,
+            profile: &'a str,
             config: &'a Value,
             seed: u64,
             learner_actions: &'a VecDeque<Action>,
@@ -98,7 +97,9 @@ impl PanicReport {
         let bytes = serde_json::to_vec(&Dump {
             contract: CONTRACT,
             civvis_commit: CIVVIS_COMMIT,
-            profile: dump.manifest.get("profile"),
+            profile: dump.manifest["profile"].as_str().ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidData, "missing replay profile")
+            })?,
             config: &dump.manifest["config"],
             seed: self.seed,
             learner_actions: &history.actions,
