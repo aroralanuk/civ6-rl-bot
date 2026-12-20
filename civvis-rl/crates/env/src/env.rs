@@ -7,7 +7,9 @@ use thiserror::Error;
 use crate::config::{civvis_env_var, ConfigError, EnvConfig};
 use crate::controller::Seat;
 use crate::hash::finish_turn_cap;
-use crate::plugin::{DecisionCtx, EndCause, JudgeState, MenuOutcome, Outcome, Profile, TurnState};
+use crate::plugin::{
+    DecisionCtx, EndCause, JudgeState, MenuOutcome, ObsRowMut, Outcome, Profile, TurnState,
+};
 use crate::seed::SeedPolicy;
 
 /// What a reset or step leaves pending.
@@ -25,6 +27,9 @@ pub struct Status {
     /// Per player: `JudgeState::reward` unless the step was refused, plus the
     /// outcome's reward once the episode is over.
     pub rewards: Vec<f32>,
+    // Preserve the final menu for observation features at a time limit.
+    // It is never offered to the learner.
+    pub(crate) bootstrap: Vec<Action>,
 }
 
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
@@ -87,6 +92,12 @@ impl Env {
         self.start(seed, |_| {})
     }
 
+    /// VecEnv has already validated the entire batch against its seed policy.
+    pub(crate) fn reset_validated(&mut self, seed: u64) -> Status {
+        self.start(seed, |_| {})
+            .unwrap_or_else(|error| panic!("{error}"))
+    }
+
     /// Prepare a fixture before the judge, decision view and menu see the game.
     /// Mutating a pending decision instead would leave all three stale.
     #[cfg(feature = "testing")]
@@ -140,10 +151,28 @@ impl Env {
     pub fn seed(&self) -> u64 {
         expect_reset(self.episode.as_ref()).seed
     }
+
+    /// Reuse the view that produced this menu, including on partial resets.
+    pub(crate) fn encode(&self, candidates: &[Action], row: ObsRowMut<'_>) {
+        let episode = expect_reset(self.episode.as_ref());
+        self.profile
+            .encoder
+            .encode(&episode.ctx(&self.cfg), candidates, row);
+    }
 }
 
 fn expect_reset<T>(episode: Option<T>) -> T {
     episode.expect("Env::reset must run before the env is used")
+}
+
+pub(crate) fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
+    if let Some(s) = payload.downcast_ref::<&str>() {
+        (*s).to_owned()
+    } else if let Ok(s) = payload.downcast::<String>() {
+        *s
+    } else {
+        "non-string panic payload".into()
+    }
 }
 
 /// Everything one reset creates; the next reset replaces it whole.
@@ -386,10 +415,15 @@ impl Episode {
         for (reward, outcome) in rewards.iter_mut().zip(outcomes.iter().flatten()) {
             *reward += outcome.reward;
         }
-        if terminated || truncated {
+        if terminated {
             self.cands.clear();
         }
         Status {
+            bootstrap: if truncated {
+                std::mem::take(&mut self.cands)
+            } else {
+                Vec::new()
+            },
             seat,
             refused,
             terminated,

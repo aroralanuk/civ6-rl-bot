@@ -6,6 +6,7 @@ use std::sync::Arc;
 use civvis::game::{Action, Game};
 
 use crate::config::EnvConfig;
+pub use crate::layout::{ObsRowMut, ObsSpec};
 
 /// What the learner seat has done on the current seat-turn. The env starts a
 /// fresh one whenever `(g.current, g.turn)` changes.
@@ -58,26 +59,6 @@ pub trait MenuSource: Send + Sync {
     /// Fills the empty `out` in canonical order, EndTurn first when legal. A
     /// `Ready` menu must not be empty: the env panics rather than offer it.
     fn candidates(&self, ctx: &DecisionCtx<'_>, out: &mut Vec<Action>) -> MenuOutcome;
-}
-
-/// The per-env observation shape an encoder writes (C6).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ObsSpec {
-    pub planes: usize,
-    pub height: usize,
-    pub width: usize,
-    pub global: usize,
-    pub feat_dim: usize,
-    pub cand_vocab_size: usize,
-}
-
-/// One env's rows of the observation buffers (C6).
-pub struct ObsRowMut<'a> {
-    pub spatial: &'a mut [f32],
-    pub global: &'a mut [f32],
-    pub cand_feats: &'a mut [f32],
-    pub cand_id: &'a mut [i32],
-    pub cand_tiles: &'a mut [i32],
 }
 
 pub trait Encoder: Send + Sync {
