@@ -6,6 +6,7 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 use civvis::game::Action;
 use serde::Serialize;
@@ -21,14 +22,29 @@ pub(super) struct DumpContext<'a> {
     pub manifest: &'a Value,
 }
 
+/// Attempts since the most recent reset or restore. A restored game can
+/// diverge from seed replay, so a dump needs its exact starting snapshot.
 #[derive(Clone, Default)]
 pub(super) struct History {
+    snapshot: Option<Arc<str>>,
+    fork_offsets: Vec<usize>,
     actions: VecDeque<Action>,
 }
 
 impl History {
-    pub fn restart(&mut self) {
+    pub fn restart(&mut self, snapshot: Option<&str>) {
+        self.snapshot = snapshot.map(Arc::from);
+        self.fork_offsets.clear();
         self.actions.clear();
+    }
+
+    pub fn fork(&self, dumping: bool) -> Self {
+        let mut branch = self.clone();
+        if dumping {
+            // A fork can restart an opponent's RNG. Replay it before the next attempt.
+            branch.fork_offsets.push(self.actions.len());
+        }
+        branch
     }
 
     pub fn record(&mut self, action: &Action, dumping: bool) {
@@ -92,6 +108,9 @@ impl PanicReport {
             profile: &'a str,
             config: &'a Value,
             seed: u64,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            snapshot: Option<&'a str>,
+            fork_offsets: &'a [usize],
             learner_actions: &'a VecDeque<Action>,
         }
         let bytes = serde_json::to_vec(&Dump {
@@ -102,6 +121,8 @@ impl PanicReport {
             })?,
             config: &dump.manifest["config"],
             seed: self.seed,
+            snapshot: history.snapshot.as_deref(),
+            fork_offsets: &history.fork_offsets,
             learner_actions: &history.actions,
         })?;
         // Separate VecEnv instances may share all other fields and the directory.

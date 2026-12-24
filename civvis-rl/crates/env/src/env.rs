@@ -12,6 +12,10 @@ use crate::plugin::{
 };
 use crate::seed::SeedPolicy;
 
+#[path = "snapshot.rs"]
+mod snapshot;
+pub use snapshot::SnapshotError;
+
 /// What a reset or step leaves pending.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Status {

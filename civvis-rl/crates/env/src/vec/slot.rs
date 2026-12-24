@@ -4,9 +4,11 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use super::report::{DumpContext, History, PanicReport};
-use crate::env::{Env, Status};
+use crate::config::ConfigError;
+use crate::env::{Env, SnapshotError, Status};
 use crate::layout::RowMut;
 use crate::plugin::ObsRowMut;
+use crate::seed::SeedPolicy;
 use civvis::action_space::kind_index;
 
 #[derive(Clone, Copy)]
@@ -38,6 +40,28 @@ impl Slot {
         }
     }
 
+    pub fn fork(&self, dumping: bool, next_episode: u64) -> Result<Self, ConfigError> {
+        Ok(Self {
+            env: self.env.try_fork()?,
+            next_episode: next_episode.max(1),
+            history: self.history.fork(dumping),
+            poisoned: false,
+        })
+    }
+
+    pub fn restore(
+        &mut self,
+        bytes: &[u8],
+        policy: SeedPolicy,
+        keep_origin: bool,
+    ) -> Result<(), SnapshotError> {
+        let json = std::str::from_utf8(bytes)?;
+        self.env.restore_with_policy(json, policy)?;
+        self.next_episode = self.next_episode.max(1);
+        self.history.restart(keep_origin.then_some(json));
+        Ok(())
+    }
+
     pub fn run(
         &mut self,
         id: usize,
@@ -58,7 +82,7 @@ impl Slot {
                 Operation::Reset { seed, .. } => {
                     // Even a failed reset consumes its seed. Recovery should advance.
                     self.next_episode += 1;
-                    self.history.restart();
+                    self.history.restart(None);
                     Some(self.env.reset_validated(seed))
                 }
                 Operation::Act(index) => {

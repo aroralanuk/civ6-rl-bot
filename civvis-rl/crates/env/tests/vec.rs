@@ -543,3 +543,142 @@ fn c3_truncation_preserves_the_post_action_view_for_bootstrapping() {
     assert!(buf.autoreset[0] && !buf.truncated[0]);
     assert_eq!(buf.global[..2], [1., 0.]);
 }
+
+#[test]
+fn c15_batch_fork_and_restore_are_atomic() {
+    let mut v = batch(EnvConfig::micro_duel(), raw_profile(), 2).unwrap();
+    assert!(matches!(
+        v.snapshot(0),
+        Err(BatchError::NotReset { env: 0 })
+    ));
+    let mut buf = Buffers::new(v.spec());
+    v.reset(Some(&[100_120, 100_121]), None, buf.as_mut())
+        .unwrap();
+    let original = hashes(&v);
+    assert_ne!(original[0], original[1]);
+    let snapshot = v.snapshot(1).unwrap();
+    assert!(matches!(
+        v.fork_env(1, 2),
+        Err(BatchError::EnvId { env: 2, .. })
+    ));
+    assert!(matches!(
+        v.restore(0, b"{"),
+        Err(BatchError::Snapshot { env: 0, .. })
+    ));
+    assert_eq!(hashes(&v), original);
+    v.fork_env(0, 1).unwrap();
+    assert_eq!(hashes(&v), [original[0]; 2]);
+    v.step(&[0, 0], buf.as_mut()).unwrap();
+    let advanced = hashes(&v);
+    assert_eq!(advanced[0], advanced[1]);
+    assert_ne!(advanced[0], original[0]);
+    v.restore(0, &snapshot).unwrap();
+    assert_eq!(hashes(&v), [original[1], advanced[1]]);
+}
+
+#[test]
+fn c15_invalid_utf8_in_an_ignored_field_cannot_publish_a_restore() {
+    let mut v = VecEnv::new_named(
+        EnvConfig::micro_duel(),
+        NamedProfile {
+            name: "raw",
+            plugins: raw_profile(),
+            settings: Default::default(),
+        },
+        2,
+        Some(1),
+        SeedPolicy::from_splits(42, false),
+        Some(std::env::temp_dir()),
+    )
+    .unwrap();
+    let mut buf = Buffers::new(v.spec());
+    v.reset(Some(&[100_303, 100_304]), None, buf.as_mut())
+        .unwrap();
+    let before = hashes(&v);
+    let snapshot = String::from_utf8(v.snapshot(1).unwrap()).unwrap();
+    let offset = snapshot.rfind(r#""turn":{"#).unwrap() + r#""turn":{"#.len();
+    let mut bytes = snapshot.into_bytes();
+    bytes.splice(offset..offset, b"\"unused\":\"\xff\",".iter().copied());
+    assert!(matches!(
+        v.restore(0, &bytes),
+        Err(BatchError::Snapshot { env: 0, .. })
+    ));
+    assert_eq!(hashes(&v), before);
+}
+
+#[test]
+fn c11_restored_branches_dump_their_replay_origin() {
+    let dir = std::env::temp_dir().join(format!("civvis-rl-restore-{}", std::process::id()));
+    let cfg = EnvConfig {
+        seats: vec![SeatKind::Learner, SeatKind::Random, SeatKind::Basic],
+        ..EnvConfig::micro_duel()
+    };
+    let mut v = VecEnv::new_named(
+        cfg,
+        fault_profile(11),
+        2,
+        Some(2),
+        SeedPolicy::from_splits(42, false),
+        Some(dir.clone()),
+    )
+    .unwrap();
+    let mut buf = Buffers::new(v.spec());
+    v.reset(Some(&[100_303, 100_304]), None, buf.as_mut())
+        .unwrap();
+    for _ in 0..8 {
+        v.step(&[0; 2], buf.as_mut()).unwrap();
+    }
+    let board = v.snapshot(0).unwrap();
+    v.restore(0, &board).unwrap();
+    v.step(&[0; 2], buf.as_mut()).unwrap();
+    v.fork_env(0, 1).unwrap();
+    let Err(BatchError::Panicked(reports)) = v.step(&[0; 2], buf.as_mut()) else {
+        panic!("expected both branches to hit the fault");
+    };
+    assert_eq!(reports.len(), 2);
+    for report in reports {
+        let path = report.dump.unwrap();
+        let dump: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(dump["profile"], "fault");
+        assert_eq!(dump["config"]["fault_turn"], 11);
+        assert_eq!(dump["snapshot"].as_str().unwrap().as_bytes(), board);
+        // Replaying a fork must restart the RandomAi stream at this action offset.
+        let offsets: &[usize] = if report.env == 1 { &[1] } else { &[] };
+        assert_eq!(dump["fork_offsets"], serde_json::json!(offsets));
+        assert_eq!(
+            dump["learner_actions"],
+            serde_json::json!([Action::EndTurn, Action::EndTurn])
+        );
+        fs::remove_file(path).unwrap();
+    }
+    fs::remove_dir(dir).unwrap();
+    assert!(matches!(v.try_env(0), Err(BatchError::Poisoned { env: 0 })));
+    assert!(matches!(
+        v.restore(0, &board),
+        Err(BatchError::Poisoned { env: 0 })
+    ));
+    v.reset(None, Some(&[1]), buf.as_mut()).unwrap();
+    assert!(matches!(
+        v.fork_env(1, 0),
+        Err(BatchError::Poisoned { env: 0 })
+    ));
+}
+
+#[test]
+fn c5_branching_does_not_rewind_slot_seeds() {
+    let mut v = batch(EnvConfig::micro_duel(), raw_profile(), 2).unwrap();
+    let mut buf = Buffers::new(v.spec());
+    v.reset(None, None, buf.as_mut()).unwrap();
+    let save = v.snapshot(1).unwrap();
+    let policy = SeedPolicy::from_splits(42, false);
+    for episode in 1..=3 {
+        v.reset(None, Some(&[1]), buf.as_mut()).unwrap();
+        assert_eq!(buf.episode, [0, episode]);
+        assert_eq!(v.env(1).seed(), episode_seed(&policy, 1, episode));
+        if episode == 1 {
+            v.fork_env(0, 1).unwrap();
+        } else {
+            v.restore(1, &save).unwrap();
+        }
+    }
+}

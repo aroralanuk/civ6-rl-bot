@@ -104,6 +104,12 @@ The two [mutation suites](crates/domination/tests/fog_leak.rs) each held every a
 
 The stock control checks fogged improvements in both suites and unseen city population and technology changes before contact. A moved city can raise the sight line or affect loyalty and public yields. Those changes make a pair ineligible before the encoder sees it.
 
+## D17. Branching a rollout and saving a board (2026-12-12)
+
+Use an in-process fork to compare alternative actions with Advanced or Basic opponents. Both matched for 200 further decisions. A three-major game on training seed 100215 also kept the capital transfer history through a subsequent military win. RandomAi has no fork operation, so a fork with a Random seat restarts that opponent's seeded stream.
+
+Use [snapshots](results/snapshot_exactness.md) to inspect a position. All 50 immediate gameplay hashes matched, but only 2 of 50 continuations matched over the next eight decisions or until done. Both successes came before the opponent had taken a turn. CIVVIS omits the log, and the wrapper recreates the judge and AI from the board. For durable replay retain the run manifest, seed, profile settings and attempted learner actions, including refusals. With a dump directory configured, a panic file also carries the original snapshot after a restore and the number of attempted actions before each fork. For each entry in `fork_offsets`, fork after that many actions and continue on the new branch. This reproduces RandomAi restarts.
+
 ## Go/no-go: PyO3 path vs Unix-socket fallback
 
 Task 19 fills in the measured values. The criteria and the fallback design are in the plan's "Go/no-go" section.

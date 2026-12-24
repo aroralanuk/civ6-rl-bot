@@ -4,13 +4,14 @@
 use std::sync::Arc;
 
 use civvis::game::{Action, Game};
+use serde::{Deserialize, Serialize};
 
 use crate::config::EnvConfig;
 pub use crate::layout::{ObsRowMut, ObsSpec};
 
 /// What the learner seat has done on the current seat-turn. The env starts a
 /// fresh one whenever `(g.current, g.turn)` changes.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TurnState {
     pub seat: usize,
     pub turn: u32,
