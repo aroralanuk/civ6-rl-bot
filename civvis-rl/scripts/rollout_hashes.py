@@ -10,7 +10,7 @@ import numpy as np
 
 from civvis_rl import VecEnv
 
-TENSORS = ("spatial", "global", "cand_feats", "cand_id", "cand_tiles", "cand_mask")
+TENSORS = ("spatial", "global", "cand_feats", "cand_id", "cand_tiles", "cand_kind", "cand_mask")
 
 
 def rollout(seeds: list[int]) -> list[dict]:
