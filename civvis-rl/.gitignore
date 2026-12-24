@@ -1,0 +1,6 @@
+# Python extension and local test caches
+*.so
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.hypothesis/

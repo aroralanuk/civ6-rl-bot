@@ -1,0 +1,22 @@
+[package]
+name = "civvis-py"
+version = "0.1.0"
+description = "Batched CIVVIS environments for Python"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "_core"
+crate-type = ["cdylib"]
+
+[features]
+test-profiles = []
+
+[dependencies]
+civvis = { path = "../../../third_party/CIVVIS", features = ["closed-experiments"] }
+civvis-domination = { path = "../domination" }
+civvis-env = { path = "../env" }
+numpy = "=0.30.0"
+pyo3 = { version = "=0.30.1", features = ["abi3-py310"] }
+serde_json = "1"
