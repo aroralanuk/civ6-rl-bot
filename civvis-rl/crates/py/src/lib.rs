@@ -6,6 +6,8 @@ mod config;
 mod errors;
 #[cfg(feature = "test-profiles")]
 mod fault;
+#[cfg(feature = "test-profiles")]
+mod fog;
 
 use std::ops::Range;
 use std::path::PathBuf;
@@ -30,6 +32,9 @@ use pyo3::types::{PyBytes, PyDict, PyMapping};
 /// profile also accepts cap_policy ("ForceEndTurn" or "Stall"), autopilot
 /// (ordered government and policy names), produce_allowlist (item names,
 /// "ancient_classical" or None) and verdict_rewards (partial reward dict).
+/// Use "probe_found_city" or "probe_hills" for the seat-zero PPO tasks.
+/// For probes, probe_split selects generated maps for "fixture" (default),
+/// "fit" or "eval". Explicit reset seeds still select the requested map.
 /// The manifest records resolved settings. Use profile="raw" for the native menu.
 #[pyclass(frozen, module = "civvis_rl._core")]
 struct VecEnv {
@@ -115,9 +120,9 @@ impl VecEnv {
         allow_blind_seeds: bool,
         dump_dir: Option<PathBuf>,
     ) -> PyResult<Self> {
-        let (game, profile) = config::parse(profile, config)?;
+        let mut seeds = SeedPolicy::from_splits(base_seed, allow_blind_seeds);
+        let (game, profile) = config::parse(profile, config, &mut seeds)?;
         py.detach(|| {
-            let seeds = SeedPolicy::from_splits(base_seed, allow_blind_seeds);
             let batch = Batch::new_named(game, profile, num_envs, num_threads, seeds, dump_dir)?;
             let mut manifest = batch.manifest();
             manifest["crate_versions"]["civvis-py"] = env!("CARGO_PKG_VERSION").into();
@@ -286,6 +291,13 @@ fn env_index(id: i64) -> PyResult<usize> {
 #[pymodule]
 fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<VecEnv>()?;
+    // add_function also publishes the name in __all__. Keep the test hook
+    // private so both wheel variants expose the same public interface.
+    #[cfg(feature = "test-profiles")]
+    module.setattr(
+        "_visit_fog_pairs",
+        wrap_pyfunction!(fog::_visit_fog_pairs, module)?,
+    )?;
     module.add("EnvPanic", module.py().get_type::<errors::EnvPanic>())?;
     module.add_function(wrap_pyfunction!(arrays::new_out_buffers, module)?)?;
     Ok(())

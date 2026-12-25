@@ -11,7 +11,7 @@ name = "_core"
 crate-type = ["cdylib"]
 
 [features]
-test-profiles = []
+test-profiles = ["civvis-domination/testing"]
 
 [dependencies]
 civvis = { path = "../../../third_party/CIVVIS", features = ["closed-experiments"] }
