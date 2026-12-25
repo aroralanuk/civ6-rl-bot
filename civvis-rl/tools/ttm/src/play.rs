@@ -132,35 +132,41 @@ impl Replay {
         let start = proposal.log.len();
         teacher.take_turn(&mut proposal, seat);
         self.coverage.turns += 1;
+        let mut requested_end = false;
         for (actor, action) in proposal.log.since(start) {
             if *actor != seat {
                 continue;
             }
             if action == &Action::EndTurn {
+                requested_end = true;
                 break;
             }
             // If Env auto-ended the turn, still count the missed tail. Never
             // replay the remainder against the following turn's menu.
             self.replay(turn, action);
         }
-        if self.menu(turn).is_empty() {
-            return;
+        // A divergent capture can require a decision before EndTurn.
+        if let Some(first) = self.menu(turn).first() {
+            if *first != Action::EndTurn {
+                assert!(matches!(
+                    first,
+                    Action::KeepCity { .. } | Action::RazeCity { .. }
+                ));
+                self.coverage.capture_fallbacks += 1;
+                assert!(self.step(0), "mandatory capture refused");
+            }
         }
-        // A plan can diverge on capture. Resolve any mandatory choice before
-        // asking to end the turn, even if the order cap has been reached.
-        if self.menu(turn)[0] != Action::EndTurn {
-            assert!(matches!(
-                self.menu(turn)[0],
-                Action::KeepCity { .. } | Action::RazeCity { .. }
-            ));
-            self.coverage.capture_fallbacks += 1;
-            assert!(self.step(0), "mandatory capture refused");
-        }
-        if !self.menu(turn).is_empty() {
-            assert_eq!(self.menu(turn)[0], Action::EndTurn);
+        // Count a logged request even after auto-advance. replay() only
+        // selects from the original turn, so a missed request cannot spill.
+        if requested_end {
             self.replay(turn, &Action::EndTurn);
-            assert!(self.menu(turn).is_empty(), "EndTurn did not advance");
+        } else if !self.menu(turn).is_empty() {
+            // The proposal can win while the real game continues. End this
+            // turn without attributing a synthetic order to the teacher.
+            assert_eq!(self.menu(turn)[0], Action::EndTurn);
+            self.step(0);
         }
+        assert!(self.menu(turn).is_empty(), "EndTurn did not advance");
     }
 }
 
@@ -233,25 +239,37 @@ mod tests {
         );
         let status = env.reset(100_123);
         let turn = env.game().turn;
-        let found = env
-            .candidates()
-            .iter()
-            .find(|a| matches!(a, Action::FoundCity { .. }))
-            .unwrap()
-            .clone();
         let mut replay = Replay {
             env,
             status,
             coverage: Coverage::default(),
         };
-        replay.replay(turn, &found);
-        assert_eq!(replay.env.game().turn, turn + 1);
-        assert_eq!(replay.env.candidates()[0], Action::EndTurn);
-        replay.replay(turn, &Action::EndTurn);
+        replay.teacher_turn(&mut AdvancedAi::new(), 0);
         assert_eq!(replay.env.game().turn, turn + 1);
         assert_eq!(replay.coverage.decisions, 1);
         assert_eq!(replay.coverage.requested["end_turn"], 1);
         assert!(!replay.coverage.covered.contains_key("end_turn"));
+    }
+
+    #[test]
+    fn short_fog_pair_runs_both_arms_to_the_cap_in_seat_one() {
+        let mut cfg = EnvConfig::micro_duel();
+        cfg.seats = vec![SeatKind::Basic, SeatKind::Learner, SeatKind::Basic];
+        cfg.opponents_fog_honest = true;
+        cfg.max_turns = 3;
+        let result = pair(cfg, 100_123, 1).unwrap();
+        for arm in [&result.native, &result.ttm] {
+            assert_eq!(arm["turn"], 4);
+            assert_eq!(arm["verdict"], 2); // DrawTurnCap
+            assert_eq!(arm["winner"], Value::Null);
+            assert_eq!(arm["score"], json!([10, 7])); // Teacher first
+        }
+        let cov = result.coverage;
+        assert_eq!(cov.turns, 3);
+        assert_eq!(cov.requested["end_turn"], 3);
+        assert_eq!(cov.covered["end_turn"], 2);
+        assert_eq!(cov.covered["found_city"], 1);
+        assert_eq!(cov.decisions, 10);
     }
 
     #[test]

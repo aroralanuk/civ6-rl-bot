@@ -18,13 +18,13 @@ use civvis_env::manifest::{CIVVIS_COMMIT, CONTRACT};
 use civvis_env::seed::SeedPolicy;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 #[derive(Debug, Deserialize, PartialEq, Serialize)]
 struct Key<'a> {
     build: &'a str,
+    repo_commit: &'a str,
     contract: &'a str,
     civvis_commit: &'a str,
     opp: SeatKind,
@@ -93,12 +93,9 @@ impl Study {
         }
         let seeds = seeds.ok_or("missing --seeds")?;
         let policy = SeedPolicy::from_splits(0, false);
-        let splits: Value =
-            serde_json::from_str(include_str!("../../../../manifests/splits.json"))?;
-        let dev: [u64; 2] = serde_json::from_value(splits["dev"].clone())?;
         if seeds.is_empty()
             || !(seeds.start >= policy.train.0 && seeds.end <= policy.train.1 + 1
-                || seeds.start >= dev[0] && seeds.end <= dev[1] + 1)
+                || seeds.start >= policy.dev.0 && seeds.end <= policy.dev.1 + 1)
         {
             return Err("seed range must be nonempty and entirely within train or dev".into());
         }
@@ -140,6 +137,7 @@ impl Study {
             (0..self.orders).flat_map(move |seat| {
                 (0..self.replicates).map(move |replicate| Key {
                     build: &self.build,
+                    repo_commit: env!("TTM_REPO_COMMIT"),
                     contract: CONTRACT,
                     civvis_commit: CIVVIS_COMMIT,
                     opp: self.opponent,
