@@ -90,7 +90,13 @@ class CivvisVectorEnv(VectorEnv):
     A scalar seed expands to seed+i within one split. Explicit lists choose
     each map independently. Seeds outside all splits map into train. Omitted
     seeds, None entries and NEXT_STEP resets use the native C5 training
-    sequence. Supply a distinct base_seed per independent vector worker.
+    sequence.
+
+    For vector workers, set base_seed=worker_id << 48 with a unique
+    16-bit worker ID. C5 uses bits 32–47 for up to 65,536 rows and bits
+    0–31 for the first 2**32 episodes per row. Shifting by 32 would
+    overlap the row ID. Maps can still repeat by chance across 900,000
+    training seeds.
 
     info["episode_id"] leaves "episode" free for Gym's RecordEpisodeStatistics.
     A probe may already be done on reset, in which case info["terminated"]
