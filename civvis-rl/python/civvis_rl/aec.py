@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from operator import index
 from typing import Any
 
 import numpy as np
@@ -10,7 +11,7 @@ from gymnasium import spaces
 from pettingzoo import AECEnv  # type: ignore[import-untyped]
 
 from . import VecEnv
-from .gym import _Batch, _map_seed, _observation_space, _single
+from .gym import _Batch, _map_seed, _observation_space, _single, _training_seed
 
 
 class CivvisAEC(AECEnv):
@@ -19,17 +20,30 @@ class CivvisAEC(AECEnv):
     The "observation" field matches CivvisEnv. Off-turn agents see zeros.
     Only the learner due to act at truncation sees its final bootstrap view.
     Every agent receives its own outcome at episode end, then takes step(None).
-    Reset shares CivvisVectorEnv's seed policy. Train and dev seeds pass
-    through, blind seeds are locked, and other RNG seeds map into train.
+    As in CivvisEnv, reset(seed=s) seeds later training maps unless an
+    explicit base_seed selects the native C5 sequence for unseeded resets.
     """
 
     def __init__(
         self,
         config: Mapping[str, Any] | None = None,
         profile: str = "domination",
+        *,
+        base_seed: int | None = None,
+        allow_blind_seeds: bool = False,
+        dump_dir: str | None = None,
     ) -> None:
         self.metadata = {"name": "civvis", "render_modes": []}
-        core = VecEnv(config, 1, profile=profile)
+        core = VecEnv(
+            config,
+            1,
+            profile=profile,
+            base_seed=0 if base_seed is None else base_seed,
+            allow_blind_seeds=allow_blind_seeds,
+            dump_dir=dump_dir,
+        )
+        self._base_seed = base_seed
+        self._map_rng: np.random.Generator | None = None
         self._core: VecEnv | None = core
         manifest = core.manifest
         self._seeds = manifest["seeds"]
@@ -63,12 +77,20 @@ class CivvisAEC(AECEnv):
         return self.action_spaces[agent]
 
     def reset(
-        self, seed: int | None = None, options: dict[str, Any] | None = None
+        self,
+        seed: int | np.integer | None = None,
+        options: dict[str, Any] | None = None,
     ) -> None:
         if self._core is None:
             raise RuntimeError("CivvisAEC is closed")
-        seeds = None if seed is None else [_map_seed(seed, self._seeds)]
+        seeds = None
+        if seed is not None:
+            seeds = [_map_seed(index(seed), self._seeds)]
+        elif self._map_rng is not None:
+            seeds = [_training_seed(self._map_rng, self._seeds)]
         batch = self._core.reset(seeds)
+        if seed is not None and self._base_seed is None:
+            self._map_rng = np.random.default_rng(index(seed))
         self.agents = self.possible_agents.copy()
         self._cumulative_rewards = dict.fromkeys(self.agents, 0.0)
         self._set_turn(batch)
@@ -104,7 +126,7 @@ class CivvisAEC(AECEnv):
         if not self.agents:
             raise RuntimeError("reset CivvisAEC before observing")
         if agent == self._owner:
-            row = self._row.copy()
+            row = {key: arr.copy() for key, arr in self._row.items()}
         else:
             row = {key: np.zeros_like(arr) for key, arr in self._row.items()}
         return {"observation": row, "action_mask": row["cand_mask"].astype(np.int8)}

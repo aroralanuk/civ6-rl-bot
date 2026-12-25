@@ -2,15 +2,17 @@
 
 import subprocess
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
+from gymnasium.error import ResetNeeded
 from gymnasium.utils.env_checker import check_env
 from gymnasium.utils.env_match import check_environments_match
-from gymnasium.vector import AutoresetMode
+from gymnasium.vector import AutoresetMode, SyncVectorEnv
 from pettingzoo.test import api_test
 
-from civvis_rl import VecEnv
+from civvis_rl import EnvPanic, VecEnv
 from civvis_rl.aec import CivvisAEC
 from civvis_rl.gym import CivvisEnv, CivvisVectorEnv, _map_seed
 
@@ -147,6 +149,136 @@ def test_C4_done_on_reset_has_no_learner_action():
     assert not aec.agents
 
 
+@pytest.mark.parametrize("config", [{"max_decisions": 1}, {"max_turns": 1}])
+def test_single_requires_reset_before_first_step_and_after_done(config):
+    env = CivvisEnv(config)
+    with pytest.raises(ResetNeeded):
+        env.step(0)
+    env.reset(seed=100_001)
+    _, _, terminated, truncated, _ = env.step(0)
+    assert terminated or truncated
+    with pytest.raises(ResetNeeded):
+        env.step(0)
+    env.reset()
+    assert not env.step(0)[-1]["autoreset"]
+
+
+def test_single_rejects_step_when_reset_itself_terminates():
+    env = CivvisEnv({"order_cap": 0, "cap_policy": "Stall"}, lenient=True)
+    _, info = env.reset(seed=100_001)
+    assert info["terminated"]
+    with pytest.raises(ResetNeeded):
+        env.step(0)
+
+
+def test_sync_workers_keep_distinct_reproducible_maps_after_autoreset():
+    env = SyncVectorEnv([lambda: CivvisEnv({"max_decisions": 1})] * 2)
+
+    def next_maps():
+        env.reset(seed=1)  # SyncVectorEnv assigns seeds 1 and 2.
+        _, _, _, truncated, _ = env.step([0, 0])
+        assert truncated.all()
+        obs, *_ = env.step([0, 0])
+        return obs["spatial"].copy()
+
+    maps = next_maps()
+    assert not np.array_equal(maps[0], maps[1])
+    np.testing.assert_array_equal(next_maps(), maps)
+    env.close()
+
+
+def test_reading_gym_rng_metadata_does_not_reseed_native_maps():
+    env = CivvisEnv()
+    _ = env.np_random_seed  # Gym lazily initializes its generator on read.
+    obs, _ = env.reset()
+    native = VecEnv(None, 1).reset()
+    np.testing.assert_array_equal(obs["spatial"], native["spatial"][0])
+
+
+def test_aec_worker_base_seed_matches_native_unseeded_resets():
+    env = CivvisAEC(SELF_PLAY, base_seed=47)
+    reference = VecEnv(SELF_PLAY, 1, base_seed=47)
+    for _ in range(2):
+        env.reset()
+        view = env.observe(env.agent_selection)["observation"]
+        np.testing.assert_array_equal(view["spatial"], reference.reset()["spatial"][0])
+
+
+def test_aec_explicit_seed_controls_subsequent_maps():
+    env = CivvisAEC(SELF_PLAY)
+
+    def next_map(seed):
+        env.reset(seed=seed)
+        env.reset()
+        return env.observe(env.agent_selection)["observation"]["spatial"]
+
+    first = next_map(1)
+    assert not np.array_equal(next_map(2), first)
+    np.testing.assert_array_equal(next_map(1), first)
+
+
+@pytest.mark.parametrize("seed", [10_045, 9_999, 999_999])
+def test_scalar_seed_cannot_expand_across_splits(seed):
+    env = CivvisVectorEnv(num_envs=8)
+    with pytest.raises(ValueError, match="split"):
+        env.reset(seed=seed)
+    _, info = env.reset(seed=100_001)
+    assert info["episode_id"].tolist() == [0] * 8
+
+
+def test_numpy_scalar_seeds_expand_like_python_ints():
+    vector = CivvisVectorEnv(num_envs=2)
+    obs, _ = vector.reset(seed=np.int64(5))
+    expected = VecEnv(None, 2).reset([100_005, 100_006])
+    np.testing.assert_array_equal(obs["spatial"], expected["spatial"])
+    single, _ = CivvisEnv().reset(seed=np.uint64(5))
+    np.testing.assert_array_equal(single["spatial"], expected["spatial"][0])
+
+
+def test_mixed_seed_lists_follow_native_episode_ids_across_autoreset_and_mask():
+    config = {"max_decisions": 1}
+    env = CivvisVectorEnv(config, num_envs=3, base_seed=47)
+    reference = VecEnv(config, 3, base_seed=47)
+    obs, info = env.reset(seed=[None, 100_001, None])
+    assert info["episode_id"].tolist() == [0, 0, 0]
+    native = reference.reset()
+    np.testing.assert_array_equal(obs["spatial"][[0, 2]], native["spatial"][[0, 2]])
+    explicit = VecEnv(config, 1).reset([100_001])
+    np.testing.assert_array_equal(obs["spatial"][1], explicit["spatial"][0])
+    for _ in range(2):
+        _, _, _, _, info = env.step([0] * 3)
+        reference.step([0] * 3)
+    assert info["autoreset"].all()
+    info["episode_id"].fill(99)  # caller-owned info must not affect later seeds
+    obs, info = env.reset(
+        seed=[None, None, 100_001],
+        options={"reset_mask": np.array([False, True, True])},
+    )
+    assert info["episode_id"].tolist() == [1, 2, 2]
+    native = reference.reset(env_ids=[1, 2])
+    np.testing.assert_array_equal(obs["spatial"][:2], native["spatial"][:2])
+    np.testing.assert_array_equal(obs["spatial"][2], explicit["spatial"][0])
+
+
+@pytest.mark.test_profiles
+def test_mixed_reset_tracks_autoreset_even_when_another_row_panics():
+    config = {"max_decisions": 10, "seats": ["Learner", "Basic", "Basic"]}
+    env = CivvisVectorEnv(config, 2, profile="test_panic")
+    env.reset(seed=[100_001, 100_002])
+    env.step([0, 0])
+    env.reset(seed=[100_303, None], options={"reset_mask": np.array([True, False])})
+    for _ in range(9):
+        env.step([0, 0])
+    with pytest.raises(EnvPanic) as exc:
+        env.step([0, 0])
+    assert exc.value.result["autoreset"].tolist() == [False, True]
+    env.reset(seed=[100_001, None])
+    reference = VecEnv(config, 2, profile="test_panic")
+    for _ in range(3):  # initial game, autoreset, mixed reset
+        reference.reset()
+    assert env._core.state_hash()[1] == reference.state_hash()[1]
+
+
 def test_C5_declared_map_seeds_pass_through():
     # Check evaluation ranges without starting a game on either split.
     policy = VecEnv(None, 1).manifest["seeds"]
@@ -185,6 +317,42 @@ def test_C6_vector_learner_columns_are_contiguous():
 def test_pettingzoo_api():
     env = CivvisAEC(SELF_PLAY)
     api_test(env, num_cycles=500)
+
+
+def test_aec_observation_mutation_cannot_change_the_current_turn():
+    env = CivvisAEC(SELF_PLAY)
+    env.reset(seed=100_001)
+    agent = env.agent_selection
+    view = env.observe(agent)
+    expected = {key: arr.copy() for key, arr in view["observation"].items()}
+    for arr in view["observation"].values():
+        arr.fill(0)
+    view["action_mask"].fill(0)
+    fresh = env.observe(agent)
+    np.testing.assert_equal(fresh["observation"], expected)
+    np.testing.assert_array_equal(fresh["action_mask"], expected["cand_mask"])
+
+
+@pytest.mark.parametrize("adapter", [CivvisEnv, CivvisAEC])
+def test_explicit_blind_opt_in_reaches_the_core_without_playing_a_game(adapter):
+    env = adapter(allow_blind_seeds=True)
+    core = env._vector._core if isinstance(env, CivvisEnv) else env._core
+    assert core.manifest["seeds"]["allow_blind"] is True
+    env.close()
+
+
+@pytest.mark.test_profiles
+@pytest.mark.parametrize("adapter", [CivvisEnv, CivvisAEC])
+def test_adapter_writes_panic_dump_in_requested_directory(adapter, tmp_path):
+    config = {"seats": ["Learner", "Basic", "Basic"]}
+    env = adapter(config, profile="test_panic", dump_dir=str(tmp_path))
+    env.reset(seed=100_303)
+    for _ in range(9):
+        env.step(0)
+    with pytest.raises(EnvPanic) as exc:
+        env.step(0)
+    dump = Path(exc.value.reports[0]["dump_path"])
+    assert dump.parent == tmp_path and dump.is_file()
 
 
 def test_C2_aec_masks_peers_and_pays_each_outcome_once():

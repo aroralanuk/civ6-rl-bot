@@ -6,7 +6,7 @@ pass mask=obs["cand_mask"].astype(np.int8). An empty mask means no decision.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from operator import index
 from typing import Any
 
@@ -16,7 +16,7 @@ from gymnasium import spaces
 from gymnasium.vector import AutoresetMode, VectorEnv
 from gymnasium.vector.utils import batch_space
 
-from . import VecEnv
+from . import EnvPanic, VecEnv
 
 _Batch = dict[str, np.ndarray]
 
@@ -48,25 +48,49 @@ def _single(batch: _Batch) -> _Batch:
     return {key: np.asarray(value[0]) for key, value in batch.items()}
 
 
-def _map_seed(seed: int, policy: dict[str, Any]) -> int:
-    """Preserve declared map seeds for C5 and map other RNG inputs into train."""
-    value = index(seed)
-    if value < 0:
+def _split(seed: int, policy: dict[str, Any]) -> str | None:
+    if seed < 0:
         raise ValueError("seed must be nonnegative")
     for split in ("train", "dev", "blind"):
         lo, hi = policy[split]
-        if lo <= value <= hi:
-            return value
+        if lo <= seed <= hi:
+            return split
+    return None
+
+
+def _map_seed(seed: int, policy: dict[str, Any]) -> int:
+    """Preserve declared map seeds for C5 and map other RNG inputs into train."""
+    value = index(seed)
+    if _split(value, policy) is not None:
+        return value
     lo, hi = policy["train"]
     return lo + value % (hi - lo + 1)
+
+
+def _training_seed(rng: np.random.Generator, policy: dict[str, Any]) -> int:
+    lo, hi = policy["train"]
+    return int(rng.integers(lo, hi, endpoint=True))
+
+
+def _episode_seed(policy: dict[str, Any], row: int, episode: int) -> int:
+    """C5 for None entries in a mixed list. Rust takes all seeds or none."""
+    # Match crates/env/src/seed.rs so a mixed reset is a single atomic call.
+    mask = (1 << 64) - 1
+    x = policy["base"] ^ (row << 32) ^ episode
+    z = (x + 0x9E3779B97F4A7C15) & mask
+    z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & mask
+    z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & mask
+    lo, hi = policy["train"]
+    return lo + (z ^ (z >> 31)) % (hi - lo + 1)
 
 
 class CivvisVectorEnv(VectorEnv):
     """One Rust batch. Sample only live rows and skip info["autoreset"] transitions.
 
-    A scalar reset seed expands to seed+i. Train and dev seeds select those
-    maps directly. The core enforces the blind lock. Seeds outside all three
-    splits map into train. Omit seed for automatic training seeds (C5).
+    A scalar seed expands to seed+i within one split. Explicit lists choose
+    each map independently. Seeds outside all splits map into train. Omitted
+    seeds, None entries and NEXT_STEP resets use the native C5 training
+    sequence. Supply a distinct base_seed per independent vector worker.
 
     info["episode_id"] leaves "episode" free for Gym's RecordEpisodeStatistics.
     A probe may already be done on reset, in which case info["terminated"]
@@ -92,6 +116,7 @@ class CivvisVectorEnv(VectorEnv):
         self.metadata = {"autoreset_mode": AutoresetMode.NEXT_STEP}
         self._learner = seats.index("Learner")
         self._seeds = manifest["seeds"]
+        self._next_episode = np.zeros(num_envs, dtype=np.uint64)
         self._core: VecEnv | None = core
         self.num_envs = num_envs
         spec = core.spec
@@ -100,7 +125,17 @@ class CivvisVectorEnv(VectorEnv):
         self.observation_space = batch_space(self.single_observation_space, num_envs)
         self.action_space = batch_space(self.single_action_space, num_envs)
 
+    def _record_episodes(
+        self, batch: _Batch, reports: Sequence[dict[str, Any]] = ()
+    ) -> None:
+        # C11: healthy rows may autoreset during a panic. Poisoned rows
+        # are zeroed even on later masked resets, so never rewind a counter.
+        np.maximum(self._next_episode, batch["episode"] + 1, out=self._next_episode)
+        for report in reports:
+            self._next_episode[report["env_id"]] = report["episode"] + 1
+
     def _result(self, batch: _Batch) -> tuple[_Batch, _Batch]:
+        self._record_episodes(batch)
         obs = {key: batch[key] for key in self.single_observation_space}
         info = {
             key: batch[key]
@@ -110,19 +145,36 @@ class CivvisVectorEnv(VectorEnv):
         info["verdict"] = batch["verdict"][:, self._learner].copy()
         return obs, info
 
+    def _reset_seeds(
+        self, seed: int | Sequence[int | None] | None, rows: Sequence[int]
+    ) -> list[int] | None:
+        if seed is None:
+            return None
+        if isinstance(seed, int):
+            split = _split(seed, self._seeds)
+            if any(_split(seed + i, self._seeds) != split for i in rows):
+                raise ValueError(f"seed {seed} expands across a split boundary")
+            return [_map_seed(seed + i, self._seeds) for i in rows]
+        if len(seed) != self.num_envs:
+            raise ValueError(f"expected {self.num_envs} reset seeds, got {len(seed)}")
+        if all(seed[i] is None for i in rows):
+            return None
+        seeds = []
+        for i in rows:
+            value = seed[i]
+            if value is None:
+                value = _episode_seed(self._seeds, i, int(self._next_episode[i]))
+            seeds.append(_map_seed(value, self._seeds))
+        return seeds
+
     def reset(
         self,
         *,
-        seed: int | list[int] | None = None,
+        seed: int | np.integer | Sequence[int | None] | None = None,
         options: dict[str, Any] | None = None,
     ) -> tuple[_Batch, _Batch]:
         if self._core is None:
             raise gym.error.ClosedEnvironmentError()
-        if isinstance(seed, int):
-            super().reset(seed=seed)
-            seed = [seed + i for i in range(self.num_envs)]
-        if seed is not None and len(seed) != self.num_envs:
-            raise ValueError(f"expected {self.num_envs} reset seeds, got {len(seed)}")
         ids = None
         if options and "reset_mask" in options:
             mask = options["reset_mask"]
@@ -133,10 +185,16 @@ class CivvisVectorEnv(VectorEnv):
                     f"reset_mask must select at least one of {self.num_envs} rows"
                 )
             ids = np.flatnonzero(mask).tolist()
-            if seed is not None:
-                seed = [seed[i] for i in ids]
-        seeds = None if seed is None else [_map_seed(s, self._seeds) for s in seed]
-        batch = self._core.reset(seeds, env_ids=ids)
+        if isinstance(seed, np.integer):
+            seed = index(seed)
+        seeds = self._reset_seeds(seed, range(self.num_envs) if ids is None else ids)
+        try:
+            batch = self._core.reset(seeds, env_ids=ids)
+        except EnvPanic as error:
+            self._record_episodes(error.result, error.reports)
+            raise
+        if isinstance(seed, int):
+            super().reset(seed=seed)
         obs, info = self._result(batch)
         info["terminated"] = batch["terminated"]
         info["truncated"] = batch["truncated"]
@@ -147,7 +205,11 @@ class CivvisVectorEnv(VectorEnv):
     ) -> tuple[_Batch, np.ndarray, np.ndarray, np.ndarray, _Batch]:
         if self._core is None:
             raise gym.error.ClosedEnvironmentError()
-        batch = self._core.step(actions)
+        try:
+            batch = self._core.step(actions)
+        except EnvPanic as error:
+            self._record_episodes(error.result, error.reports)
+            raise
         obs, info = self._result(batch)
         rewards = batch["reward"][:, self._learner].copy()
         return obs, rewards, batch["terminated"], batch["truncated"], info
@@ -158,7 +220,11 @@ class CivvisVectorEnv(VectorEnv):
 
 
 class CivvisEnv(gym.Env):
-    """Single game with the same mask and seeding as CivvisVectorEnv.
+    """Single game. Call reset() after termination or truncation.
+
+    reset(seed=s) selects the first map and seeds later training maps.
+    Supplying base_seed pins unseeded resets to the native C5 sequence
+    instead, for matching a particular vector row.
 
     Only use lenient=True with conformance checkers that sample unmasked
     Discrete indices. Training keeps the default strict C8 validation.
@@ -170,11 +236,22 @@ class CivvisEnv(gym.Env):
         profile: str = "domination",
         lenient: bool = False,
         *,
-        base_seed: int = 0,
+        base_seed: int | None = None,
+        allow_blind_seeds: bool = False,
+        dump_dir: str | None = None,
     ) -> None:
         if not isinstance(lenient, bool):
             raise TypeError("lenient must be a bool")
-        self._vector = CivvisVectorEnv(config, 1, profile, base_seed=base_seed)
+        self._vector = CivvisVectorEnv(
+            config,
+            1,
+            profile,
+            base_seed=0 if base_seed is None else base_seed,
+            allow_blind_seeds=allow_blind_seeds,
+            dump_dir=dump_dir,
+        )
+        self._base_seed = base_seed
+        self._map_rng: np.random.Generator | None = None
         self.action_space = self._vector.single_action_space
         self.observation_space = self._vector.single_observation_space
         self._lenient = lenient
@@ -188,13 +265,25 @@ class CivvisEnv(gym.Env):
         }
 
     def reset(
-        self, *, seed: int | None = None, options: dict[str, Any] | None = None
+        self,
+        *,
+        seed: int | np.integer | None = None,
+        options: dict[str, Any] | None = None,
     ) -> tuple[_Batch, dict[str, Any]]:
+        seed = None if seed is None else index(seed)
+        map_seed = seed
+        if seed is None and self._map_rng is not None:
+            map_seed = _training_seed(self._map_rng, self._vector._seeds)
+        obs, info = self._vector.reset(seed=map_seed, options=options)
         super().reset(seed=seed)
-        return self._result(*self._vector.reset(seed=seed, options=options))
+        if seed is not None and self._base_seed is None:
+            self._map_rng = self.np_random
+        return self._result(obs, info)
 
     def step(self, action: int) -> tuple[_Batch, float, bool, bool, dict[str, Any]]:
-        if self._lenient and self._count:
+        if not self._count:
+            raise gym.error.ResetNeeded("Call reset() before stepping CivvisEnv")
+        if self._lenient:
             action = index(action) % self._count
         obs, reward, terminated, truncated, info = self._vector.step([action])
         row, details = self._result(obs, info)
