@@ -6,10 +6,12 @@ are never pooled. Score, cities and power use teacher minus rival in each arm.
 
 import argparse
 from collections import Counter
+from dataclasses import dataclass
 import itertools
 import json
 import math
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -22,6 +24,7 @@ LO, HI = json.loads((MANIFESTS / "splits.json").read_text())["dev"]
 DEV = range(LO, HI + 1)
 CALIBRATION = range(300_000, 300_200)
 RESAMPLES = 10_000
+MARGIN_PP = 10
 MODES = ("omniscient", "fog_honest")
 
 
@@ -97,11 +100,14 @@ def read_study(path):
             row = json.loads(line)
             if row["contract"] != "civvis-rl/2" or row["civvis_commit"] != CIVVIS:
                 raise ValueError(f"line {line_number}: wrong contract or CIVVIS pin")
-            current = row["opp"], row["max_turns"], row["build"]
+            revision = row.get("repo_commit")
+            if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
+                raise ValueError(f"line {line_number}: expected a clean repository revision")
+            current = row["opp"], row["max_turns"], row["build"], revision
             if design is None:
                 design = current
             if current != design:
-                raise ValueError(f"line {line_number}: mixed builds or studies")
+                raise ValueError(f"line {line_number}: mixed revisions, builds or studies")
             key = row["fog_honest"], row["seed"], row["seat"], row["replicate"]
             if type(key[0]) is not bool or any(type(v) is not int for v in key[1:]):
                 raise ValueError(f"line {line_number}: invalid mode, seed, seat or replicate")
@@ -118,7 +124,7 @@ def read_study(path):
             pairs[key] = row
     if design is None:
         raise ValueError("empty sweep")
-    opp, turns, _ = design
+    opp, turns, _, _ = design
     if (opp, turns) not in {("Basic", 100), ("Basic", 250), ("Random", 100)}:
         raise ValueError(f"unregistered study {opp} T{turns}")
     seeds = {key[1] for key in pairs}
@@ -133,23 +139,33 @@ def read_study(path):
     return opp, turns, maps, [pairs[key] for key in sorted(pairs)]
 
 
-def report_coverage(rows):
+def coverage_counts(rows):
     requested, covered, items = Counter(), Counter(), Counter()
+    for row in rows:
+        cov = row["coverage"]
+        orders = Counter(cov["requested"])
+        executed = Counter(cov["covered"])
+        production = Counter(cov["produce"])
+        if cov["turns"] <= 0 or cov["decisions"] < cov["turns"] or orders.total() <= 0:
+            raise ValueError("empty teacher coverage")
+        if executed - orders or production.total() != orders["produce"]:
+            raise ValueError("inconsistent teacher coverage")
+        requested.update(orders)
+        covered.update(executed)
+        items.update(production)
+    return requested, covered, items
+
+
+def report_coverage(rows):
+    requested, covered, items = coverage_counts(rows)
     progress = decisions = turns = refusals = fallback = 0
     for row in rows:
         cov = row["coverage"]
-        requested.update(cov["requested"])
-        covered.update(cov["covered"])
-        items.update(cov["produce"])
         progress += cov["move_to_progress"]
         decisions += cov["decisions"]
         turns += cov["turns"]
         refusals += len(cov["refusals"])
         fallback += cov["capture_fallbacks"]
-    if turns <= 0 or decisions < turns or requested.total() <= 0:
-        raise ValueError("empty teacher coverage")
-    if covered - requested or items.total() != requested["produce"]:
-        raise ValueError("inconsistent teacher coverage")
     print(f"  TTM covered {covered.total()}/{requested.total()}"
           f" ({covered.total()/requested.total():.2%})")
     print("  covered/requested by kind", " ".join(
@@ -162,49 +178,89 @@ def report_coverage(rows):
           f" refused {refusals}/{decisions} ({refusals/decisions:.4%})")
 
 
-def summarize(rows, n_maps, mode, margin, diagnostic):
-    def matrix(values):
-        return np.asarray(values).reshape(n_maps, -1)
+@dataclass(frozen=True)
+class WinSummary:
+    native: int
+    ttm: int
+    mean: float
+    low: float
+    high: float
+    p_value: float
+    plus: int
+    minus: int
+    status: str
+    warning: str
 
+
+def win_summary(rows, n_maps, margin, diagnostic):
+    """The CLI and Markdown report use exactly the same paired estimand."""
     def wins(arm):
-        return matrix([int(r[arm]["winner"] == r["seat"]) for r in rows])
+        values = [int(r[arm]["winner"] == r["seat"]) for r in rows]
+        return np.asarray(values).reshape(n_maps, -1)
 
     native, ttm = wins("native"), wins("ttm")
     paired = ttm - native
     mean, low, high = interval(paired)
     status = "DIAGNOSTIC" if diagnostic else classify((low, high), margin)
-    print(f"{mode}: {status} | native {native.sum()}/{len(rows)}"
-          f" vs TTM {ttm.sum()}/{len(rows)}, delta {mean*100:+.3f} pp,"
-          f" map-clustered 95% CI [{low*100:+.3f}, {high*100:+.3f}] pp,"
-          f" sign-flip p={sign_flip(paired):.5f}")
-    plus = int((paired == 1).sum())
-    minus = int((paired == -1).sum())
+    warning = ""
+    if not diagnostic:
+        # Even with no TTM wins, the loss must reach the margin at the
+        # upper CI endpoint to FAIL. Use the same clusters and resamples.
+        _, worst_low, worst_high = interval(-native)
+        worst = classify((worst_low, worst_high), margin)
+        if worst != "FAIL":
+            warning = (f"WARNING: zero menu wins would still yield {worst} "
+                       f"with these native wins (95% CI [{100*worst_low:+.3f}, "
+                       f"{100*worst_high:+.3f}] pp). This study cannot FAIL for lost wins.")
+    return WinSummary(int(native.sum()), int(ttm.sum()), mean, low, high, sign_flip(paired),
+                      int((paired == 1).sum()), int((paired == -1).sum()), status, warning)
+
+
+def lead_interval(rows, n_maps, field):
+    def gap(row, arm):
+        teacher, rival = row[arm][field]
+        return teacher - rival
+
+    delta = np.asarray([gap(r, "ttm") - gap(r, "native") for r in rows]).reshape(n_maps, -1)
+    return interval(delta)
+
+
+def score_diagnostic(rows, upper):
+    native_mean = np.mean([r["native"]["score"][0] for r in rows])
+    threshold = -0.15 * native_mean
+    return native_mean, threshold, "WARNING" if upper < threshold else "ok"
+
+
+def summarize(rows, n_maps, mode, margin, diagnostic):
+    result = win_summary(rows, n_maps, margin, diagnostic)
+    print(f"{mode}: {result.status} | native {result.native}/{len(rows)}"
+          f" vs TTM {result.ttm}/{len(rows)}, delta {result.mean*100:+.3f} pp,"
+          f" map-clustered 95% CI [{result.low*100:+.3f}, {result.high*100:+.3f}] pp,"
+          f" sign-flip p={result.p_value:.5f}")
+    if result.warning:
+        print(f"  {result.warning}")
+    plus, minus = result.plus, result.minus
     lo, hi = tango(plus, minus, len(rows))
     print(f"  secondary unclustered TTM-only {plus}, native-only {minus},"
           f" McNemar p={mcnemar(plus, minus):.5f}, Tango 95% CI"
           f" [{100*lo:+.3f}, {100*hi:+.3f}] pp")
-    def gap(row, arm, field):
-        teacher, rival = row[arm][field]
-        return teacher - rival
-
     for field in ("score", "cities", "power"):
-        delta = matrix([gap(r, "ttm", field) - gap(r, "native", field) for r in rows])
-        diff, lo, hi = interval(delta)
+        diff, lo, hi = lead_interval(rows, n_maps, field)
         print(f"  {field} lead change {diff:+.3f}, map-clustered 95% CI [{lo:+.3f}, {hi:+.3f}]")
         if diagnostic and field == "score":
-            native_mean = np.mean([r["native"]["score"][0] for r in rows])
-            warning = "WARNING" if hi < -0.15 * native_mean else "ok"
+            native_mean, threshold, warning = score_diagnostic(rows, hi)
             print(f"  score diagnostic {warning}, native mean {native_mean:.3f},"
-                  f" warning threshold {-0.15*native_mean:.3f}")
+                  f" warning threshold {threshold:.3f}")
     report_coverage(rows)
-    return status
+    return result.status
 
 
 def synthetic_row(seed, fog, seat, win):
     draw = dict(winner=None, score=[10, 9], cities=[2, 1], power=[3, 1])
     coverage = dict(requested={"move": 1}, covered={"move": 1}, produce={},
                     move_to_progress=0, decisions=1, turns=1, refusals=[], capture_fallbacks=0)
-    return dict(contract="civvis-rl/2", civvis_commit=CIVVIS, build="fixture", opp="Basic",
+    return dict(contract="civvis-rl/2", civvis_commit=CIVVIS, repo_commit="a" * 40,
+                build="fixture", opp="Basic",
                 max_turns=250, seat=seat, seed=seed, replicate=0, fog_honest=fog, native=draw,
                 ttm=dict(draw, winner=seat if win else None), coverage=coverage)
 
@@ -219,6 +275,8 @@ def selftest():
     assert classify((-0.099, 0.099), 0.1) == "PASS"
     assert classify((-0.1, 0), 0.1) == "INCONCLUSIVE"
     assert classify((0, 0.1), 0.1) == "INCONCLUSIVE"
+    assert classify((-0.24, -0.1), 0.1) == "FAIL"
+    assert classify((0.1, 0.24), 0.1) == "FAIL"
     assert classify((-0.5, -0.2), 0.1) == "FAIL"
     assert classify((0.2, 0.5), 0.1) == "FAIL"
 
@@ -242,11 +300,19 @@ def selftest():
                     for fog in (False, True):
                         for seat in (0, 1):
                             row = synthetic_row(seed, fog, seat, fog and seed - 300_000 < wins)
+                            # The full-map arm has 10 teacher wins and 390 rival wins.
+                            # Zero menu wins must still PASS under the registered rule.
+                            if not fog:
+                                row["native"]["winner"] = seat if seed < 300_005 else 1 - seat
+                                row["ttm"]["winner"] = 1 - seat
                             print(json.dumps(row), file=stream)
             cmd = [sys.executable, __file__, "--require-pass", "--margin-pp", "10", str(path)]
             run = subprocess.run(cmd, capture_output=True, text=True)
             assert run.returncode == int(expected != "PASS"), run.stderr
-            assert f"fog_honest: {expected}" in run.stdout, run.stdout
+            assert "omniscient: PASS | native 10/400 vs TTM 0/400, delta -2.500 pp" in run.stdout
+            assert (f"fog_honest: {expected} | native 0/400 vs TTM {2*wins}/400,"
+                    f" delta {wins/2:+.3f} pp") in run.stdout
+            assert run.stdout.count("WARNING: zero menu wins would still yield PASS") == 2
         with path.open("a") as stream:
             print(json.dumps(row), file=stream)
         run = subprocess.run(cmd, capture_output=True, text=True)
@@ -254,6 +320,42 @@ def selftest():
         path.write_text(json.dumps(row) + "\n")
         run = subprocess.run(cmd, capture_output=True, text=True)
         assert run.returncode == 2 and "missing" in run.stderr, run.stderr
+        # A separate dev-shaped fixture has draws, rival wins and asymmetric
+        # teacher wins across both seats. Assert the public headline verbatim.
+        fixture = []
+        for fog, seed, seat in itertools.product((False, True), DEV, (0, 1)):
+            i = 2 * (seed - DEV.start) + seat
+            row = synthetic_row(seed, fog, seat, i == 1)
+            if i // 2 < 18 and seat == (i // 2 + 1) % 2:
+                row["native"]["winner"] = seat
+            elif i < 50:
+                row["native"]["winner"] = 1 - seat
+            if i >= 60:
+                row["ttm"]["winner"] = 1 - seat
+            fixture.append(row)
+        path.write_text("".join(json.dumps(r) + "\n" for r in reversed(fixture)))
+        run = subprocess.run(cmd, capture_output=True, text=True)
+        assert run.returncode == 1, run.stderr
+        assert "fog_honest: FAIL | native 18/100 vs TTM 1/100, delta -17.000 pp" in run.stdout
+        assert "map-clustered 95% CI [-24.000, -11.000] pp, sign-flip p=0.00010" in run.stdout
+        assert "TTM-only 0, native-only 17" in run.stdout
+        assert "WARNING: zero menu wins" not in run.stdout
+        # A rate above 10% can still be too imprecise to FAIL, even if
+        # the menu loses every game. Check the bootstrap, not just the mean.
+        for r in fixture:
+            if r["seed"] >= DEV.start + 12:
+                r["native"]["winner"] = None
+            r["ttm"]["winner"] = None
+        path.write_text("".join(json.dumps(r) + "\n" for r in fixture))
+        run = subprocess.run(cmd, capture_output=True, text=True)
+        assert run.returncode == 1, run.stderr
+        assert "native 12/100 vs TTM 0/100, delta -12.000 pp" in run.stdout
+        assert run.stdout.count("WARNING: zero menu wins would still yield INCONCLUSIVE") == 2
+        for bad in ("b" * 40, "a" * 40 + "-dirty", ""):
+            fixture[-1]["repo_commit"] = bad
+            path.write_text("".join(json.dumps(r) + "\n" for r in fixture))
+            run = subprocess.run(cmd, capture_output=True, text=True)
+            assert run.returncode == 2 and "revision" in run.stderr, run.stderr
     print("ttm_stats selftest passed")
 
 
@@ -263,7 +365,7 @@ def main():
     mode.add_argument("--selftest", action="store_true")
     mode.add_argument("--require-pass", action="store_true")
     mode.add_argument("--diagnostics-only", action="store_true")
-    parser.add_argument("--margin-pp", type=float, default=10)
+    parser.add_argument("--margin-pp", type=float, default=MARGIN_PP)
     parser.add_argument("file", type=Path, nargs="?")
     args = parser.parse_args()
     if args.selftest:
@@ -271,7 +373,7 @@ def main():
         return 0
     if args.file is None:
         parser.error("expected a JSONL sweep")
-    if args.margin_pp != 10:
+    if args.margin_pp != MARGIN_PP:
         parser.error("the pre-registered equivalence margin is 10 pp")
     try:
         opp, turns, maps, pairs = read_study(args.file)
@@ -281,6 +383,7 @@ def main():
         if args.diagnostics_only and not diagnostic:
             parser.error("diagnostics-only is reserved for Basic T100")
         print(f"{opp} T{turns}, {len(maps)} maps, seeds {maps.start}..{maps.stop}")
+        print(f"repo {pairs[0]['repo_commit']}, build {pairs[0]['build']}, CIVVIS {CIVVIS}")
         print("Historical P0-5 native pilot, 10 maps, Advanced mirror, seat 0,"
               " native legality and 17 kinds: 15496/17083 (90.71%). Separate from TTM below.")
         statuses = []
