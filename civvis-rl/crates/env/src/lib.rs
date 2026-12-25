@@ -5,13 +5,26 @@
 //! knows nothing about Domination. `civvis-rl/CONTRACT.md` is the spec.
 #![forbid(unsafe_code)]
 
-pub mod config;
-mod controller;
-pub mod env;
-pub mod hash;
 pub mod layout;
+
+// CIVVIS links the C allocator even if no test calls the simulator. Miri
+// can exercise the real layout code by itself. Keep ordinary builds intact,
+// including the library built as a dependency of the test fixtures.
+#[cfg(not(all(miri, test)))]
+pub mod config;
+#[cfg(not(all(miri, test)))]
+mod controller;
+#[cfg(not(all(miri, test)))]
+pub mod env;
+#[cfg(not(all(miri, test)))]
+pub mod hash;
+#[cfg(not(all(miri, test)))]
 pub mod manifest;
+#[cfg(not(all(miri, test)))]
 pub mod plugin;
+#[cfg(not(all(miri, test)))]
 pub mod raw;
+#[cfg(not(all(miri, test)))]
 pub mod seed;
+#[cfg(not(all(miri, test)))]
 pub mod vec;

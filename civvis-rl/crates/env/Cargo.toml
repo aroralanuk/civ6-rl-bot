@@ -21,3 +21,4 @@ testing = []
 
 [dev-dependencies]
 civvis-domination = { path = "../domination" }
+proptest = { version = "1.11", default-features = false, features = ["std"] }
