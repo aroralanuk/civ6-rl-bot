@@ -56,8 +56,10 @@ dependencies = [
 name = "civvis-env"
 version = "0.1.0"
 dependencies = [
+ "cfg-if",
  "civvis",
  "civvis-domination",
+ "proptest",
  "rayon",
  "serde",
  "serde_json",

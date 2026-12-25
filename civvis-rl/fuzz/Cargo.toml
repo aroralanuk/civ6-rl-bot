@@ -1,0 +1,31 @@
+[package]
+name = "civvis-rl-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+civvis = { path = "../../third_party/CIVVIS", features = ["closed-experiments"] }
+civvis-domination = { path = "../crates/domination" }
+civvis-env = { path = "../crates/env", features = ["audit"] }
+libfuzzer-sys = "0.4"
+serde_json = "1"
+
+[[bin]]
+name = "step_indices"
+path = "fuzz_targets/step_indices.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "apply_action_json"
+path = "fuzz_targets/apply_action_json.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
