@@ -1,0 +1,15 @@
+[package]
+name = "civvis-ttm"
+version = "0.1.0"
+description = "Paired native and teacher-through-menu Micro-Duel evaluation"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+civvis = { path = "../../../third_party/CIVVIS", features = ["closed-experiments"] }
+civvis-env = { path = "../../crates/env" }
+civvis-domination = { path = "../../crates/domination" }
+rayon = "1.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
