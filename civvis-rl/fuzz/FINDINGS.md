@@ -14,10 +14,18 @@ uses mimalloc. The resulting missing sanitizer callback warnings are expected.
 Both targets exited successfully. Neither found a panic requiring a
 containment regression test.
 
-`step_indices` maps a little-endian u32 into the training split, then takes
-each little-endian u16 modulo the current Domination menu length. It drives
-the single environment directly with refusal auditing on, so panics reach
-libFuzzer before the batch can contain them.
+**Seed exposure.** The December 12 `step_indices` campaign mapped its first
+four bytes across the full training split (100000–999999). It may have used
+maps in the reserved confirmation pool (800000–899999). The run did not
+record every map ID. The retained corpus and libFuzzer seed cannot establish
+which maps were untouched. Treat this exposure as unresolved when assessing
+confirmation data.
+
+Separately, a generator-only replay of Task 15 at `9015e26` yielded 13
+distinct reserved IDs. The two Rust strategies (proptest 1.11.0) produced
+seven. The Python state machine (Hypothesis 6.178.0, simulated three-step
+episodes) produced four explicit and two implicit IDs. Exclude these IDs
+from confirmation. This inventory does not bound the historical fuzz run.
 
 `apply_action_json` counts every byte string, including parse failures. Each
 parsed action runs on its own clone of turn 5 of training game 100001, played
@@ -38,14 +46,25 @@ the simulator and its C allocator. Both tests passed, covering disjoint
 mutable rows and raw rows with zero-width payloads. This check does not
 exercise CIVVIS, PyO3 or the allocator.
 
-Run these commands from `civvis-rl`.
+These historical commands ran from `civvis-rl`. Before repeating the full
+suite, check the seed schedules of older tests, including implicit resets.
 
 ```sh
 cargo +nightly careful test --locked -p civvis-env -p civvis-domination
 cargo +nightly miri test --locked -p civvis-env --lib layout
 ```
 
-## Reproduce
+## Run the current targets
+
+`step_indices` now maps a little-endian u32 to `750000 + value % 10000`,
+within the fixture allocation (750000–759999). It takes each subsequent
+little-endian u16 modulo the current Domination menu length and steps the
+single environment with refusal auditing enabled. Replaying a historical
+input can now select a different map.
+
+`apply_action_json` still clones the fixed turn-five game on seed 100001.
+It now checks that a refused action preserves the C10 gameplay hash and
+the action-log length. The historical counts above predate these checks.
 
 Run from `civvis-rl/fuzz` with a fresh corpus. The mutator seeds above can
 be passed as `-seed=N` after `--`. A timed run's execution count varies.

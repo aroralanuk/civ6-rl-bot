@@ -29,7 +29,7 @@ proptest! {
 
     #[test]
     fn c7_mask_tracks_the_menu_and_reset_replays_the_first_row(
-        seed in 100_000u64..=999_999,
+        seed in 750_000u64..=759_999,
         choices in prop::collection::vec(any::<u16>(), 1..=32),
         k_max in prop_oneof![Just(512usize), 1usize..=32],
     ) {
@@ -39,7 +39,11 @@ proptest! {
             ..EnvConfig::micro_duel()
         };
         let profile = domination_profile(Default::default(), Default::default());
-        let policy = SeedPolicy::from_splits(0, false);
+        // VecEnv probes a map before the first explicit reset.
+        let policy = SeedPolicy {
+            train: (seed, seed),
+            ..SeedPolicy::from_splits(0, false)
+        };
         let mut batch = VecEnv::new(cfg, profile, 1, Some(1), policy, None).unwrap();
         let mut row = BatchBuffers::new(batch.spec());
         batch.reset(Some(&[seed]), None, row.as_mut()).unwrap();
