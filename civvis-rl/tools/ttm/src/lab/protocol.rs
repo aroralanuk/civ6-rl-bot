@@ -2,8 +2,6 @@
 //! order, sorted maps, no trailing newline. JSONL files end in a newline.
 //! The split commitment uses Python's canonical file bytes, including newline.
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Read;
-use std::path::Path;
 use std::{env, fs};
 
 use civvis::game::Action;
@@ -29,7 +27,7 @@ pub fn digest(value: &impl Serialize) -> Result<String> {
     Ok(sha256(&serde_json::to_vec(value)?))
 }
 
-fn hex(value: &str, len: usize) -> bool {
+pub(super) fn hex(value: &str, len: usize) -> bool {
     value.len() == len
         && value
             .bytes()
@@ -94,35 +92,6 @@ impl Split {
 
     pub fn commitment(&self) -> Result<String> {
         Ok(sha256(&self.canonical_bytes()?))
-    }
-
-    /// Bind each parent and worker to the allocation prepared by Task 20.
-    /// The coordinator still owns preflight, reservations and reconciliation.
-    pub fn load_campaign(root: &Path) -> Result<Self> {
-        let bytes = fs::read(root.join("split.json"))?;
-        let split = Self::parse(&bytes)?;
-        let commitment = split.commitment()?;
-        let evidence = fs::read(root.join("exclusions.json"))?;
-        #[derive(Deserialize)]
-        struct Audit {
-            source: String,
-        }
-        let audit: Audit = serde_json::from_slice(&evidence)?;
-        if commitment != sha256(&bytes)
-            || split.policy_sha256
-                != sha256(include_bytes!("../../../../scripts/av2/allocations.json"))
-            || split.exclusions_sha256 != sha256(&evidence)
-            || !matches!(audit.source.as_str(), "BASE" | "unknown")
-        {
-            return Err("noncanonical allocation or unverified policy or exclusions".into());
-        }
-        let header = format!("{{\"event\":\"allocation\",\"split_sha256\":\"{commitment}\"}}\n");
-        let mut actual = vec![0; header.len()];
-        fs::File::open(root.join("ledger.jsonl"))?.read_exact(&mut actual)?;
-        if actual != header.as_bytes() {
-            return Err("allocation differs from ledger commitment".into());
-        }
-        Ok(split)
     }
 
     pub fn validate(&self) -> Result<()> {

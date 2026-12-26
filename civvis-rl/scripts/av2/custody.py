@@ -29,10 +29,12 @@ MANIFEST = {"train": [100000, 999999], "dev": [10000, 10049],
 POLICY_HASH = sha256((HERE / "allocations.json").read_bytes()).hexdigest()
 SPLIT_SCHEMA = "av2.split/1"
 FIXTURE_SCHEMA = "av2.fixture/1"
+DRAW_METHOD = "av2-confirm-2"
 
 
 def _encode(obj):
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False,
+                      ensure_ascii=False).encode()
 
 
 def _write(path, data):
@@ -42,6 +44,31 @@ def _write(path, data):
 
 def _digest(value):
     return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) is not None
+
+
+def _hash(value):
+    return sha256(_encode(value)).hexdigest()
+
+
+def _approved(audit):
+    """The two public allocations were reviewed before candidate selection."""
+    policy = POLICY["approved"]
+    return (audit.get("source") == "BASE" and audit.get("changed_schedules") == []
+            and audit.get("task15") == policy["task15"]
+            and audit.get("replay_sha256") == policy["replay_sha256"]
+            and _hash(audit.get("denied")) == policy["public_denied_sha256"])
+
+
+def _public_audit(audit, draw):
+    """The development guard must reject the entire confirmation range."""
+    fields = ("source", "changed_schedules", "base_blobs", "task15", "versions",
+              "task15_sha256", "reserved_counts", "sha256")
+    public = {k: audit[k] for k in fields if k in audit}
+    for name in ("denied", "protected_only"):
+        public[name] = [s for s in audit.get(name, ()) if s not in legacy.RESERVED]
+    public["replay_sha256"] = _hash(audit.get("replay"))
+    public["draw_commitment"] = sha256(draw).hexdigest() if draw is not None else None
+    return public
 
 
 def allocate(denied, *, verified):
@@ -132,20 +159,33 @@ class Roster:
         split = (root / "split.json").read_bytes()
         doc = json.loads(split)
         evidence = (root / "exclusions.json").read_bytes()
-        if (doc.get("exclusions_sha256") != sha256(evidence).hexdigest()
+        if (split != _encode(doc) + b"\n"
+                or doc.get("exclusions_sha256") != sha256(evidence).hexdigest()
                 or doc.get("policy_sha256") != POLICY_HASH):
             raise ValueError("unverified exclusions or policy")
         audit = json.loads(evidence)
         if (audit.get("source") == "fixture") != fixture:
             raise ValueError("fixture and campaign allocations cannot be interchanged")
-        denied = set(audit["denied"])
+        ids = audit.get("denied")
+        if (audit.get("source") not in ("BASE", "unknown", "fixture")
+                or not isinstance(ids, list) or "replay" in audit
+                or any(type(s) is not int or not 0 <= s <= 999999 or s in legacy.RESERVED for s in ids)
+                or ids != sorted(set(ids))):
+            raise ValueError("invalid public exclusions")
+        denied = set(ids)
         roster = cls(doc, denied, fixture=fixture)
-        if doc["roles"] != allocate(denied, verified=_verified(audit)):
+        approved = fixture or _approved(audit)
+        expected = "development_roles_sha256" if approved else "controls_roles_sha256"
+        if (doc["roles"] != allocate(denied, verified=approved)
+                or (not fixture and _hash(doc["roles"]) != POLICY["approved"][expected])):
             raise ValueError("allocation does not match preflight")
+        if doc["confirmation"]["state"] == "SEALED" and (
+                not approved or not _digest(audit.get("draw_commitment"))):
+            raise ValueError("unregistered confirmation commitment")
         roster.split_hash = sha256(split).hexdigest()
         with (root / "ledger.jsonl").open("rb") as f:
-            if f.readline() != _header(roster.split_hash):
-                raise ValueError("uncommitted split")
+            fcntl.flock(f, fcntl.LOCK_SH)
+            _replay_ledger(f, roster)
         return roster
 
     def authorize(self, role, seed):
@@ -172,7 +212,7 @@ class Use:
             if self.row is not None or self.episode is not None:
                 raise ValueError("unlabelled vector use")
         elif (self.kind not in ("constructor", "explicit", "implicit", "next_step", "refresh")
-              or any(type(n) is not int or n < 0 for n in (self.row, self.episode))):
+              or any(type(n) is not int or not 0 <= n < 2**64 for n in (self.row, self.episode))):
             raise ValueError("invalid vector use")
         if self.kind == "constructor" and (self.role, self.row, self.episode) != ("engineering", 0, 0):
             raise ValueError("invalid readback")
@@ -259,8 +299,38 @@ def _validate_use_row(row, roster):
             or set(row) != {"role", "seed", "kind", "row", "episode"}
             or type(row["role"]) is not str
             or type(row["kind"]) is not str):
-        raise ValueError("invalid ledger use")
+        raise ValueError("invalid planned use")
     Use(**row).validate(roster)
+
+
+def _replay_ledger(f, roster):
+    """Read under a shared or exclusive lock. Outstanding plans can still run."""
+    previous = f.readline()
+    if previous != _header(roster.split_hash):
+        raise ValueError("ledger belongs to a different allocation")
+    plans, actuals = {}, set()
+    for line in f:
+        entry = json.loads(line)
+        if (not isinstance(entry, dict) or set(entry) != {"event", "id", "uses", "previous"}
+                or line != _encode(entry) + b"\n"
+                or entry["previous"] != sha256(previous).hexdigest()):
+            raise ValueError("broken ledger chain")
+        previous = line
+        action, name, rows = entry["event"], entry["id"], entry["uses"]
+        if action == "spent":
+            raise ValueError("panel already spent")
+        if not isinstance(name, str) or not name.strip() or not isinstance(rows, list) or not rows:
+            raise ValueError("ledger violation")
+        if action == "plan" and name not in plans:
+            for row in rows:
+                _validate_use_row(row, roster)
+            plans[name] = rows
+        elif (action == "actual" and name in plans and name not in actuals
+              and _encode(rows) == _encode(plans[name])):
+            actuals.add(name)
+        else:
+            raise ValueError("ledger violation")
+    return previous, plans, actuals
 
 
 class Ledger:
@@ -285,41 +355,11 @@ class Ledger:
         uses = tuple(uses)
         with os.fdopen(os.open(self.path, os.O_RDWR | os.O_APPEND), "r+b") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
-            previous = f.readline()
-            if previous != _header(self.roster.split_hash):
-                raise ValueError("ledger belongs to a different allocation")
-            plans, actuals = {}, set()
-            spent = False
-            for line in f:
-                entry = json.loads(line)
-                if (not isinstance(entry, dict)
-                        or set(entry) != {"event", "id", "uses", "previous"}
-                        or line != _encode(entry) + b"\n"
-                        or entry["previous"] != sha256(previous).hexdigest()):
-                    raise ValueError("broken ledger chain")
-                previous = line
-                action, name, rows = entry["event"], entry["id"], entry["uses"]
-                if not isinstance(name, str) or not name.strip() or not isinstance(rows, list):
-                    raise ValueError("ledger violation")
-                if action == "plan" and name not in plans and not spent and rows:
-                    for row in rows:
-                        _validate_use_row(row, self.roster)
-                    plans[name] = rows
-                elif (action == "actual" and name in plans and name not in actuals
-                      and _encode(rows) == _encode(plans[name]) and not spent):
-                    actuals.add(name)
-                elif (action == "spent" and not spent and actuals == plans.keys()
-                      and rows == []
-                      and self.roster.document["confirmation"] == {"state": "SEALED", "digest": name}):
-                    spent = True
-                else:
-                    raise ValueError("ledger violation")
+            previous, plans, actuals = _replay_ledger(f, self.roster)
             if event in ("reconcile", "spent") and actuals != plans.keys():
                 raise ValueError("missing actual uses")
             if event == "reconcile":
                 return
-            if spent:
-                raise ValueError("panel already spent")
             if not isinstance(key, str) or not key.strip():
                 raise ValueError("missing case ID")
             if event == "plan" and (key in plans or not uses):
@@ -379,9 +419,31 @@ def _private_dir(root, directory):
     return private
 
 
-def _seal(root, private, audit, exclusions_hash):
+def _private_draw(root, directory, fixture):
+    if directory is None:
+        return None
+    private = _private_dir(root, directory)
+    path = private / "draw.bin"
+    if fixture and not path.exists():
+        return sha256(b"fixture only").digest()
+    if not path.is_file() or path.is_symlink():
+        return None
+    draw = path.read_bytes()
+    return draw if len(draw) == 32 else None
+
+
+def _draw_panel(eligible, draw):
+    # The original public ordering is reproducible from the generator sources.
+    # Draw membership privately first, then retain the original reporting order.
+    prefix = DRAW_METHOD.encode() + b"/" + draw + b"/"
+    selected = sorted(eligible, key=lambda s: (
+        sha256(prefix + str(s).encode("ascii")).digest(), s))[:500]
+    return _panel(selected)
+
+
+def _seal(root, private, audit, exclusions_hash, draw):
     hold = {"state": "HOLD", "digest": None}
-    if private is None or not _verified(audit):
+    if private is None or draw is None or not _verified(audit):
         return hold
     private = _private_dir(root, private)
     if audit["source"] == "fixture":
@@ -389,8 +451,27 @@ def _seal(root, private, audit, exclusions_hash):
     else:
         if not _recovered(audit):
             return hold
+        # First pass supplies the independent custodian with the guard and
+        # exposure evidence. A later pass must match the same private files.
+        raw = _encode(audit) + b"\n"
+        for name, data in (("exclusions.json", raw), ("legacy-guard.rs", legacy.GUARD),
+                           ("legacy-allow.u8", legacy.guard_mask(audit))):
+            dest = private / name
+            if not dest.exists():
+                _write(dest, data)
+            if dest.is_symlink() or dest.read_bytes() != data:
+                return hold
+        registration = {"method": DRAW_METHOD, "base": BASE, "policy_sha256": POLICY_HASH,
+                        "draw_commitment": sha256(draw).hexdigest()}
+        if (not (private / "registration.json").is_file()
+                or json.loads((private / "registration.json").read_bytes()) != registration
+                or not (private / "clearance.json").is_file()):
+            return hold
         clearance = json.loads((private / "clearance.json").read_text())
-        if (clearance.get("exclusions_sha256") != exclusions_hash
+        if (not isinstance(clearance, dict)
+                or clearance.get("exclusions_sha256") != exclusions_hash
+                or clearance.get("private_exclusions_sha256") != sha256(raw).hexdigest()
+                or clearance.get("registration_sha256") != _hash(registration)
                 or clearance.get("outcome_exposure_bounded") is not True
                 or not legacy.checked_log(private / "engineering.jsonl", audit,
                                           clearance.get("engineering_ledger_sha256"))):
@@ -398,7 +479,7 @@ def _seal(root, private, audit, exclusions_hash):
         eligible = set(legacy.RESERVED).difference(audit["denied"])
         if len(eligible) < 500:
             return hold
-    payload = _encode(_panel(eligible))
+    payload = _encode(_draw_panel(eligible, draw))
     _write(private / "roster.json", payload)
     return {"state": "SEALED", "digest": sha256(payload).hexdigest()}
 
@@ -435,7 +516,7 @@ def _report(audit, split):
     state = split["confirmation"]["state"]
     recovered = "matched" if _recovered(audit) else "unverified"
     decision = "INCONCLUSIVE" if state == "HOLD" else "outcomes withheld"
-    reason = audit.get("reason") or ("Independent clearance and checked legacy logs are required." if state == "HOLD"
+    reason = audit.get("reason") or ("Private preregistration, clearance and checked legacy logs are required." if state == "HOLD"
                                     else "Only the private custodian holds the roster.")
     if audit["source"] != "BASE":
         return f"# AV2 exposure audit\n\n**Confirmation {state}.** {reason}\n"
@@ -457,8 +538,9 @@ constant collector. A changed replay digest disables all new allocations.
 Every replayed ID, including the 64 menu cases, is excluded from new evidence.
 The fixed historical controls remain available under their original roles.
 
-There are {len(audit["denied"])} distinct legacy exclusions. The exclusion file
-records generator inputs, code identities and map IDs. Ranges include potential
+There are {len(audit["denied"])} distinct legacy exclusions. The public audit
+records code identities, commitments and IDs outside the reserved range.
+The private audit retains the full generator evidence. Ranges include potential
 starts. Basic D owns the overlap with the early fog fixtures. Engineering covers
 the remaining fog range, goldens, snapshots, wheel fixtures and fixed benchmarks.
 The 50 determinism slots keep advancing until the last active slot ends.
@@ -500,14 +582,28 @@ exposure. Preserve the uncertainty of the unlogged fuzzer. On any gap keep HOLD,
 continue only on approved development controls and independently register a new
 permitted train panel. Never substitute blind or retired maps.
 
-Only after clearance, prepare a fresh root with --custodian pointing to a
-separate private 0700 directory. Combine checked job logs into engineering.jsonl
-there. In clearance.json record exclusions_sha256, engineering_ledger_sha256
-for that file and the independent attestation outcome_exposure_bounded=true.
-Confirm all hashes independently. Keep roster.json private. Its
-commitment is SHA-256 of the compact JSON array without newline, taking the
-first 500 eligible seeds in (SHA256("av2-confirm-1/" + decimal(seed)), seed)
-order. No map swaps or public IDs.
+The public mask blocks the entire reserved range. Only the independent
+custodian can use the private mask for guarded legacy checks. Before outcomes,
+independently register av2-confirm-2 for the future draw. In a separate 0700
+directory store 32 independent random bytes once in draw.bin. Record method,
+base, policy_sha256 and draw_commitment (SHA-256 of the bytes) in registration.json.
+Publish the registration before selection. Reuse that exact draw for all passes.
+Without prior registration keep HOLD. The old public ranking alone is predictable.
+
+Run prepare --custodian DIR --root FRESH for the private exposure inventory.
+Keep the full exclusions.json, guard, mask, engineering.jsonl and roster.json
+private. Verify both audits and every checked job independently. In clearance.json
+record exclusions_sha256 for the public file, private_exclusions_sha256 for
+the private file, engineering_ledger_sha256 for the job log, registration_sha256
+for compact sorted UTF-8 registration JSON without newline, and the independent
+attestation outcome_exposure_bounded=true. Use a new public root for the
+second prepare with the same DIR and inputs. Reject any changed commitment.
+
+Select the first 500 eligible IDs ordered by (SHA256(b"av2-confirm-2/" +
+draw.bin bytes + b"/" + ASCII decimal seed), seed). Sort only the selected
+IDs by (SHA256("av2-confirm-1/" + decimal(seed)), seed) for the roster file.
+Publish only the SHA-256 of this compact JSON array without newline and the
+registration commitments. No map swaps or public IDs.
 
 Freeze the panel and analysis. After positive preconfirm.json and audit.json
 (decision PASS), independently verify the signed release. Put approval.json
@@ -537,16 +633,29 @@ def prepare(root, *, fixture=False, custodian=None):
         try:
             audit = legacy.inventory(BASE, PIN)
         except (OSError, ImportError, ValueError, subprocess.CalledProcessError) as error:
-            audit = {"source": "unknown", "reason": f"Preflight unavailable ({error}).",
+            audit = {"source": "unknown",
+                     "reason": (f"Preflight unavailable ({type(error).__name__}). "
+                                "Check for a missing generator or incompatible environment."),
                      "denied": sorted(set.union(*FIXED.values()))}
         if not _verified(audit):
             audit.setdefault("reason", "Changed schedules or generator output. Controls only.")
-    evidence = _encode(audit) + b"\n"
+    try:
+        draw = _private_draw(root, custodian, fixture)
+    except (ValueError, OSError):
+        draw = None
+    public = _public_audit(audit, draw)
+    verified = fixture or _approved(public)
+    if not verified and _verified(audit):
+        raise ValueError("unreviewed public exclusions")
+    evidence = _encode(public) + b"\n"
     excluded = sha256(evidence).hexdigest()
-    roles = allocate(set(audit["denied"]), verified=_verified(audit))
+    roles = allocate(set(public["denied"]), verified=verified)
+    expected = "development_roles_sha256" if verified else "controls_roles_sha256"
+    if not fixture and _hash(roles) != POLICY["approved"][expected]:
+        raise ValueError("unreviewed public roles")
     _write(root / "exclusions.json", evidence)
     try:
-        state = _seal(root, custodian, audit, excluded)
+        state = _seal(root, custodian, audit, excluded, draw)
     except (ValueError, OSError):
         state = {"state": "HOLD", "digest": None}
     split = {"schema": FIXTURE_SCHEMA if fixture else SPLIT_SCHEMA, "base": BASE, "pin": PIN, "roles": roles,
@@ -554,7 +663,7 @@ def prepare(root, *, fixture=False, custodian=None):
     Roster(split, set(audit["denied"]), fixture=fixture)
     payload = _encode(split) + b"\n"
     _write(root / "legacy-guard.rs", legacy.GUARD)
-    _write(root / "legacy-allow.u8", legacy.guard_mask(audit))
+    _write(root / "legacy-allow.u8", legacy.guard_mask(public))
     _write(root / "exposure.md", _report(audit, split).encode())
     _write(root / "custodian.md", PROTOCOL.encode())
     _write(root / "ledger.jsonl", _header(sha256(payload).hexdigest()))

@@ -246,6 +246,25 @@ def test_unplanned_actual_quarantines_ledger(tmp_path, roster):
         ledger.actual("unplanned", [c.Use("dev", 10000)])
     with pytest.raises(ValueError):
         ledger.reconcile()
+    with pytest.raises(ValueError):
+        c.Roster.load(tmp_path, fixture=True)
+
+
+def test_ledger_rejects_matched_but_unallocated_plan_and_actual(tmp_path, roster):
+    ledger = c.Ledger(tmp_path, fixture=True)
+    uses = [c.Use("dev", 10000)]
+    ledger.reserve("game", uses)
+    # An open plan is allowed during dispatch. Reconciliation must still wait.
+    c.Roster.load(tmp_path, fixture=True)
+    ledger.actual("game", uses)
+    path = tmp_path / "ledger.jsonl"
+    header, plan, actual = path.read_bytes().splitlines(keepends=True)
+    bad = plan.replace(b'"seed":10000', b'"seed":100123')
+    actual = {**json.loads(actual), "previous": sha256(bad).hexdigest(),
+              "uses": json.loads(bad)["uses"]}
+    path.write_bytes(header + bad + c._encode(actual) + b"\n")
+    with pytest.raises(ValueError):
+        ledger.reconcile()
 
 
 def test_unexpected_actual_cannot_be_silently_replaced(tmp_path, roster):
@@ -326,6 +345,101 @@ def test_synthetic_private_access_requires_frozen_approval_and_spends_once(tmp_p
         c.open_panel(root, private, fixture=True)
     ledger = (root / "ledger.jsonl").read_text()
     assert "spent" in ledger and all(str(s) not in ledger for s in panel)
+    with pytest.raises(ValueError):
+        c.Roster.load(root, fixture=True)
+
+
+def test_public_files_do_not_expose_private_exclusions_or_guard(tmp_path, monkeypatch):
+    # Fabricated exposures, including a case in the reserved range. No generator.
+    audit = {"source": "unknown", "denied": [100001, 800123, 800234],
+             "protected_only": [800234], "replay": {"example": [800123]},
+             "new_private_field": [800123],
+             "reason": "Test only."}
+    monkeypatch.setattr(legacy, "inventory", lambda base, pin: audit)
+    c.prepare(tmp_path)
+    for path in tmp_path.iterdir():
+        if path.suffix != ".u8":
+            assert not any(str(s) in path.read_text() for s in (800123, 800234)), path
+    mask = (tmp_path / "legacy-allow.u8").read_bytes()
+    assert not any(mask[800000:900000]) and mask[100001] == 1
+    doc = json.loads((tmp_path / "exclusions.json").read_bytes())
+    assert doc["replay_sha256"] == sha256(c._encode(audit["replay"])).hexdigest()
+    assert doc["denied"] == [100001]
+
+
+def test_private_draw_is_reproducible_only_with_the_committed_input(tmp_path):
+    # All membership checks here use the fixture's fabricated 550-element set.
+    results = []
+    for i, token in enumerate((b'a' * 32, b'b' * 32, b'a' * 32)):
+        root, private = tmp_path / str(i), tmp_path / f"mock-{i}"
+        private.mkdir(mode=0o700)
+        (private / "draw.bin").write_bytes(token)
+        split = c.prepare(root, fixture=True, custodian=private)
+        assert split["confirmation"]["state"] == "SEALED"
+        results.append((split, (private / "roster.json").read_bytes()))
+        for path in root.iterdir():
+            raw = path.read_bytes()
+            assert token not in raw and token.hex().encode() not in raw
+        public = json.loads((root / "exclusions.json").read_bytes())
+        assert public["draw_commitment"] == sha256(token).hexdigest()
+    assert results[0] == results[2] and results[0][1] != results[1][1]
+    assert results[0][0]["roles"] == results[1][0]["roles"]
+
+
+def test_short_private_draw_cannot_seal(tmp_path):
+    private = tmp_path / "mock"
+    private.mkdir(mode=0o700)
+    (private / "draw.bin").write_bytes(b"short")
+    split = c.prepare(tmp_path / "public", fixture=True, custodian=private)
+    assert split["confirmation"]["state"] == "HOLD"
+    assert not (private / "roster.json").exists()
+
+
+def test_sealing_requires_matching_private_registration_and_checked_logs(tmp_path, monkeypatch):
+    # Exercise the real two-pass checks over an entirely fabricated inventory.
+    monkeypatch.setattr(legacy, "RESERVED", range(800000, 800550))
+    monkeypatch.setattr(c, "_verified", lambda _: True)
+    monkeypatch.setattr(c, "_recovered", lambda _: True)
+    root, private = tmp_path / "public", tmp_path / "mock"
+    private.mkdir(mode=0o700)
+    draw = b"x" * 32
+    audit = {"source": "BASE", "denied": [100001, 800123]}
+    public_hash = sha256(c._encode(c._public_audit(audit, draw)) + b"\n").hexdigest()
+
+    def seal(token=draw):
+        return c._seal(root, private, audit, public_hash, token)
+
+    assert seal()["state"] == "HOLD"
+    assert (private / "legacy-allow.u8").read_bytes()[800123] == 1
+    raw = (private / "exclusions.json").read_bytes()
+    assert json.loads(raw) == audit
+    registration = {"method": c.DRAW_METHOD, "base": c.BASE, "policy_sha256": c.POLICY_HASH,
+                    "draw_commitment": sha256(draw).hexdigest()}
+    (private / "registration.json").write_bytes(c._encode(registration))
+    assert seal()["state"] == "HOLD"
+    log = b'{"seed":100001,"allowed":true}\n'
+    clearance = {"exclusions_sha256": public_hash, "private_exclusions_sha256": sha256(raw).hexdigest(),
+                 "registration_sha256": c._hash(registration), "outcome_exposure_bounded": True,
+                 "engineering_ledger_sha256": sha256(log).hexdigest()}
+    (private / "clearance.json").write_bytes(c._encode(clearance))
+    (private / "engineering.jsonl").write_bytes(log + log)
+    assert seal()["state"] == "HOLD"
+    (private / "engineering.jsonl").write_bytes(log)
+    assert seal(b"y" * 32)["state"] == "HOLD"
+    assert not (private / "roster.json").exists()
+    state = seal()
+    panel = json.loads((private / "roster.json").read_bytes())
+    assert len(set(panel)) == 500 and 800123 not in panel
+    assert state == {"state": "SEALED", "digest": c.panel_digest(panel)}
+
+
+def test_insecure_private_directory_holds_without_disclosure(tmp_path):
+    private = tmp_path / "mock"
+    private.mkdir()
+    private.chmod(0o755)
+    split = c.prepare(tmp_path / "public", fixture=True, custodian=private)
+    assert split["confirmation"]["state"] == "HOLD"
+    assert not list(private.iterdir())
 
 
 def test_ledger_rejects_truncated_tail_and_rebound_manifest(tmp_path, roster):

@@ -14,10 +14,11 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-HISTORICAL = "9015e26b89599017a3fd56a155fde3c207db4115"
+POLICY = json.loads((HERE / "allocations.json").read_text())
+HISTORICAL = POLICY["approved"]["task15"]
 # The seven ordered generator outputs on the pinned libraries, including all
 # 64 menu cases. A changed draw must not silently produce different rosters.
-REPLAY_SHA256 = "dab06892b3cfa3e6ceef8387ff7c070bd6cbb7db0f0a9ec0861fefc73be1bff5"
+REPLAY_SHA256 = POLICY["approved"]["replay_sha256"]
 TRAIN = (100000, 999999)
 RESERVED = range(800000, 900000)
 MASK = (1 << 64) - 1
@@ -185,7 +186,6 @@ STREAMS = {
     "previous full-range probe readback": (219, 1, 1),
 }
 ADAPTER_SEEDS = (0, 1, 2, 5, 123, 456, 100001, 100137)
-POLICY = json.loads((HERE / "allocations.json").read_text())
 
 
 def expand(blocks):

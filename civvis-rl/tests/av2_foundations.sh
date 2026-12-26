@@ -98,4 +98,84 @@ echo '{}' > "$root/ledger.jsonl"
 reject check-custody ledger
 mv "$root/original.jsonl" "$root/ledger.jsonl"
 lab check-custody
+python - "$root" "$CARGO_TARGET_DIR/debug/v2lab" <<'PY'
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+from scripts.av2 import custody
+
+root, binary = map(Path, sys.argv[1:])
+original = (root / "split.json").read_bytes()
+audit = (root / "exclusions.json").read_bytes()
+split = json.loads(original)
+
+def install(name, doc, evidence):
+    # Rewrite both commitments. A valid hash alone never authorizes a role.
+    path = root / name
+    path.mkdir()
+    data = custody._encode({**doc, "exclusions_sha256": sha256(evidence).hexdigest()}) + b"\n"
+    (path / "split.json").write_bytes(data)
+    (path / "exclusions.json").write_bytes(evidence)
+    (path / "ledger.jsonl").write_bytes(custody._header(sha256(data).hexdigest()))
+    return path
+
+def compare(path, allow):
+    try:
+        custody.Roster.load(path)
+    except ValueError:
+        accepted = False
+    else:
+        accepted = True
+    result = subprocess.run([binary, "check-custody", "--root", path], capture_output=True)
+    if accepted != allow or result.returncode != (0 if allow else 2):
+        raise SystemExit(f"{path.name} expected {allow}, Python {accepted}, Rust {result}")
+
+unknown = custody._encode({"source": "unknown", "denied": split["roles"]["pilot"][:1]}) + b"\n"
+compare(install("unknown", split, unknown), False)
+compare(install("reassigned", json.loads((root / "reassigned.json").read_bytes()), audit), False)
+exclusions = json.loads(audit)
+exclusions["denied"] = sorted([*exclusions["denied"], split["roles"]["pilot"][0]])
+compare(install("denied", split, custody._encode(exclusions) + b"\n"), False)
+controls = {**split, "roles": custody.allocate(set(), verified=False)}
+path = install("controls", controls, unknown)
+compare(path, True)
+ledger = custody.Ledger(path)
+uses = [custody.Use("dev", 10000)]
+ledger.reserve("pair ★", uses)
+compare(path, True)
+ledger.actual("pair ★", uses)
+compare(path, True)
+file = path / "ledger.jsonl"
+saved = file.read_bytes()
+file.write_bytes(saved[:-1] + b" \n")
+compare(path, False)
+file.write_bytes(saved)
+try:
+    ledger.actual("unexpected", uses)
+except ValueError:
+    pass
+compare(path, False)
+compare(install("raw-replay", controls, b'{"source":"unknown","denied":[],"replay":null}\n'), False)
+
+for name, seed, actual, tail in [
+    ("foreign", 100123, 100123, b""),
+    ("mismatch", 10000, 10001, b""),
+    ("partial", 10000, 10000, b"{"),
+    ("spent", 10000, 10000, b'{"event":"spent"}\n'),
+]:
+    path = install(name, controls, unknown)
+    file = path / "ledger.jsonl"
+    line = file.read_bytes()
+    with file.open("ab") as stream:
+        for event, number in [("plan", seed), ("actual", actual)]:
+            row = dict(role="dev", seed=number, row=None, episode=None, kind="game")
+            line = custody._encode(dict(event=event, id="pair", uses=[row],
+                                        previous=sha256(line).hexdigest())) + b"\n"
+            stream.write(line)
+        stream.write(tail)
+    compare(path, False)
+PY
 echo 'AV2 foundations OK'
