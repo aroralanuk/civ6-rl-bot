@@ -199,6 +199,16 @@ fn reject_impossible_winner_and_verdict_combinations_before_publication() {
 }
 
 #[test]
+fn lab_protocol_requires_trace_provenance() {
+    let (_, spec) = example();
+    let mut build = spec.build;
+    assert!(build.features.iter().any(|f| f == "civvis-env/trace"));
+    build.features.retain(|f| f != "civvis-env/trace");
+    assert!(build.validate().is_err());
+    assert!(Protocol::new(build).validate().is_err());
+}
+
+#[test]
 fn out_of_role_or_dirty_stamp_never_reaches_setup() {
     let (split, spec) = example();
     for change in 0..5 {
