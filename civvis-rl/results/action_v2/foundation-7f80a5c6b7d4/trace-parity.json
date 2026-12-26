@@ -1,0 +1,41 @@
+{
+  "task": 23,
+  "decision": "PASS",
+  "integration": "ad8fc2deb2089469d924d2859104c048fb9c3e72",
+  "source": "2db4748daaa9685592583e05a33cbe760820ec54",
+  "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "confirmation": "HOLD",
+  "scope": "Fixed engineering cases. No teacher control sweep, timings or strategy claims.",
+  "matches": "Per-reset and step assertions compare reward bits, state and log hashes, serialized game, menu, status, snapshots, view and encoded rows between runtime-off and runtime-on arms.",
+  "trace_tests": 10,
+  "trace_records_per_run": {
+    "start": 20,
+    "matched": 17,
+    "index": 9,
+    "visible": 6
+  },
+  "matched_event_count": 40,
+  "logs_identical_fields": "All seed, boundary, action index and visible-row diagnostic lines match across submitted debug, integrated debug and integrated release runs.",
+  "trace_lines_sha256": "91b82a5df3fda1bb78606cd2457326345ffc04315dacd045134557ed57eee650",
+  "log_sha256": {
+    "events/task23/task23-green-01/test.log": "d69e885897acfb991699f73bd9597fcc326e33b0617da8759897e81a11d0a27d",
+    "coordinator23/trace/task23/coordinator-debug/test.log": "6ff96b312662ee7b1f504ca8bcfe032b2afe4c03832ebd8cf5fc94d6f133b5a8",
+    "coordinator23/fast/checks.log": "281a9daf725d18a7654b131a7550f3b5b000450376969a828e00cdc164dad6a1"
+  },
+  "integration_ledger": "4b2fdeb83cf0cdf0fafcb824787f1a343349ec69d2a9fd3c4f3c0bafcb99975b",
+  "split_sha256": "4b0735d20f969b030a622ce27d99ae20128e15cf8864a958fc09760f43dcece5",
+  "original_report": "b897f3b27574d272fc39551cdb0d0b88a5eaf180b965f64557a0dcb47e80f1bf",
+  "normal_python_and_legacy_features_exclude_trace": true,
+  "lab_features": [
+    "v2-lab",
+    "civvis-domination/testing",
+    "civvis-env/trace",
+    "civvis/closed-experiments"
+  ],
+  "release_binary_sha256": "fee26775c216d1a08096b9bad9376fe7c6198e146aefb6876ca4fb4f3b3e6b01",
+  "fast_targets": "20,21,22,23. Detached signature with ephemeral synthetic test signer only.",
+  "protocol_tests": 25,
+  "legacy_guarded_env_tests": 11,
+  "legacy_guarded_ttm_tests": 3,
+  "legacy_engineering_starts": 27
+}

@@ -1,0 +1,718 @@
+{
+  "build": "529c497d6fd247f3",
+  "capability": "FAIL",
+  "cells": {
+    "A/fog/M": {
+      "aspirations": {
+        "gap": false,
+        "military": false
+      },
+      "capability": "FAIL",
+      "checks": {
+        "civvis_count": "FAIL",
+        "equivalence": "FAIL",
+        "military_count": "FAIL"
+      },
+      "civvis": {
+        "candidate": 173,
+        "candidate_maps": 47,
+        "candidate_rate": 0.28833333333333333,
+        "conditional_retention": 0.39509536784741145,
+        "count_ratio": 0.4713896457765668,
+        "delta_pp": [
+          -32.33333333333333,
+          -37.0,
+          -27.666666666666668
+        ],
+        "discordant_maps": 50,
+        "lost": 222,
+        "mcnemar": 1.1953055639186454e-38,
+        "native": 367,
+        "native_maps": 50,
+        "native_rate": 0.6116666666666667,
+        "neither": 205,
+        "replacement": 28,
+        "retained": 145,
+        "retention_pp": [
+          -6.416666666666666,
+          -9.833333333333332,
+          -3.0833333333333335
+        ],
+        "sign_flip": 9.999000099990002e-05,
+        "tango_pp": [
+          -36.79246657021253,
+          -27.84222437338528
+        ]
+      },
+      "maps": 50,
+      "military": {
+        "candidate": 167,
+        "candidate_maps": 46,
+        "candidate_rate": 0.2783333333333333,
+        "conditional_retention": 0.39106145251396646,
+        "count_ratio": 0.4664804469273743,
+        "delta_pp": [
+          -31.833333333333336,
+          -36.833333333333336,
+          -27.0
+        ],
+        "discordant_maps": 50,
+        "lost": 218,
+        "mcnemar": 2.691852154706569e-38,
+        "native": 358,
+        "native_maps": 50,
+        "native_rate": 0.5966666666666667,
+        "neither": 215,
+        "replacement": 27,
+        "retained": 140,
+        "retention_pp": [
+          -6.5,
+          -9.833333333333332,
+          -3.25
+        ],
+        "sign_flip": 9.999000099990002e-05,
+        "tango_pp": [
+          -36.2618279266498,
+          -27.385021898721636
+        ]
+      },
+      "pairs": 600,
+      "random_inputs": 54,
+      "registered": "FAIL",
+      "status": "FAIL",
+      "warning": "",
+      "zero_delta_pp": [
+        -61.16666666666667,
+        -67.16666666666666,
+        -55.166666666666664
+      ],
+      "zero_status": "FAIL"
+    },
+    "A/full/M": {
+      "aspirations": {
+        "gap": false,
+        "military": false
+      },
+      "capability": "FAIL",
+      "checks": {
+        "civvis_count": "FAIL",
+        "equivalence": "FAIL",
+        "military_count": "FAIL"
+      },
+      "civvis": {
+        "candidate": 109,
+        "candidate_maps": 41,
+        "candidate_rate": 0.18166666666666667,
+        "conditional_retention": 0.2298507462686567,
+        "count_ratio": 0.3253731343283582,
+        "delta_pp": [
+          -37.666666666666664,
+          -43.333333333333336,
+          -32.166666666666664
+        ],
+        "discordant_maps": 49,
+        "lost": 258,
+        "mcnemar": 4.619774646853754e-45,
+        "native": 335,
+        "native_maps": 49,
+        "native_rate": 0.5583333333333333,
+        "neither": 233,
+        "replacement": 32,
+        "retained": 77,
+        "retention_pp": [
+          -15.083333333333334,
+          -17.833333333333336,
+          -12.25
+        ],
+        "sign_flip": 9.999000099990002e-05,
+        "tango_pp": [
+          -42.28501267427834,
+          -32.92706801600435
+        ]
+      },
+      "maps": 50,
+      "military": {
+        "candidate": 102,
+        "candidate_maps": 41,
+        "candidate_rate": 0.17,
+        "conditional_retention": 0.21806853582554517,
+        "count_ratio": 0.3177570093457944,
+        "delta_pp": [
+          -36.5,
+          -42.333333333333336,
+          -30.833333333333336
+        ],
+        "discordant_maps": 49,
+        "lost": 251,
+        "mcnemar": 2.59479446201415e-43,
+        "native": 321,
+        "native_maps": 49,
+        "native_rate": 0.535,
+        "neither": 247,
+        "replacement": 32,
+        "retained": 70,
+        "retention_pp": [
+          -15.083333333333334,
+          -17.833333333333336,
+          -12.333333333333334
+        ],
+        "sign_flip": 9.999000099990002e-05,
+        "tango_pp": [
+          -41.10530389192333,
+          -31.78814955345072
+        ]
+      },
+      "pairs": 600,
+      "random_inputs": 54,
+      "registered": "FAIL",
+      "status": "FAIL",
+      "warning": "",
+      "zero_delta_pp": [
+        -55.833333333333336,
+        -61.66666666666667,
+        -50.0
+      ],
+      "zero_status": "FAIL"
+    },
+    "B/fog/M": {
+      "civvis": {
+        "candidate": 0,
+        "candidate_maps": 0,
+        "candidate_rate": 0.0,
+        "conditional_retention": 0.0,
+        "count_ratio": 0.0,
+        "delta_pp": [
+          -2.0,
+          -5.0,
+          0.0
+        ],
+        "discordant_maps": 2,
+        "lost": 2,
+        "mcnemar": 0.5,
+        "native": 2,
+        "native_maps": 2,
+        "native_rate": 0.02,
+        "neither": 98,
+        "replacement": 0,
+        "retained": 0,
+        "retention_pp": [
+          -1.0,
+          -2.5,
+          0.0
+        ],
+        "sign_flip": 0.5093490650934906,
+        "tango_pp": [
+          -7.00117907285439,
+          1.7733368171125399
+        ]
+      },
+      "leads": {
+        "cities": [
+          -0.94,
+          -1.23,
+          -0.67
+        ],
+        "power": [
+          -110.2604,
+          -136.61086250000002,
+          -84.033025
+        ],
+        "score": [
+          -224.27,
+          -246.3305,
+          -203.14
+        ]
+      },
+      "maps": 50,
+      "military": {
+        "candidate": 0,
+        "candidate_maps": 0,
+        "candidate_rate": 0.0,
+        "conditional_retention": 0.0,
+        "count_ratio": 0.0,
+        "delta_pp": [
+          -2.0,
+          -5.0,
+          0.0
+        ],
+        "discordant_maps": 2,
+        "lost": 2,
+        "mcnemar": 0.5,
+        "native": 2,
+        "native_maps": 2,
+        "native_rate": 0.02,
+        "neither": 98,
+        "replacement": 0,
+        "retained": 0,
+        "retention_pp": [
+          -1.0,
+          -2.5,
+          0.0
+        ],
+        "sign_flip": 0.5093490650934906,
+        "tango_pp": [
+          -7.00117907285439,
+          1.7733368171125399
+        ]
+      },
+      "native_mean_score": 408.79,
+      "pairs": 100,
+      "registered": "DIAGNOSTIC",
+      "score_diagnostic": "WARNING",
+      "score_threshold": -61.3185,
+      "status": "DIAGNOSTIC",
+      "warning": ""
+    },
+    "B/full/M": {
+      "civvis": {
+        "candidate": 0,
+        "candidate_maps": 0,
+        "candidate_rate": 0.0,
+        "conditional_retention": null,
+        "count_ratio": null,
+        "delta_pp": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "discordant_maps": 0,
+        "lost": 0,
+        "mcnemar": 1.0,
+        "native": 0,
+        "native_maps": 0,
+        "native_rate": 0.0,
+        "neither": 100,
+        "replacement": 0,
+        "retained": 0,
+        "retention_pp": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "sign_flip": 1.0,
+        "tango_pp": [
+          -3.699349820698568,
+          3.699349820698568
+        ],
+        "zero_discordance_upper": 0.058155079116972264
+      },
+      "leads": {
+        "cities": [
+          -1.0,
+          -1.38,
+          -0.64
+        ],
+        "power": [
+          -159.91469999999998,
+          -194.9272125,
+          -126.73248999999998
+        ],
+        "score": [
+          -220.53,
+          -241.44099999999997,
+          -199.99974999999998
+        ]
+      },
+      "maps": 50,
+      "military": {
+        "candidate": 0,
+        "candidate_maps": 0,
+        "candidate_rate": 0.0,
+        "conditional_retention": null,
+        "count_ratio": null,
+        "delta_pp": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "discordant_maps": 0,
+        "lost": 0,
+        "mcnemar": 1.0,
+        "native": 0,
+        "native_maps": 0,
+        "native_rate": 0.0,
+        "neither": 100,
+        "replacement": 0,
+        "retained": 0,
+        "retention_pp": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "sign_flip": 1.0,
+        "tango_pp": [
+          -3.699349820698568,
+          3.699349820698568
+        ],
+        "zero_discordance_upper": 0.058155079116972264
+      },
+      "native_mean_score": 417.9,
+      "pairs": 100,
+      "registered": "DIAGNOSTIC",
+      "score_diagnostic": "WARNING",
+      "score_threshold": -62.684999999999995,
+      "status": "DIAGNOSTIC",
+      "warning": ""
+    },
+    "C/fog/M": {
+      "aspirations": {
+        "gap": false,
+        "military": false
+      },
+      "capability": "FAIL",
+      "checks": {
+        "civvis_count": "FAIL",
+        "equivalence": "FAIL",
+        "military_count": "FAIL"
+      },
+      "civvis": {
+        "candidate": 1,
+        "candidate_maps": 1,
+        "candidate_rate": 0.01,
+        "conditional_retention": 0.05555555555555555,
+        "count_ratio": 0.05555555555555555,
+        "delta_pp": [
+          -17.0,
+          -24.0,
+          -10.0
+        ],
+        "discordant_maps": 16,
+        "lost": 17,
+        "mcnemar": 1.52587890625e-05,
+        "native": 18,
+        "native_maps": 17,
+        "native_rate": 0.18,
+        "neither": 82,
+        "replacement": 0,
+        "retained": 1,
+        "retention_pp": [
+          -8.0,
+          -12.0,
+          -4.5
+        ],
+        "sign_flip": 9.999000099990002e-05,
+        "tango_pp": [
+          -25.548004767601125,
+          -10.89356611405993
+        ]
+      },
+      "maps": 50,
+      "military": {
+        "candidate": 1,
+        "candidate_maps": 1,
+        "candidate_rate": 0.01,
+        "conditional_retention": 0.0,
+        "count_ratio": 0.07142857142857142,
+        "delta_pp": [
+          -13.0,
+          -20.024999999999977,
+          -6.0
+        ],
+        "discordant_maps": 14,
+        "lost": 14,
+        "mcnemar": 0.0009765625,
+        "native": 14,
+        "native_maps": 13,
+        "native_rate": 0.14,
+        "neither": 85,
+        "replacement": 1,
+        "retained": 0,
+        "retention_pp": [
+          -7.000000000000001,
+          -10.5,
+          -4.0
+        ],
+        "sign_flip": 0.0021997800219978004,
+        "tango_pp": [
+          -21.329889297518505,
+          -6.416824462793611
+        ]
+      },
+      "pairs": 100,
+      "registered": "FAIL",
+      "status": "FAIL",
+      "warning": "",
+      "zero_delta_pp": [
+        -18.0,
+        -25.0,
+        -11.0
+      ],
+      "zero_status": "FAIL"
+    },
+    "C/full/M": {
+      "aspirations": {
+        "gap": false,
+        "military": false
+      },
+      "capability": "FAIL",
+      "checks": {
+        "civvis_count": "FAIL",
+        "equivalence": "INCONCLUSIVE",
+        "military_count": "FAIL"
+      },
+      "civvis": {
+        "candidate": 0,
+        "candidate_maps": 0,
+        "candidate_rate": 0.0,
+        "conditional_retention": 0.0,
+        "count_ratio": 0.0,
+        "delta_pp": [
+          -12.0,
+          -18.0,
+          -6.0
+        ],
+        "discordant_maps": 12,
+        "lost": 12,
+        "mcnemar": 0.00048828125,
+        "native": 12,
+        "native_maps": 12,
+        "native_rate": 0.12,
+        "neither": 88,
+        "replacement": 0,
+        "retained": 0,
+        "retention_pp": [
+          -6.0,
+          -9.0,
+          -3.0
+        ],
+        "sign_flip": 0.0007999200079992001,
+        "tango_pp": [
+          -19.81209942671142,
+          -6.999406437019491
+        ]
+      },
+      "maps": 50,
+      "military": {
+        "candidate": 0,
+        "candidate_maps": 0,
+        "candidate_rate": 0.0,
+        "conditional_retention": 0.0,
+        "count_ratio": 0.0,
+        "delta_pp": [
+          -9.0,
+          -15.0,
+          -4.0
+        ],
+        "discordant_maps": 9,
+        "lost": 9,
+        "mcnemar": 0.00390625,
+        "native": 9,
+        "native_maps": 9,
+        "native_rate": 0.09,
+        "neither": 91,
+        "replacement": 0,
+        "retained": 0,
+        "retention_pp": [
+          -4.5,
+          -7.5,
+          -2.0
+        ],
+        "sign_flip": 0.004299570042995701,
+        "tango_pp": [
+          -16.22621285271631,
+          -4.807254000256517
+        ]
+      },
+      "pairs": 100,
+      "registered": "INCONCLUSIVE",
+      "status": "FAIL",
+      "warning": "WARNING: zero menu wins would still yield INCONCLUSIVE with these native wins (95% CI [-18.000, -6.000] pp). This study cannot FAIL for lost wins.",
+      "zero_delta_pp": [
+        -12.0,
+        -18.0,
+        -6.0
+      ],
+      "zero_status": "INCONCLUSIVE"
+    },
+    "D/fog/M": {
+      "aspirations": {
+        "gap": false,
+        "military": false
+      },
+      "capability": "FAIL",
+      "checks": {
+        "civvis_count": "FAIL",
+        "equivalence": "INCONCLUSIVE",
+        "military_count": "FAIL"
+      },
+      "civvis": {
+        "candidate": 3,
+        "candidate_maps": 3,
+        "candidate_rate": 0.0075,
+        "conditional_retention": 0.0,
+        "count_ratio": 0.061224489795918366,
+        "delta_pp": [
+          -11.5,
+          -15.0,
+          -8.25
+        ],
+        "discordant_maps": 49,
+        "lost": 49,
+        "mcnemar": 1.042677055806962e-11,
+        "native": 49,
+        "native_maps": 46,
+        "native_rate": 0.1225,
+        "neither": 348,
+        "replacement": 3,
+        "retained": 0,
+        "retention_pp": [
+          -6.125,
+          -7.75,
+          -4.625
+        ],
+        "sign_flip": 9.999000099990002e-05,
+        "tango_pp": [
+          -15.169499736404212,
+          -8.407022673805804
+        ]
+      },
+      "maps": 200,
+      "military": {
+        "candidate": 3,
+        "candidate_maps": 3,
+        "candidate_rate": 0.0075,
+        "conditional_retention": 0.0,
+        "count_ratio": 0.06976744186046512,
+        "delta_pp": [
+          -10.0,
+          -13.5,
+          -6.75
+        ],
+        "discordant_maps": 43,
+        "lost": 43,
+        "mcnemar": 4.6219383875722997e-10,
+        "native": 43,
+        "native_maps": 40,
+        "native_rate": 0.1075,
+        "neither": 354,
+        "replacement": 3,
+        "retained": 0,
+        "retention_pp": [
+          -5.375,
+          -7.000000000000001,
+          -3.875
+        ],
+        "sign_flip": 9.999000099990002e-05,
+        "tango_pp": [
+          -13.51011881953296,
+          -7.077847844147768
+        ]
+      },
+      "pairs": 400,
+      "registered": "INCONCLUSIVE",
+      "status": "FAIL",
+      "warning": "WARNING: zero menu wins would still yield INCONCLUSIVE with these native wins (95% CI [-15.500, -9.250] pp). This study cannot FAIL for lost wins.",
+      "zero_delta_pp": [
+        -12.25,
+        -15.5,
+        -9.25
+      ],
+      "zero_status": "INCONCLUSIVE"
+    },
+    "D/full/M": {
+      "aspirations": {
+        "gap": false,
+        "military": false
+      },
+      "capability": "FAIL",
+      "checks": {
+        "civvis_count": "FAIL",
+        "equivalence": "PASS",
+        "military_count": "FAIL"
+      },
+      "civvis": {
+        "candidate": 0,
+        "candidate_maps": 0,
+        "candidate_rate": 0.0,
+        "conditional_retention": 0.0,
+        "count_ratio": 0.0,
+        "delta_pp": [
+          -7.249999999999999,
+          -9.75,
+          -5.0
+        ],
+        "discordant_maps": 29,
+        "lost": 29,
+        "mcnemar": 3.725290298461914e-09,
+        "native": 29,
+        "native_maps": 29,
+        "native_rate": 0.0725,
+        "neither": 371,
+        "replacement": 0,
+        "retained": 0,
+        "retention_pp": [
+          -3.6249999999999996,
+          -4.875,
+          -2.5
+        ],
+        "sign_flip": 9.999000099990002e-05,
+        "tango_pp": [
+          -10.218249325354675,
+          -5.095051840227674
+        ]
+      },
+      "maps": 200,
+      "military": {
+        "candidate": 0,
+        "candidate_maps": 0,
+        "candidate_rate": 0.0,
+        "conditional_retention": 0.0,
+        "count_ratio": 0.0,
+        "delta_pp": [
+          -6.5,
+          -9.0,
+          -4.25
+        ],
+        "discordant_maps": 26,
+        "lost": 26,
+        "mcnemar": 2.9802322387695312e-08,
+        "native": 26,
+        "native_maps": 26,
+        "native_rate": 0.065,
+        "neither": 374,
+        "replacement": 0,
+        "retained": 0,
+        "retention_pp": [
+          -3.25,
+          -4.5,
+          -2.125
+        ],
+        "sign_flip": 9.999000099990002e-05,
+        "tango_pp": [
+          -9.353521417463758,
+          -4.474048189620037
+        ]
+      },
+      "pairs": 400,
+      "registered": "PASS",
+      "status": "FAIL",
+      "warning": "WARNING: zero menu wins would still yield PASS with these native wins (95% CI [-9.750, -5.000] pp). This study cannot FAIL for lost wins.",
+      "zero_delta_pp": [
+        -7.249999999999999,
+        -9.75,
+        -5.0
+      ],
+      "zero_status": "PASS"
+    }
+  },
+  "civvis_commit": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "comparisons": {
+    "fog/M": {
+      "capability": "FAIL",
+      "registered": "FAIL",
+      "replication": "INCONCLUSIVE"
+    },
+    "full/M": {
+      "capability": "FAIL",
+      "registered": "FAIL",
+      "replication": "PASS"
+    }
+  },
+  "contract": "civvis-rl/2",
+  "gates_sha256": "c03113d98a89e15f0e1b45993a79d06e128d195b9c505a29c0585a63c6a5ad6c",
+  "identical_cells": 8,
+  "registered": "FAIL",
+  "replication": "INCONCLUSIVE",
+  "repo_commit": "dac37d07701601445a3973df41c94cad6af4458b",
+  "status": "FAIL"
+}

@@ -1,0 +1,21 @@
+{
+  "tasks": [
+    20,
+    21,
+    22,
+    23
+  ],
+  "confirmation": "HOLD",
+  "foundation_commit": "5b92a1b54c0dbf9ba4fa5ef13989d97e409e5b78",
+  "trace_commit": "ad8fc2deb2089469d924d2859104c048fb9c3e72",
+  "public_split_sha256": "4b0735d20f969b030a622ce27d99ae20128e15cf8864a958fc09760f43dcece5",
+  "public_exclusions_sha256": "8f8120161b8805b716c42d1662b202905779d970886d977389fa9a4ca16b3eb0",
+  "development_roles_sha256": "37a48dbcca5d22e790921bf876d6036516f8a9622846dd8ca7dc4eeda531fe83",
+  "allocation_policy_sha256": "cea0e94a72b1f01ec73fab89ba1b661e7fb48e1d8994ea02b7e9912a9c185a07",
+  "protocol_sha256": "7f80a5c6b7d4a524379082e236cddc2d0c4142203430e7c2d61e7e92c1c6b5cd",
+  "gate_specification_sha256": "c03113d98a89e15f0e1b45993a79d06e128d195b9c505a29c0585a63c6a5ad6c",
+  "task23_ledger_sha256": "4b2fdeb83cf0cdf0fafcb824787f1a343349ec69d2a9fd3c4f3c0bafcb99975b",
+  "task23_original_parity_sha256": "16b8f97290ecbedd03c4ac171b064f0a4aa85fc0bbdfe73bbc0b8e0b7c7d4632",
+  "local_directory": "artifacts/action_v2/7f80a5c6b7d4a524379082e236cddc2d0c4142203430e7c2d61e7e92c1c6b5cd",
+  "local_inventory_sha256": "f3fbc5c8455dac6bafe0ce7708b74ed0b24b731c2808f235579cd7245a6df801"
+}
