@@ -6,10 +6,12 @@ use civvis::rules::Rules;
 use civvis_domination::menu::{
     ancient_classical_produce_allowlist, domination_profile, Autopilot, DominationMenu,
 };
+use civvis_domination::probes::Probe;
 use civvis_domination::verdict::VerdictRewards;
-use civvis_env::config::EnvConfig;
+use civvis_env::config::{EnvConfig, SeatKind};
 use civvis_env::manifest::NamedProfile;
 use civvis_env::raw::raw_profile;
+use civvis_env::seed::SeedPolicy;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyMapping, PyString};
@@ -128,12 +130,18 @@ fn autopilot(name: &str) -> PyResult<Autopilot> {
 pub(crate) fn parse<'a>(
     name: &'a str,
     config: Option<&Bound<'_, PyMapping>>,
+    seeds: &mut SeedPolicy,
 ) -> PyResult<(EnvConfig, NamedProfile<'a>)> {
     let mut game = EnvConfig::micro_duel();
     let mut dom = Domination::default();
+    let mut probe_split = String::from("fixture");
     if let Some(mapping) = config {
         for pair in mapping.items()? {
             let (key, value) = pair.extract::<(String, Bound<'_, PyAny>)>()?;
+            if key == "probe_split" && matches!(name, "probe_found_city" | "probe_hills") {
+                probe_split = value.extract()?;
+                continue;
+            }
             apply(&mut game, &mut dom, name, &key, &value).map_err(|e| {
                 PyValueError::new_err(format!("invalid {name} config field {key:?}: {e}"))
             })?;
@@ -145,6 +153,35 @@ pub(crate) fn parse<'a>(
         "domination" => {
             settings = dom.settings();
             domination_profile(dom.menu, dom.rewards)
+        }
+        "probe_found_city" | "probe_hills" => {
+            if game.seats.first() != Some(&SeatKind::Learner) {
+                return Err(PyValueError::new_err(
+                    "a probe requires seat 0 to be a learner",
+                ));
+            }
+            // C5 also generates the constructor's readback map, before reset.
+            // Limit that map and every implicit reset to the probe allocation.
+            let bounds = match probe_split.as_str() {
+                "fixture" => (750_000, 759_999),
+                "fit" => (712_000, 729_999),
+                "eval" => (730_000, 749_999),
+                _ => {
+                    return Err(PyValueError::new_err(
+                        "expected probe_split fixture, fit or eval",
+                    ))
+                }
+            };
+            if bounds.0 < seeds.train.0 || bounds.1 > seeds.train.1 {
+                return Err(PyValueError::new_err("probe_split outside training maps"));
+            }
+            seeds.train = bounds;
+            settings.insert("probe_split".into(), json!(probe_split));
+            if name == "probe_hills" {
+                Probe::Hills.profile()
+            } else {
+                Probe::FoundCity.profile()
+            }
         }
         #[cfg(feature = "test-profiles")]
         "test_panic" => crate::fault::profile(),

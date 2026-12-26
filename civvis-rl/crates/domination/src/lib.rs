@@ -5,6 +5,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub mod encoder;
 pub mod menu;
+pub mod probes;
 pub mod verdict;
 
 #[cfg(feature = "testing")]
