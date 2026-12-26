@@ -1,0 +1,1419 @@
+{
+  "manifest": {
+    "arch": "aarch64",
+    "civvis_commit": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+    "config": {
+      "autopilot": [
+        "oligarchy",
+        "agoge",
+        "discipline"
+      ],
+      "barbarians": false,
+      "cap_policy": "ForceEndTurn",
+      "city_states": 0,
+      "civs": [
+        "Rome",
+        "Rome"
+      ],
+      "height": 18,
+      "k_max": 512,
+      "map_script": "pangaea",
+      "max_decisions": 0,
+      "max_turns": 100,
+      "opponent_seed_salt": 0,
+      "opponents_fog_honest": false,
+      "order_cap": 64,
+      "players": 2,
+      "produce_allowlist": null,
+      "seats": [
+        "Learner",
+        "Advanced",
+        "Advanced"
+      ],
+      "speed": "online",
+      "verdict_rewards": {
+        "draw_turn_cap": -0.15000000596046448,
+        "loss": -1.0,
+        "peaceful": 0.0,
+        "stall": -1.0,
+        "stall_other": 0.0,
+        "unfounded_other": 0.0,
+        "unfounded_self": -1.0,
+        "win": 1.0
+      },
+      "victory": "domination",
+      "width": 28
+    },
+    "contract": "civvis-rl/2",
+    "cpu": "Apple M4 Pro",
+    "crate_versions": {
+      "civvis": "0.6.0",
+      "civvis-domination": "0.1.0",
+      "civvis-env": "0.1.0",
+      "civvis-py": "0.1.0",
+      "rayon": "1.12.0"
+    },
+    "num_envs": 64,
+    "num_threads": 8,
+    "os": "macos",
+    "profile": "domination",
+    "readback": {
+      "advanced_ai_uses_player_observation": false,
+      "current": 0,
+      "difficulty": "prince",
+      "disaster_intensity": 2,
+      "game_bytes_json": 287282,
+      "height": 18,
+      "human_seats": [],
+      "max_turns": 100,
+      "players": [
+        {
+          "barbarian": false,
+          "civ": "Rome",
+          "minor": false
+        },
+        {
+          "barbarian": false,
+          "civ": "Rome",
+          "minor": false
+        },
+        {
+          "barbarian": true,
+          "civ": "Free Cities",
+          "minor": true
+        }
+      ],
+      "rules_fingerprint": "fnv1a64:193d6179c1b5efb3",
+      "seat0_initial_units": 2,
+      "speed": "online",
+      "start_era": 0,
+      "tiles": 504,
+      "turn": 1,
+      "turn_structure": "Sequential",
+      "victory_conditions": {
+        "culture": false,
+        "diplomatic": false,
+        "domination": true,
+        "religious": false,
+        "science": false,
+        "score": false
+      },
+      "width": 28
+    },
+    "readback_seed": 607535,
+    "rules_fingerprint": "fnv1a64:193d6179c1b5efb3",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "seats": [
+      "Learner",
+      "Advanced",
+      "Advanced"
+    ],
+    "seeds": {
+      "allow_blind": false,
+      "base": 0,
+      "blind": [
+        20100,
+        20199
+      ],
+      "dev": [
+        10000,
+        10049
+      ],
+      "train": [
+        100000,
+        999999
+      ]
+    }
+  },
+  "python": "3.12.11",
+  "numpy": "2.5.5",
+  "schedule_sha256": "4368043c38da3e1aafecbe50160f224bc0dc6f6bd4a6193f55f34a842ad4bbe2",
+  "steps_per_env": 64,
+  "parity": {
+    "matched": {
+      "seeds": [
+        500000,
+        500001,
+        500002,
+        500003,
+        500004,
+        500005,
+        500006,
+        500007,
+        500008,
+        500009,
+        500010,
+        500011,
+        500012,
+        500013,
+        500014,
+        500015,
+        500016,
+        500017,
+        500018,
+        500019,
+        500020,
+        500021,
+        500022,
+        500023,
+        500024,
+        500025,
+        500026,
+        500027,
+        500028,
+        500029,
+        500030,
+        500031,
+        500032,
+        500033,
+        500034,
+        500035,
+        500036,
+        500037,
+        500038,
+        500039,
+        500040,
+        500041,
+        500042,
+        500043,
+        500044,
+        500045,
+        500046,
+        500047,
+        500048,
+        500049,
+        500050,
+        500051,
+        500052,
+        500053,
+        500054,
+        500055,
+        500056,
+        500057,
+        500058,
+        500059,
+        500060,
+        500061,
+        500062,
+        500063
+      ],
+      "raw_civvis": {
+        "decisions": 4096,
+        "hashes": [
+          14831303955144249898,
+          13884124990047094071,
+          4180862076275948973,
+          17655965538087209386,
+          14295652411322612917,
+          8236636505226030877,
+          16801396381836168556,
+          552436411034667228,
+          14071617372227779751,
+          3769031573994085190,
+          12972133283654310972,
+          301890927979851330,
+          17798590541119848667,
+          13532679773269560993,
+          16715443700280651702,
+          8271523713167843027,
+          1011515418279740597,
+          15844212303549247989,
+          10451533400581958502,
+          4138515856431156434,
+          6029855504595956366,
+          14414094345822785113,
+          5548871426695647582,
+          10155133212732625288,
+          4496315133248700541,
+          11349438693463660777,
+          7424760378892428717,
+          8833205454620666453,
+          14248937985321045955,
+          12917478208695331186,
+          205502038733838283,
+          6995583180945371541,
+          14892494327995729928,
+          10357193073069156956,
+          3435162340088753189,
+          1391066743574535530,
+          7913970119027218803,
+          10109565850893850773,
+          942006637757791271,
+          10533234697061420861,
+          15832669358938764368,
+          6386815366176906047,
+          3223172822373576528,
+          11983195945188264532,
+          3265536128915978359,
+          9189693041642905791,
+          11504522842165006317,
+          11329976628795744552,
+          10137818382829840305,
+          7218683572379143340,
+          7765417940365159327,
+          124225339134750684,
+          1892779054004525772,
+          13697144075011783632,
+          11450346335564981227,
+          5215275761874401567,
+          18387437806392746713,
+          11188400140303386678,
+          7860452088033630118,
+          9538067488266718595,
+          230603277467455342,
+          6990000922173383120,
+          13650225663267230443,
+          15482302781312214659
+        ]
+      },
+      "rust_vecenv": {
+        "decisions": 4096,
+        "hashes": [
+          14831303955144249898,
+          13884124990047094071,
+          4180862076275948973,
+          17655965538087209386,
+          14295652411322612917,
+          8236636505226030877,
+          16801396381836168556,
+          552436411034667228,
+          14071617372227779751,
+          3769031573994085190,
+          12972133283654310972,
+          301890927979851330,
+          17798590541119848667,
+          13532679773269560993,
+          16715443700280651702,
+          8271523713167843027,
+          1011515418279740597,
+          15844212303549247989,
+          10451533400581958502,
+          4138515856431156434,
+          6029855504595956366,
+          14414094345822785113,
+          5548871426695647582,
+          10155133212732625288,
+          4496315133248700541,
+          11349438693463660777,
+          7424760378892428717,
+          8833205454620666453,
+          14248937985321045955,
+          12917478208695331186,
+          205502038733838283,
+          6995583180945371541,
+          14892494327995729928,
+          10357193073069156956,
+          3435162340088753189,
+          1391066743574535530,
+          7913970119027218803,
+          10109565850893850773,
+          942006637757791271,
+          10533234697061420861,
+          15832669358938764368,
+          6386815366176906047,
+          3223172822373576528,
+          11983195945188264532,
+          3265536128915978359,
+          9189693041642905791,
+          11504522842165006317,
+          11329976628795744552,
+          10137818382829840305,
+          7218683572379143340,
+          7765417940365159327,
+          124225339134750684,
+          1892779054004525772,
+          13697144075011783632,
+          11450346335564981227,
+          5215275761874401567,
+          18387437806392746713,
+          11188400140303386678,
+          7860452088033630118,
+          9538067488266718595,
+          230603277467455342,
+          6990000922173383120,
+          13650225663267230443,
+          15482302781312214659
+        ]
+      },
+      "py_vecenv": {
+        "decisions": 4096,
+        "hashes": [
+          14831303955144249898,
+          13884124990047094071,
+          4180862076275948973,
+          17655965538087209386,
+          14295652411322612917,
+          8236636505226030877,
+          16801396381836168556,
+          552436411034667228,
+          14071617372227779751,
+          3769031573994085190,
+          12972133283654310972,
+          301890927979851330,
+          17798590541119848667,
+          13532679773269560993,
+          16715443700280651702,
+          8271523713167843027,
+          1011515418279740597,
+          15844212303549247989,
+          10451533400581958502,
+          4138515856431156434,
+          6029855504595956366,
+          14414094345822785113,
+          5548871426695647582,
+          10155133212732625288,
+          4496315133248700541,
+          11349438693463660777,
+          7424760378892428717,
+          8833205454620666453,
+          14248937985321045955,
+          12917478208695331186,
+          205502038733838283,
+          6995583180945371541,
+          14892494327995729928,
+          10357193073069156956,
+          3435162340088753189,
+          1391066743574535530,
+          7913970119027218803,
+          10109565850893850773,
+          942006637757791271,
+          10533234697061420861,
+          15832669358938764368,
+          6386815366176906047,
+          3223172822373576528,
+          11983195945188264532,
+          3265536128915978359,
+          9189693041642905791,
+          11504522842165006317,
+          11329976628795744552,
+          10137818382829840305,
+          7218683572379143340,
+          7765417940365159327,
+          124225339134750684,
+          1892779054004525772,
+          13697144075011783632,
+          11450346335564981227,
+          5215275761874401567,
+          18387437806392746713,
+          11188400140303386678,
+          7860452088033630118,
+          9538067488266718595,
+          230603277467455342,
+          6990000922173383120,
+          13650225663267230443,
+          15482302781312214659
+        ]
+      }
+    },
+    "fixed": {
+      "seeds": [
+        500000
+      ],
+      "raw_civvis": {
+        "decisions": 64,
+        "hashes": [
+          7945745276424365973
+        ]
+      },
+      "rust_vecenv": {
+        "decisions": 64,
+        "hashes": [
+          7945745276424365973
+        ]
+      },
+      "py_vecenv": {
+        "decisions": 64,
+        "hashes": [
+          7945745276424365973
+        ]
+      }
+    }
+  },
+  "criterion_mean_ns_per_schedule": {
+    "raw_civvis": 258836141.65,
+    "rust_vecenv": 230705006.3,
+    "rust_raw": 7858749.505882353
+  },
+  "python_samples_ns_per_schedule": {
+    "py_vecenv": [
+      202540542,
+      204208208,
+      206496000,
+      205602625,
+      208614666,
+      206939917,
+      207042834,
+      206012084,
+      205023042,
+      209668291
+    ],
+    "py_fresh": [
+      217871250,
+      214097042,
+      216075250,
+      217600208,
+      248306958,
+      212208584,
+      218001333,
+      214802667,
+      222146292,
+      220025083
+    ],
+    "py_raw": [
+      8163833,
+      8251417,
+      8273083,
+      8206209,
+      8307417,
+      8146833,
+      7957958,
+      8070708,
+      8215250,
+      8188833,
+      8045333,
+      8067625,
+      8166750,
+      8047417,
+      8143292,
+      8175500,
+      8474959,
+      8160833,
+      8145208,
+      8074208,
+      8105833,
+      7979291,
+      8156333,
+      8127000,
+      8155375,
+      7958625,
+      8108125,
+      7877958,
+      8199708,
+      8222458,
+      8210375,
+      8061625,
+      8070083,
+      7902084,
+      8150500,
+      8122792,
+      8039917,
+      8098500,
+      8187417,
+      7916792,
+      8123791,
+      8143209,
+      7901708,
+      7955333,
+      8125875,
+      8165959,
+      8189792,
+      8120208,
+      8124666,
+      8045292,
+      8156083,
+      8111208,
+      7879875,
+      8020000,
+      8227708,
+      8160583,
+      8124250,
+      8361583,
+      8143250,
+      8148209,
+      8055417,
+      8080791,
+      8210458,
+      8052166,
+      8161584,
+      8135833,
+      8070625,
+      8208750,
+      8102958,
+      7909875,
+      8131916,
+      8093834,
+      8211167,
+      8167625,
+      8080458,
+      8124375,
+      7944125,
+      8019500,
+      8164958,
+      8223125,
+      7908500,
+      8196500,
+      8083667,
+      8272541,
+      8344625,
+      8179084,
+      8086625,
+      8199916,
+      8234042,
+      7925208,
+      8090083,
+      8098500,
+      7860792,
+      8176875,
+      7981500,
+      8102084,
+      8050667,
+      8165208,
+      8434291,
+      8291875
+    ]
+  },
+  "limits": {
+    "ffi_overhead": 0.05,
+    "total_wrapper_overhead": 0.1,
+    "fixed_overhead_us": 50
+  },
+  "us_per_decision": {
+    "raw_civvis": 63.19241739501953,
+    "rust_vecenv": 56.32446442871094,
+    "rust_raw": 122.79296102941176,
+    "py_vecenv": 50.34541525878906,
+    "py_fresh": 53.738639331054685,
+    "py_raw": 126.87408781250001
+  },
+  "rust_wrapper_overhead": -0.1086831814547719,
+  "ffi_overhead": -0.106153679942922,
+  "total_wrapper_overhead": -0.20329974173836554,
+  "fixed_overhead_us": 4.0811267830882425,
+  "failed_gates": [],
+  "scaling": [
+    {
+      "num_envs": 1,
+      "num_threads": 1,
+      "processes": 1,
+      "samples_ns": [
+        13356583,
+        13153334
+      ],
+      "decisions_per_second": 4828.381771244323
+    },
+    {
+      "num_envs": 1,
+      "num_threads": 2,
+      "processes": 1,
+      "samples_ns": [
+        13300250,
+        13098833
+      ],
+      "decisions_per_second": 4848.653265721389
+    },
+    {
+      "num_envs": 1,
+      "num_threads": 4,
+      "processes": 1,
+      "samples_ns": [
+        13196625,
+        13171417
+      ],
+      "decisions_per_second": 4854.361199819084
+    },
+    {
+      "num_envs": 1,
+      "num_threads": 8,
+      "processes": 1,
+      "samples_ns": [
+        13057541,
+        13235541
+      ],
+      "decisions_per_second": 4868.200692486335
+    },
+    {
+      "num_envs": 1,
+      "num_threads": 12,
+      "processes": 1,
+      "samples_ns": [
+        13314208,
+        13368625
+      ],
+      "decisions_per_second": 4797.0918230459265
+    },
+    {
+      "num_envs": 8,
+      "num_threads": 1,
+      "processes": 1,
+      "samples_ns": [
+        108527208,
+        108174750
+      ],
+      "decisions_per_second": 4725.384161042052
+    },
+    {
+      "num_envs": 8,
+      "num_threads": 2,
+      "processes": 1,
+      "samples_ns": [
+        62968625,
+        63483041
+      ],
+      "decisions_per_second": 8097.955783358362
+    },
+    {
+      "num_envs": 8,
+      "num_threads": 4,
+      "processes": 1,
+      "samples_ns": [
+        47007250,
+        47833125
+      ],
+      "decisions_per_second": 10797.089319817642
+    },
+    {
+      "num_envs": 8,
+      "num_threads": 8,
+      "processes": 1,
+      "samples_ns": [
+        45481375,
+        45659750
+      ],
+      "decisions_per_second": 11235.323241840608
+    },
+    {
+      "num_envs": 8,
+      "num_threads": 12,
+      "processes": 1,
+      "samples_ns": [
+        46106083,
+        45641459
+      ],
+      "decisions_per_second": 11161.061949757739
+    },
+    {
+      "num_envs": 32,
+      "num_threads": 1,
+      "processes": 1,
+      "samples_ns": [
+        488917583,
+        532819125
+      ],
+      "decisions_per_second": 4008.8605684117206
+    },
+    {
+      "num_envs": 32,
+      "num_threads": 2,
+      "processes": 1,
+      "samples_ns": [
+        262426959,
+        261630542
+      ],
+      "decisions_per_second": 7815.936213457614
+    },
+    {
+      "num_envs": 32,
+      "num_threads": 4,
+      "processes": 1,
+      "samples_ns": [
+        150030333,
+        152010959
+      ],
+      "decisions_per_second": 13561.059724244591
+    },
+    {
+      "num_envs": 32,
+      "num_threads": 8,
+      "processes": 1,
+      "samples_ns": [
+        113799625,
+        113208833
+      ],
+      "decisions_per_second": 18043.38056866586
+    },
+    {
+      "num_envs": 32,
+      "num_threads": 12,
+      "processes": 1,
+      "samples_ns": [
+        175785500,
+        161530542
+      ],
+      "decisions_per_second": 12142.914922498705
+    },
+    {
+      "num_envs": 64,
+      "num_threads": 1,
+      "processes": 1,
+      "samples_ns": [
+        1037378708,
+        1039648166
+      ],
+      "decisions_per_second": 3944.0991845346725
+    },
+    {
+      "num_envs": 64,
+      "num_threads": 2,
+      "processes": 1,
+      "samples_ns": [
+        552094208,
+        559014875
+      ],
+      "decisions_per_second": 7372.813457596404
+    },
+    {
+      "num_envs": 64,
+      "num_threads": 4,
+      "processes": 1,
+      "samples_ns": [
+        299213083,
+        301318042
+      ],
+      "decisions_per_second": 13641.257978093974
+    },
+    {
+      "num_envs": 64,
+      "num_threads": 8,
+      "processes": 1,
+      "samples_ns": [
+        203742500,
+        206566916
+      ],
+      "decisions_per_second": 19965.420437731314
+    },
+    {
+      "num_envs": 64,
+      "num_threads": 12,
+      "processes": 1,
+      "samples_ns": [
+        326200333,
+        326891333
+      ],
+      "decisions_per_second": 12543.415306726636
+    },
+    {
+      "num_envs": 128,
+      "num_threads": 1,
+      "processes": 1,
+      "samples_ns": [
+        2135925542,
+        2130463042
+      ],
+      "decisions_per_second": 3840.2502907128537
+    },
+    {
+      "num_envs": 128,
+      "num_threads": 2,
+      "processes": 1,
+      "samples_ns": [
+        1083455334,
+        1092976833
+      ],
+      "decisions_per_second": 7527.916674096831
+    },
+    {
+      "num_envs": 128,
+      "num_threads": 4,
+      "processes": 1,
+      "samples_ns": [
+        600465083,
+        601878250
+      ],
+      "decisions_per_second": 13626.723374528829
+    },
+    {
+      "num_envs": 128,
+      "num_threads": 8,
+      "processes": 1,
+      "samples_ns": [
+        387476125,
+        398205292
+      ],
+      "decisions_per_second": 20853.23598788897
+    },
+    {
+      "num_envs": 128,
+      "num_threads": 12,
+      "processes": 1,
+      "samples_ns": [
+        624128958,
+        620905000
+      ],
+      "decisions_per_second": 13159.480425994934
+    }
+  ],
+  "multiprocessing": [
+    {
+      "num_envs": 32,
+      "num_threads": 4,
+      "processes": 1,
+      "samples_ns": [
+        151394208,
+        153127292
+      ],
+      "decisions_per_second": 13450.610219639664
+    },
+    {
+      "num_envs": 32,
+      "num_threads": 4,
+      "processes": 2,
+      "samples_ns": [
+        168012416,
+        170170041
+      ],
+      "decisions_per_second": 24223.610156099847
+    },
+    {
+      "num_envs": 32,
+      "num_threads": 4,
+      "processes": 3,
+      "samples_ns": [
+        218154792,
+        225056708
+      ],
+      "decisions_per_second": 27724.91237253546
+    }
+  ],
+  "inference_scaling": [
+    {
+      "num_envs": 1,
+      "num_threads": 1,
+      "processes": 1,
+      "samples_ns": [
+        17528458,
+        17414292
+      ],
+      "decisions_per_second": 3663.134698900344,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 1,
+      "num_threads": 2,
+      "processes": 1,
+      "samples_ns": [
+        16901250,
+        16729375
+      ],
+      "decisions_per_second": 3806.0547492055234,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 1,
+      "num_threads": 4,
+      "processes": 1,
+      "samples_ns": [
+        16932250,
+        16756834
+      ],
+      "decisions_per_second": 3799.450290782617,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 1,
+      "num_threads": 8,
+      "processes": 1,
+      "samples_ns": [
+        16898458,
+        16908167
+      ],
+      "decisions_per_second": 3786.240123052804,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 1,
+      "num_threads": 12,
+      "processes": 1,
+      "samples_ns": [
+        16807458,
+        17797875
+      ],
+      "decisions_per_second": 3698.8518503780906,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 8,
+      "num_threads": 1,
+      "processes": 1,
+      "samples_ns": [
+        117556750,
+        118585125
+      ],
+      "decisions_per_second": 4336.37617216345,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 8,
+      "num_threads": 2,
+      "processes": 1,
+      "samples_ns": [
+        72246083,
+        72664666
+      ],
+      "decisions_per_second": 7066.418516682983,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 8,
+      "num_threads": 4,
+      "processes": 1,
+      "samples_ns": [
+        55868583,
+        54871292
+      ],
+      "decisions_per_second": 9246.89503216434,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 8,
+      "num_threads": 8,
+      "processes": 1,
+      "samples_ns": [
+        55562958,
+        55698750
+      ],
+      "decisions_per_second": 9203.525798830988,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 8,
+      "num_threads": 12,
+      "processes": 1,
+      "samples_ns": [
+        56533791,
+        56063250
+      ],
+      "decisions_per_second": 9094.377533420262,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 32,
+      "num_threads": 1,
+      "processes": 1,
+      "samples_ns": [
+        528328166,
+        531082583
+      ],
+      "decisions_per_second": 3866.300208739906,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 32,
+      "num_threads": 2,
+      "processes": 1,
+      "samples_ns": [
+        298662625,
+        300459959
+      ],
+      "decisions_per_second": 6836.6643311179205,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 32,
+      "num_threads": 4,
+      "processes": 1,
+      "samples_ns": [
+        185323917,
+        183566041
+      ],
+      "decisions_per_second": 11103.582277509435,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 32,
+      "num_threads": 8,
+      "processes": 1,
+      "samples_ns": [
+        145214000,
+        145170584
+      ],
+      "decisions_per_second": 14105.431988083776,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 32,
+      "num_threads": 12,
+      "processes": 1,
+      "samples_ns": [
+        204295834,
+        205674708
+      ],
+      "decisions_per_second": 9990.961740856004,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 64,
+      "num_threads": 1,
+      "processes": 1,
+      "samples_ns": [
+        1108017833,
+        1117148334
+      ],
+      "decisions_per_second": 3681.522810067065,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 64,
+      "num_threads": 2,
+      "processes": 1,
+      "samples_ns": [
+        633885250,
+        629863834
+      ],
+      "decisions_per_second": 6482.299456210723,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 64,
+      "num_threads": 4,
+      "processes": 1,
+      "samples_ns": [
+        366798208,
+        380789209
+      ],
+      "decisions_per_second": 10957.915841967682,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 64,
+      "num_threads": 8,
+      "processes": 1,
+      "samples_ns": [
+        271092833,
+        274910625
+      ],
+      "decisions_per_second": 15003.56798106579,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 64,
+      "num_threads": 12,
+      "processes": 1,
+      "samples_ns": [
+        398832625,
+        394982625
+      ],
+      "decisions_per_second": 10319.781586458563,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 128,
+      "num_threads": 1,
+      "processes": 1,
+      "samples_ns": [
+        2245966167,
+        2254510334
+      ],
+      "decisions_per_second": 3640.5033992199487,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 128,
+      "num_threads": 2,
+      "processes": 1,
+      "samples_ns": [
+        1210774833,
+        1218589542
+      ],
+      "decisions_per_second": 6744.150926309685,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 128,
+      "num_threads": 4,
+      "processes": 1,
+      "samples_ns": [
+        715402916,
+        728318958
+      ],
+      "decisions_per_second": 11348.446189712577,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 128,
+      "num_threads": 8,
+      "processes": 1,
+      "samples_ns": [
+        507959750,
+        509819708
+      ],
+      "decisions_per_second": 16097.790018473726,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 128,
+      "num_threads": 12,
+      "processes": 1,
+      "samples_ns": [
+        754980625,
+        737390125
+      ],
+      "decisions_per_second": 10978.505173731126,
+      "torch_threads": 1
+    },
+    {
+      "num_envs": 1,
+      "num_threads": 1,
+      "processes": 1,
+      "samples_ns": [
+        17587625,
+        17104750
+      ],
+      "decisions_per_second": 3689.5715557092876,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 1,
+      "num_threads": 2,
+      "processes": 1,
+      "samples_ns": [
+        17088917,
+        16679750
+      ],
+      "decisions_per_second": 3790.4960832478228,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 1,
+      "num_threads": 4,
+      "processes": 1,
+      "samples_ns": [
+        16963041,
+        16966083
+      ],
+      "decisions_per_second": 3772.5701376787683,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 1,
+      "num_threads": 8,
+      "processes": 1,
+      "samples_ns": [
+        17143083,
+        16982917
+      ],
+      "decisions_per_second": 3750.805837191584,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 1,
+      "num_threads": 12,
+      "processes": 1,
+      "samples_ns": [
+        16923291,
+        16928334
+      ],
+      "decisions_per_second": 3781.206958307024,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 8,
+      "num_threads": 1,
+      "processes": 1,
+      "samples_ns": [
+        122492792,
+        122231250
+      ],
+      "decisions_per_second": 4184.304866948872,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 8,
+      "num_threads": 2,
+      "processes": 1,
+      "samples_ns": [
+        75137667,
+        75749583
+      ],
+      "decisions_per_second": 6786.524374988609,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 8,
+      "num_threads": 4,
+      "processes": 1,
+      "samples_ns": [
+        57409458,
+        57573209
+      ],
+      "decisions_per_second": 8905.69010718807,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 8,
+      "num_threads": 8,
+      "processes": 1,
+      "samples_ns": [
+        55989375,
+        57250709
+      ],
+      "decisions_per_second": 9042.734373104138,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 8,
+      "num_threads": 12,
+      "processes": 1,
+      "samples_ns": [
+        58260125,
+        58101542
+      ],
+      "decisions_per_second": 8800.148935645619,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 32,
+      "num_threads": 1,
+      "processes": 1,
+      "samples_ns": [
+        529459000,
+        560222042
+      ],
+      "decisions_per_second": 3758.8981014868386,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 32,
+      "num_threads": 2,
+      "processes": 1,
+      "samples_ns": [
+        298304125,
+        299961500
+      ],
+      "decisions_per_second": 6846.4572070307395,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 32,
+      "num_threads": 4,
+      "processes": 1,
+      "samples_ns": [
+        181354083,
+        180550542
+      ],
+      "decisions_per_second": 11317.899018284168,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 32,
+      "num_threads": 8,
+      "processes": 1,
+      "samples_ns": [
+        142970959,
+        144169125
+      ],
+      "decisions_per_second": 14264.814382376513,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 32,
+      "num_threads": 12,
+      "processes": 1,
+      "samples_ns": [
+        187781375,
+        201348209
+      ],
+      "decisions_per_second": 10526.05653339377,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 64,
+      "num_threads": 1,
+      "processes": 1,
+      "samples_ns": [
+        1096317750,
+        1103789292
+      ],
+      "decisions_per_second": 3723.455197231263,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 64,
+      "num_threads": 2,
+      "processes": 1,
+      "samples_ns": [
+        607385250,
+        611104458
+      ],
+      "decisions_per_second": 6723.076892825097,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 64,
+      "num_threads": 4,
+      "processes": 1,
+      "samples_ns": [
+        352652333,
+        354833625
+      ],
+      "decisions_per_second": 11579.0283995997,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 64,
+      "num_threads": 8,
+      "processes": 1,
+      "samples_ns": [
+        255016500,
+        257614958
+      ],
+      "decisions_per_second": 15980.291244631342,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 64,
+      "num_threads": 12,
+      "processes": 1,
+      "samples_ns": [
+        380480208,
+        379147208
+      ],
+      "decisions_per_second": 10784.234254125446,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 128,
+      "num_threads": 1,
+      "processes": 1,
+      "samples_ns": [
+        2216303292,
+        2219341042
+      ],
+      "decisions_per_second": 3693.713644805499,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 128,
+      "num_threads": 2,
+      "processes": 1,
+      "samples_ns": [
+        1173806500,
+        1177418958
+      ],
+      "decisions_per_second": 6968.281133675952,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 128,
+      "num_threads": 4,
+      "processes": 1,
+      "samples_ns": [
+        678679625,
+        684882125
+      ],
+      "decisions_per_second": 12015.590786409197,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 128,
+      "num_threads": 8,
+      "processes": 1,
+      "samples_ns": [
+        466221250,
+        466703375
+      ],
+      "decisions_per_second": 17561.9761349959,
+      "torch_threads": 4
+    },
+    {
+      "num_envs": 128,
+      "num_threads": 12,
+      "processes": 1,
+      "samples_ns": [
+        717039791,
+        713123750
+      ],
+      "decisions_per_second": 11456.032495796926,
+      "torch_threads": 4
+    }
+  ]
+}
