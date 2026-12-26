@@ -264,7 +264,12 @@ impl Witnesses<'_> {
                     r.fallback,
                 )
             });
-        let equal = same_summary(&expected.summary, &actual.summary)
+        // N0 and N are two executions of the same controllers. Even drift
+        // erased at the next boundary invalidates this independent control.
+        // For U, keep the diagnostic comparison of AI-only state separate.
+        let same_terminal = expected.terminal == actual.terminal;
+        let equal = (!first || (drift == 0 && same_terminal))
+            && same_summary(&expected.summary, &actual.summary)
             && a.victory_type == b.victory_type
             && a.end_cause == b.end_cause
             && a.military_provenance == b.military_provenance
@@ -275,48 +280,53 @@ impl Witnesses<'_> {
             && serde_json::to_vec(&a.snapshots)? == serde_json::to_vec(&b.snapshots)?
             && same_log
             && same_batches;
-        if first || !equal || expected.terminal != actual.terminal {
-            let mut event = boundary(
-                actual,
-                None,
-                if first && equal { "N0=N" } else { label },
-                &expected.terminal,
-                &actual.terminal,
-            );
-            event.resources.push(Change {
-                field: "summary".into(),
-                before: json!(expected.summary),
-                after: json!(actual.summary),
+        // Always bind both source endpoints to the reconstruction witnesses,
+        // including runs for which the two terminal fingerprints agree.
+        let mut event = boundary(
+            actual,
+            None,
+            if first && equal { "N0=N" } else { label },
+            &expected.terminal,
+            &actual.terminal,
+        );
+        event.resources.push(Change {
+            field: "summary".into(),
+            before: json!(expected.summary),
+            after: json!(actual.summary),
+        });
+        if a.military_provenance != b.military_provenance {
+            event.captures.push(Change {
+                field: "military_provenance".into(),
+                before: json!(a.military_provenance),
+                after: json!(b.military_provenance),
             });
-            if a.military_provenance != b.military_provenance {
-                event.captures.push(Change {
-                    field: "military_provenance".into(),
-                    before: json!(a.military_provenance),
-                    after: json!(b.military_provenance),
-                });
-            }
-            if !equal {
-                let index = expected
-                    .log
-                    .iter()
-                    .zip(&actual.log)
-                    .position(|(x, y)| x != y)
-                    .unwrap_or(expected.log.len().min(actual.log.len()));
-                if !same_log {
-                    event.resources.push(Change {
-                        field: "first_different_log_entry".into(),
-                        before: json!(expected.log.get(index)),
-                        after: json!(actual.log.get(index)),
-                    });
-                }
-                event.error = Some(format!(
-                    "{label} disagreement; common log prefix {index}; same batches {same_batches}"
-                ));
-            }
-            self.emit(event)?;
         }
         if !equal {
-            return Err(format!("{label} mismatch for {:?}: {:?} vs {:?}, same log {same_log}, same batches {same_batches}",actual.key,expected.summary,actual.summary).into());
+            let index = expected
+                .log
+                .iter()
+                .zip(&actual.log)
+                .position(|(x, y)| x != y)
+                .unwrap_or(expected.log.len().min(actual.log.len()));
+            if !same_log {
+                event.resources.push(Change {
+                    field: "first_different_log_entry".into(),
+                    before: json!(expected.log.get(index)),
+                    after: json!(actual.log.get(index)),
+                });
+            }
+            event.error = Some(format!(
+                "{label} disagreement; common log prefix {index}; same batches {same_batches}; drift boundaries {drift}; same terminal {same_terminal}"
+            ));
+        }
+        self.emit(event)?;
+        if !equal {
+            return Err(format!(
+                "{label} mismatch for {:?}: {:?} vs {:?}, same log {same_log}, \
+                 same batches {same_batches}, drift boundaries {drift}, same terminal {same_terminal}",
+                actual.key, expected.summary, actual.summary
+            )
+            .into());
         }
         let counters = &mut actual.detail.counters;
         counters.insert(format!("{label}_drift_boundaries"), drift);
@@ -459,4 +469,98 @@ fn run(case: &CaseKey, design: &Design, sink: &mut dyn TraceSink) -> Result<Outc
         native_detail: n.detail,
         ttm_detail: u.detail,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Two matched records without constructing a game. A changed intermediate
+    // fingerprint can be gone by the time the final outcome is evaluated.
+    fn episode(arm: &str) -> Episode {
+        let fixture = Outcome::example();
+        let mut detail = fixture.native_detail;
+        detail.id = arm.into();
+        detail
+            .counters
+            .insert("teacher_uses_player_observation".into(), 1);
+        let fp = Fingerprint {
+            game: 1,
+            log: 2,
+            log_len: 0,
+            visible: "view".into(),
+            view_without_notes: "clean".into(),
+            notes: "notes".into(),
+            fog_memory: "memory".into(),
+        };
+        Episode {
+            key: CaseKey {
+                study: Study::Engineering,
+                seed: 100123,
+                seat: 0,
+                fog_honest: true,
+                replicate: 0,
+                opponent_seed_salt: 0,
+                opp: SeatKind::Basic,
+                free_cities: SeatKind::Basic,
+                max_turns: 3,
+            },
+            summary: fixture.native,
+            detail,
+            coverage: fixture.coverage,
+            log: vec![],
+            turns: vec![Turn {
+                seat: 0,
+                turn: 1,
+                before: fp.clone(),
+                after_ai: fp.clone(),
+                after: fp.clone(),
+                fallback: false,
+                orders: vec![],
+                proposal: None,
+            }],
+            terminal: fp,
+        }
+    }
+
+    #[test]
+    fn identical_and_note_only_replays_both_emit_a_terminal_witness() {
+        let mut sink = std::io::sink();
+        let mut witnesses = Witnesses {
+            sink: &mut sink,
+            next: [0; 2],
+        };
+        let mut u = episode("U");
+        witnesses.compare(&episode("N"), &mut u).unwrap();
+        assert_eq!(witnesses.next, [0, 1]);
+        u.terminal.notes = "different".into();
+        witnesses.compare(&episode("N"), &mut u).unwrap();
+        assert_eq!(witnesses.next, [0, 2]);
+    }
+
+    fn rejects_false_match(mut actual: Episode) {
+        let mut sink = std::io::sink();
+        let mut witnesses = Witnesses {
+            sink: &mut sink,
+            next: [0; 2],
+        };
+        let result = witnesses.compare(&episode("N0"), &mut actual);
+        assert!(result.is_err());
+        assert!(!actual.detail.counters.contains_key("n0_equal"));
+    }
+
+    #[test]
+    fn transient_native_drift_blocks_certification() {
+        let mut n = episode("N");
+        n.turns[0].after_ai.fog_memory = "changed".into();
+        n.turns[0].after = n.turns[0].after_ai.clone();
+        rejects_false_match(n);
+    }
+
+    #[test]
+    fn terminal_native_drift_blocks_certification() {
+        let mut n = episode("N");
+        n.terminal.notes = "changed".into();
+        rejects_false_match(n);
+    }
 }
