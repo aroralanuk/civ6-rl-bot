@@ -366,6 +366,105 @@ fn published_maps_are_immutable_and_audited_on_resume() {
 }
 
 #[test]
+fn reject_invalid_sidecars_before_publishing() {
+    let (split, spec) = example();
+    let seed = spec.seeds[0];
+    let bad: [Run; 4] = [
+        |case, _, sink| {
+            let mut event = Event::example(case.clone());
+            event.arm = "other".into();
+            sink.event(&event)?;
+            Ok(Outcome::example())
+        },
+        |case, _, sink| {
+            let event = Event::example(case.clone());
+            sink.event(&event)?;
+            sink.event(&event)?;
+            Ok(Outcome::example())
+        },
+        |case, _, sink| {
+            let mut event = Event::example(case.clone());
+            event.sequence = 1;
+            sink.event(&event)?;
+            Ok(Outcome::example())
+        },
+        |case, _, sink| {
+            let sample = DecisionSample::example(case.clone());
+            sink.sample(&sample)?;
+            sink.sample(&sample)?;
+            Ok(Outcome::example())
+        },
+    ];
+    for (n, run) in bad.into_iter().enumerate() {
+        let root = std::env::temp_dir().join(format!("av2-reject-{}-{n}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let result = publish_map(&root, &spec, &split, seed, run);
+        let published = root.join(seed.to_string()).exists();
+        fs::remove_dir_all(root).unwrap();
+        assert!(
+            result.is_err() && !published,
+            "published invalid stream {n}"
+        );
+    }
+}
+
+#[test]
+fn fresh_checksums_cannot_hide_invalid_sidecar_keys() {
+    let (split, spec) = example();
+    let seed = spec.seeds[0];
+    let root = std::env::temp_dir().join(format!("av2-links-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    publish_map(&root, &spec, &split, seed, |case, design, sink| {
+        if case.seat == 0 {
+            let mut event = Event::example(case.clone());
+            for i in 0..2 {
+                event.sequence = i;
+                for arm in &design.arms {
+                    event.arm.clone_from(arm);
+                    sink.event(&event)?;
+                }
+            }
+            let mut sample = DecisionSample::example(case.clone());
+            for step in [1, 4] {
+                sample.step = step;
+                sink.sample(&sample)?;
+            }
+        }
+        Ok(Outcome::example())
+    })
+    .unwrap();
+    let dir = root.join(seed.to_string());
+    let checksums = dir.join("sha256.json");
+    let original = fs::read(&checksums).unwrap();
+    resume_map(&root, &spec, &split, seed).unwrap();
+    for name in ["uses.jsonl", "events.jsonl", "samples.jsonl"] {
+        let data = fs::read(dir.join(name)).unwrap();
+        let rows: Vec<_> = data.split_inclusive(|&b| b == b'\n').collect();
+        let mut swapped = rows.clone();
+        swapped.swap(0, rows.len() - 1);
+        for bad in [
+            [rows[0], &data].concat(),
+            swapped.concat(),
+            data[..data.len() - 1].to_vec(),
+        ] {
+            fs::write(dir.join(name), &bad).unwrap();
+            let mut sums: std::collections::BTreeMap<String, String> =
+                serde_json::from_slice(&original).unwrap();
+            sums.insert(name.to_owned(), sha256(&bad));
+            fs::write(&checksums, serde_json::to_vec(&sums).unwrap()).unwrap();
+            assert!(
+                resume_map(&root, &spec, &split, seed).is_err(),
+                "accepted re-hashed {name}"
+            );
+        }
+        fs::write(dir.join(name), data).unwrap();
+        fs::write(&checksums, &original).unwrap();
+    }
+    resume_map(&root, &spec, &split, seed).unwrap();
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn interrupted_worker_leaves_a_use_record_but_no_ready_shard() {
     let (split, spec) = example();
     let seed = spec.seeds[0];

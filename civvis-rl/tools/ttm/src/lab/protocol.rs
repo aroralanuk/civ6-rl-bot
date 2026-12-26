@@ -476,6 +476,7 @@ impl RunSpec {
             )
             || d.config.max_decisions != 0
             || d.arms.iter().any(String::is_empty)
+            || d.arms[0] == d.arms[1]
             || d.config.opponent_seed_salt != 0
             || [&d.variant, &d.executor, &d.profile, &d.contract, &d.encoder]
                 .iter()
@@ -750,6 +751,7 @@ pub struct Event {
     pub schema: String,
     pub key: CaseKey,
     pub arm: String,
+    /// Zero-based, contiguous within (case, arm) for emitted witnesses.
     pub sequence: u64,
     pub turn: u32,
     pub seat: usize,
@@ -795,6 +797,7 @@ pub struct PublicTensors {
 pub struct DecisionSample {
     pub schema: String,
     pub key: CaseKey,
+    /// Strictly increasing within case. Gaps are allowed for skipped decisions.
     pub step: u64,
     pub inputs: PublicTensors,
     pub chosen: usize,

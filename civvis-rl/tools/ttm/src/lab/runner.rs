@@ -2,7 +2,7 @@
 //! the same inputs. Only the worker calls run(case, design, sink), after checks.
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{self, BufWriter, Write};
+use std::io::{self, BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -103,15 +103,22 @@ impl Inputs {
 
 /// Owned facts only. Neither callbacks nor samples can see a mutable simulator.
 pub trait TraceSink {
-    fn begin(&mut self, key: &CaseKey) -> Result<()>;
     fn event(&mut self, event: &Event) -> Result<()>;
     fn sample(&mut self, sample: &DecisionSample) -> Result<()>;
 }
 
-impl TraceSink for io::Sink {
+/// Only the runner owns case transitions. A Run receives just TraceSink.
+pub trait MapSink: TraceSink {
+    fn begin(&mut self, key: &CaseKey) -> Result<()>;
+}
+
+impl MapSink for io::Sink {
     fn begin(&mut self, _: &CaseKey) -> Result<()> {
         Ok(())
     }
+}
+
+impl TraceSink for io::Sink {
     fn event(&mut self, _: &Event) -> Result<()> {
         Ok(())
     }
@@ -133,13 +140,16 @@ struct Files {
     samples: BufWriter<File>,
 }
 
-impl TraceSink for Files {
+impl MapSink for Files {
     fn begin(&mut self, key: &CaseKey) -> Result<()> {
         self.current = Some(key.clone());
         line(&mut self.uses, key)?;
         self.uses.sync_data()?;
         Ok(())
     }
+}
+
+impl TraceSink for Files {
     fn event(&mut self, event: &Event) -> Result<()> {
         if event.schema != EVENT
             || self.current.as_ref() != Some(&event.key)
@@ -163,7 +173,7 @@ pub fn run_map(
     split: &Split,
     seed: u64,
     run: Run,
-    sink: &mut dyn TraceSink,
+    sink: &mut dyn MapSink,
 ) -> Result<Vec<u8>> {
     let mut rows = vec![];
     let run_sha256 = digest(spec)?;
@@ -208,19 +218,97 @@ pub fn validate_shard(spec: &RunSpec, split: &Split, seed: u64, bytes: &[u8]) ->
     Ok(())
 }
 
-fn checksums(dir: &Path) -> Result<Vec<u8>> {
+/// Validate the same bytes that are hashed, one record at a time. Sample
+/// tensors and full-game event logs must not be buffered for the whole map.
+fn audit_lines<T: serde::de::DeserializeOwned>(
+    path: &Path,
+    mut check: impl FnMut(T) -> Result<()>,
+) -> Result<String> {
     use sha2::{Digest, Sha256};
-    let mut sums = BTreeMap::new();
-    for name in [
-        "outcomes.jsonl",
-        "uses.jsonl",
-        "events.jsonl",
-        "samples.jsonl",
-    ] {
-        let mut hash = Sha256::new();
-        io::copy(&mut File::open(dir.join(name))?, &mut hash)?;
-        sums.insert(name, format!("{:x}", hash.finalize()));
+    let mut input = BufReader::new(File::open(path)?);
+    let mut hash = Sha256::new();
+    let mut row = vec![];
+    while input.read_until(b'\n', &mut row)? != 0 {
+        if !row.ends_with(b"\n") {
+            return Err("unterminated sidecar row".into());
+        }
+        check(serde_json::from_slice(&row)?)?;
+        hash.update(&row);
+        row.clear();
     }
+    Ok(format!("{:x}", hash.finalize()))
+}
+
+/// A case can emit no events or samples. Once its successor emits a row, it
+/// can never appear again. Return true at a change of case.
+fn advance(keys: &mut &[CaseKey], key: &CaseKey) -> Result<bool> {
+    let n = keys
+        .iter()
+        .position(|k| k == key)
+        .ok_or("foreign or out-of-order sidecar key")?;
+    *keys = &keys[n..];
+    Ok(n != 0)
+}
+
+fn audit_map(
+    dir: &Path,
+    spec: &RunSpec,
+    split: &Split,
+    seed: u64,
+    bytes: &[u8],
+) -> Result<Vec<u8>> {
+    validate_shard(spec, split, seed, bytes)?;
+    let keys = spec.map_keys(split, seed)?;
+    let mut sums = BTreeMap::new();
+    sums.insert("outcomes.jsonl", sha256(bytes));
+    let mut expected = keys.iter();
+    let uses = audit_lines(&dir.join("uses.jsonl"), |key: CaseKey| {
+        if expected.next() != Some(&key) {
+            return Err("unexpected or duplicate map use".into());
+        }
+        Ok(())
+    })?;
+    if expected.next().is_some() {
+        return Err("missing map use".into());
+    }
+    sums.insert("uses.jsonl", uses);
+
+    let mut remaining = keys.as_slice();
+    let mut next = [0; 2];
+    let events = audit_lines(&dir.join("events.jsonl"), |event: Event| {
+        if advance(&mut remaining, &event.key)? {
+            next = [0; 2];
+        }
+        let arm = spec
+            .design
+            .arms
+            .iter()
+            .position(|id| *id == event.arm)
+            .ok_or("unknown event arm")?;
+        if event.schema != EVENT
+            || event.sequence != next[arm]
+            || event.index.is_some_and(|i| i >= event.prefix_len)
+        {
+            return Err("invalid event schema, sequence or index".into());
+        }
+        next[arm] += 1;
+        Ok(())
+    })?;
+    sums.insert("events.jsonl", events);
+
+    let mut remaining = keys.as_slice();
+    let mut last = None;
+    let samples = audit_lines(&dir.join("samples.jsonl"), |sample: DecisionSample| {
+        if advance(&mut remaining, &sample.key)? {
+            last = None;
+        }
+        if last.is_some_and(|step| step >= sample.step) {
+            return Err("duplicate or out-of-order decision sample".into());
+        }
+        last = Some(sample.step);
+        sample.validate()
+    })?;
+    sums.insert("samples.jsonl", samples);
     Ok(serde_json::to_vec(&sums)?)
 }
 
@@ -246,9 +334,9 @@ pub fn publish_map(dir: &Path, spec: &RunSpec, split: &Split, seed: u64, run: Ru
     let bytes = run_map(spec, split, seed, run, &mut sink)?;
     sink.events.flush()?;
     sink.samples.flush()?;
-    validate_shard(spec, split, seed, &bytes)?;
+    let sums = audit_map(&tmp, spec, split, seed, &bytes)?;
     fs::write(tmp.join("outcomes.jsonl"), bytes)?;
-    fs::write(tmp.join("sha256.json"), checksums(&tmp)?)?;
+    fs::write(tmp.join("sha256.json"), sums)?;
     fs::rename(tmp, ready)?;
     Ok(())
 }
@@ -256,8 +344,7 @@ pub fn publish_map(dir: &Path, spec: &RunSpec, split: &Split, seed: u64, run: Ru
 pub fn resume_map(dir: &Path, spec: &RunSpec, split: &Split, seed: u64) -> Result<Vec<u8>> {
     let map = dir.join(seed.to_string());
     let bytes = fs::read(map.join("outcomes.jsonl"))?;
-    validate_shard(spec, split, seed, &bytes)?;
-    if fs::read(map.join("sha256.json"))? != checksums(&map)? {
+    if fs::read(map.join("sha256.json"))? != audit_map(&map, spec, split, seed, &bytes)? {
         return Err("modified map artifact".into());
     }
     Ok(bytes)
