@@ -20,7 +20,16 @@ sys.path.pop(0)
 @pytest.fixture
 def roster(tmp_path):
     c.prepare(tmp_path, fixture=True)
-    return c.Roster.load(tmp_path)
+    return c.Roster.load(tmp_path, fixture=True)
+
+
+def test_synthetic_allocations_cannot_authorize_campaigns(tmp_path):
+    split = c.prepare(tmp_path, fixture=True)
+    with pytest.raises(ValueError, match="fixture"):
+        c.check(tmp_path, "pilot", split["roles"]["pilot"][0])
+    with pytest.raises(ValueError, match="fixture"):
+        c.Ledger(tmp_path)
+    assert split["schema"] != "av2.split/1"  # Rust must also reject it.
 
 
 def test_wire_format_and_boundaries(tmp_path, roster):
@@ -28,7 +37,7 @@ def test_wire_format_and_boundaries(tmp_path, roster):
     assert set(doc) == {
         "schema", "base", "pin", "roles", "confirmation", "exclusions_sha256", "policy_sha256"
     }
-    assert doc["schema"] == "av2.split/1"
+    assert doc["schema"] == "av2.fixture/1"
     assert doc["base"] == "f5f79281e73f58de9de0bd2375b855b87bd73bd2"
     assert doc["pin"] == "0e087d42e7e21ccba2bf941a528bf305fc9da50f"
     assert doc["confirmation"] == {"state": "HOLD", "digest": None}
@@ -80,7 +89,7 @@ def test_denied_before_construction(roster, role, seed):
 ])
 def test_invalid_manifest(roster, bad):
     with pytest.raises(ValueError):
-        c.Roster({**roster.document, **bad}, set())
+        c.Roster({**roster.document, **bad}, set(), fixture=True)
 
 
 def test_reject_overlap_duplicates_unsorted_and_legacy_burns(roster):
@@ -90,10 +99,10 @@ def test_reject_overlap_duplicates_unsorted_and_legacy_burns(roster):
         doc = deepcopy(roster.document)
         doc["roles"][role] = ids
         with pytest.raises(ValueError):
-            c.Roster(doc, set())
+            c.Roster(doc, set(), fixture=True)
     seed = roster.document["roles"]["pilot"][0]
     with pytest.raises(ValueError):
-        c.Roster(roster.document, {seed})
+        c.Roster(roster.document, {seed}, fixture=True)
 
 
 def test_unknown_provenance_keeps_only_controls():
@@ -205,14 +214,14 @@ def test_domains_and_pairing():
 
 
 def test_locked_plan_and_actual_reconciliation(tmp_path, roster):
-    ledger = c.Ledger(tmp_path)
+    ledger = c.Ledger(tmp_path, fixture=True)
     uses = [c.Use("dev", 10000)]
     with pytest.raises(ValueError):
         ledger.reserve("foreign", [c.Use("dev", 100001)])
 
     def reserve(_):
         try:
-            c.Ledger(tmp_path).reserve("shard", uses)
+            c.Ledger(tmp_path, fixture=True).reserve("shard", uses)
             return True
         except ValueError:
             return False
@@ -232,7 +241,7 @@ def test_locked_plan_and_actual_reconciliation(tmp_path, roster):
 
 
 def test_unplanned_actual_quarantines_ledger(tmp_path, roster):
-    ledger = c.Ledger(tmp_path)
+    ledger = c.Ledger(tmp_path, fixture=True)
     with pytest.raises(ValueError):
         ledger.actual("unplanned", [c.Use("dev", 10000)])
     with pytest.raises(ValueError):
@@ -240,7 +249,7 @@ def test_unplanned_actual_quarantines_ledger(tmp_path, roster):
 
 
 def test_unexpected_actual_cannot_be_silently_replaced(tmp_path, roster):
-    ledger = c.Ledger(tmp_path)
+    ledger = c.Ledger(tmp_path, fixture=True)
     ledger.reserve("case", [c.Use("dev", 10001)])
     with pytest.raises(ValueError):
         ledger.actual("case", [c.Use("dev", 10002)])
@@ -252,20 +261,20 @@ def test_unexpected_actual_cannot_be_silently_replaced(tmp_path, roster):
 
 def test_read_only_check_tamper_and_no_overwrite(tmp_path, roster):
     before = {p: p.read_bytes() for p in tmp_path.iterdir() if p.is_file()}
-    c.check(tmp_path, "dev", 10000)
+    c.Roster.load(tmp_path, fixture=True).authorize("dev", 10000)
     with pytest.raises(ValueError):
-        c.check(tmp_path, "pilot", 10000)
+        c.Roster.load(tmp_path, fixture=True).authorize("pilot", 10000)
     with pytest.raises(FileExistsError):
         c.prepare(tmp_path, fixture=True)
     assert all(p.read_bytes() == data for p, data in before.items())
     (tmp_path / "exclusions.json").write_text("{}")
     with pytest.raises(ValueError):
-        c.Roster.load(tmp_path)
+        c.Roster.load(tmp_path, fixture=True)
 
 
 def test_hold_and_synthetic_commitment_never_publish_panel(tmp_path, roster):
     with pytest.raises(ValueError, match="HOLD"):
-        c.open_panel(tmp_path)
+        c.open_panel(tmp_path, fixture=True)
     eligible = set(range(800000, 800550))
     ordered = sorted(eligible, key=lambda s: (sha256(f"av2-confirm-1/{s}".encode()).digest(), s))
     expected = sha256(json.dumps(ordered[:500], separators=(",", ":")).encode()).hexdigest()
@@ -275,7 +284,7 @@ def test_hold_and_synthetic_commitment_never_publish_panel(tmp_path, roster):
     with pytest.raises(ValueError):
         c.panel_digest(ordered[:499] + [900000])
     doc = {**roster.document, "confirmation": {"state": "SEALED", "digest": expected}}
-    sealed = c.Roster(doc, set())
+    sealed = c.Roster(doc, set(), fixture=True)
     with pytest.raises(ValueError):
         sealed.authorize("confirmation", ordered[0])
 
@@ -290,35 +299,37 @@ def test_synthetic_private_access_requires_frozen_approval_and_spends_once(tmp_p
     root, private = tmp_path / "fixture", tmp_path / "mock-custodian"
     private.mkdir(mode=0o700)
     c.prepare(root, fixture=True, custodian=private)
-    doc = c.Roster.load(root).document
+    doc = c.Roster.load(root, fixture=True).document
     assert doc["confirmation"]["state"] == "SEALED"
     panel = json.loads((private / "roster.json").read_text())
     assert len(panel) == len(set(panel)) == 500
     assert c.panel_digest(panel) == doc["confirmation"]["digest"]
     assert all(str(seed) not in (root / "split.json").read_text() for seed in panel)
     with pytest.raises(ValueError):
-        c.open_panel(root)
+        c.open_panel(root, fixture=True)
     (root / "bin").mkdir()
     for name in ("freeze.json", "audit.json", "preconfirm.json", "bin/v2lab"):
         (root / name).write_text('{"decision":"PASS"}')
     with pytest.raises((FileNotFoundError, ValueError)):
-        c.open_panel(root, private)
+        c.open_panel(root, private, fixture=True)
     digests = {name: sha256((root / name).read_bytes()).hexdigest() for name in
                ("split.json", "freeze.json", "audit.json", "preconfirm.json", "bin/v2lab")}
     (private / "approval.json").write_text(json.dumps(digests))
     (root / "bin/v2lab").write_text("stale")
     with pytest.raises(ValueError):
-        c.open_panel(root, private)
+        c.open_panel(root, private, fixture=True)
     (root / "bin/v2lab").write_text('{"decision":"PASS"}')
-    c.open_panel(root, private)
-    with pytest.raises((ValueError, FileExistsError)):
+    with pytest.raises(ValueError, match="fixture"):
         c.open_panel(root, private)
+    c.open_panel(root, private, fixture=True)
+    with pytest.raises((ValueError, FileExistsError)):
+        c.open_panel(root, private, fixture=True)
     ledger = (root / "ledger.jsonl").read_text()
     assert "spent" in ledger and all(str(s) not in ledger for s in panel)
 
 
 def test_ledger_rejects_truncated_tail_and_rebound_manifest(tmp_path, roster):
-    ledger = c.Ledger(tmp_path)
+    ledger = c.Ledger(tmp_path, fixture=True)
     ledger.reserve("job", [c.Use("engineering", 100139)])
     with (tmp_path / "ledger.jsonl").open("ab") as f:
         f.write(b'{"event":"actual"')
@@ -328,7 +339,19 @@ def test_ledger_rejects_truncated_tail_and_rebound_manifest(tmp_path, roster):
     doc["confirmation"] = {"state": "SEALED", "digest": "a" * 64}
     (tmp_path / "split.json").write_text(json.dumps(doc))
     with pytest.raises(ValueError):
-        c.Roster.load(tmp_path)
+        c.Roster.load(tmp_path, fixture=True)
+
+
+def test_ledger_replay_validates_actual_types(tmp_path, roster):
+    ledger = c.Ledger(tmp_path, fixture=True)
+    uses = [c.Use("engineering", 100001, "explicit", row=1, episode=0)]
+    ledger.reserve("test", uses)
+    ledger.actual("test", uses)
+    path = tmp_path / "ledger.jsonl"
+    head, plan, actual = path.read_bytes().splitlines(keepends=True)
+    path.write_bytes(head + plan + actual.replace(b'"row":1', b'"row":true'))
+    with pytest.raises(ValueError):
+        ledger.reconcile()
 
 
 def test_disposable_legacy_guard_allowlist(tmp_path, roster):
@@ -356,7 +379,7 @@ def test_replay_requires_original_tuple_and_generator_identity():
 
 
 def test_reserved_uses_cannot_bypass_membership_with_an_iterator(tmp_path, roster):
-    ledger = c.Ledger(tmp_path)
+    ledger = c.Ledger(tmp_path, fixture=True)
     with pytest.raises(ValueError):
         ledger.reserve("iterator", iter([c.Use("fit", 100001)]))
     with pytest.raises(ValueError):

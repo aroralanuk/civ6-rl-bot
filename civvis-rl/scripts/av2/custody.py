@@ -27,6 +27,8 @@ ROLES = set(FIXED) | set(SCREENS) | set(LEARNING)
 MANIFEST = {"train": [100000, 999999], "dev": [10000, 10049],
             "blind": [20100, 20199], "blind_locked": True}
 POLICY_HASH = sha256((HERE / "allocations.json").read_bytes()).hexdigest()
+SPLIT_SCHEMA = "av2.split/1"
+FIXTURE_SCHEMA = "av2.fixture/1"
 
 
 def _encode(obj):
@@ -93,8 +95,8 @@ def _validate_streams(roles):
 class Roster:
     """Read-only membership view. Neither HOLD nor SEALED grants H access."""
 
-    def __init__(self, document, denied):
-        header = {"schema": "av2.split/1", "base": BASE, "pin": PIN}
+    def __init__(self, document, denied, *, fixture=False):
+        header = {"schema": FIXTURE_SCHEMA if fixture else SPLIT_SCHEMA, "base": BASE, "pin": PIN}
         if (set(document) != set(header) | {"roles", "confirmation", "policy_sha256", "exclusions_sha256"}
                 or any(document[k] != v for k, v in header.items())
                 or not _digest(document["exclusions_sha256"]) or not _digest(document["policy_sha256"])):
@@ -125,7 +127,7 @@ class Roster:
         _validate_streams(roles)
 
     @classmethod
-    def load(cls, root):
+    def load(cls, root, *, fixture=False):
         root = Path(root)
         split = (root / "split.json").read_bytes()
         doc = json.loads(split)
@@ -134,8 +136,10 @@ class Roster:
                 or doc.get("policy_sha256") != POLICY_HASH):
             raise ValueError("unverified exclusions or policy")
         audit = json.loads(evidence)
+        if (audit.get("source") == "fixture") != fixture:
+            raise ValueError("fixture and campaign allocations cannot be interchanged")
         denied = set(audit["denied"])
-        roster = cls(doc, denied)
+        roster = cls(doc, denied, fixture=fixture)
         if doc["roles"] != allocate(denied, verified=_verified(audit)):
             raise ValueError("allocation does not match preflight")
         roster.split_hash = sha256(split).hexdigest()
@@ -253,8 +257,8 @@ def _header(split_hash):
 class Ledger:
     """One reservation per case/shard ID, followed by its ordered observed uses."""
 
-    def __init__(self, root):
-        self.roster = Roster.load(root)
+    def __init__(self, root, *, fixture=False):
+        self.roster = Roster.load(root, fixture=fixture)
         self.path = Path(root) / "ledger.jsonl"
 
     def reserve(self, key, uses):
@@ -286,7 +290,7 @@ class Ledger:
                 if action == "plan" and name not in plans and not spent:
                     plans[name] = entry["uses"]
                 elif (action == "actual" and name in plans and name not in actuals
-                      and entry["uses"] == plans[name] and not spent):
+                      and _encode(entry["uses"]) == _encode(plans[name]) and not spent):
                     actuals.add(name)
                 elif action == "spent" and not spent and actuals == plans.keys():
                     spent = True
@@ -381,10 +385,10 @@ def _seal(root, private, audit, exclusions_hash):
     return {"state": "SEALED", "digest": sha256(payload).hexdigest()}
 
 
-def open_panel(root, custodian=None):
+def open_panel(root, custodian=None, *, fixture=False):
     """Task 51 only. Record irreversible access before the private runner reads IDs."""
     root = Path(root)
-    ledger = Ledger(root)
+    ledger = Ledger(root, fixture=fixture)
     state = ledger.roster.document["confirmation"]
     if state["state"] != "SEALED":
         raise ValueError("confirmation HOLD")
@@ -527,9 +531,9 @@ def prepare(root, *, fixture=False, custodian=None):
         state = _seal(root, custodian, audit, excluded)
     except (ValueError, OSError):
         state = {"state": "HOLD", "digest": None}
-    split = {"schema": "av2.split/1", "base": BASE, "pin": PIN, "roles": roles,
+    split = {"schema": FIXTURE_SCHEMA if fixture else SPLIT_SCHEMA, "base": BASE, "pin": PIN, "roles": roles,
              "confirmation": state, "exclusions_sha256": excluded, "policy_sha256": POLICY_HASH}
-    Roster(split, set(audit["denied"]))
+    Roster(split, set(audit["denied"]), fixture=fixture)
     payload = _encode(split) + b"\n"
     _write(root / "legacy-guard.rs", legacy.GUARD)
     _write(root / "legacy-allow.u8", legacy.guard_mask(audit))
