@@ -4,6 +4,7 @@ import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from dataclasses import asdict
 from hashlib import sha256
 from pathlib import Path
 
@@ -111,6 +112,26 @@ def test_unknown_provenance_keeps_only_controls():
     assert not any(roles[r] for r in ("screen1", "screen2", "extension", "pilot",
                                      "stress", "fit", "tune", "final"))
     assert not any(778000 <= s < 780000 for s in roles["engineering"])
+
+
+@pytest.mark.parametrize("source", ["BASE", "unknown"])
+def test_unverified_schedule_cannot_expand_legacy_mask(tmp_path, monkeypatch, source):
+    # Synthetic pilot/fit maps from a prior preflight are newly reported by
+    # the changed schedule. Even an honest report cannot authorize them.
+    prior = c.prepare(tmp_path / "prior", fixture=True)["roles"]
+    changed = [prior[r][0] for r in ("pilot", "fit", "engineering")]
+    changed.extend([100139, prior["engineering"][-1]])
+    audit = dict(source=source, changed_schedules=[], task15=legacy.HISTORICAL,
+                 replay={"new": changed}, denied=sorted(set(changed)), protected_only=[100139])
+    monkeypatch.setattr(legacy, "inventory", lambda base, pin: audit)
+    root = tmp_path / "changed"
+    split = c.prepare(root)
+    assert split["roles"] == c.allocate(set(), verified=False)
+    mask = (root / "legacy-allow.u8").read_bytes()
+    assert mask[100000] == 1
+    assert sum(mask) == 1
+    assert all(mask[seed] == 0 for seed in changed if seed != 100000)
+    assert json.loads((root / "exclusions.json").read_bytes())["denied"] == sorted(set(changed))
 
 
 def test_exposures_removed_before_ordered_allocation():
@@ -240,14 +261,58 @@ def test_locked_plan_and_actual_reconciliation(tmp_path, roster):
         ledger.reconcile()
 
 
-def test_unplanned_actual_quarantines_ledger(tmp_path, roster):
+@pytest.mark.parametrize("key", ["unplanned", None, "", "   ", ["bad"], 123, "\ud800"])
+def test_unplanned_actual_quarantines_ledger(tmp_path, roster, key):
     ledger = c.Ledger(tmp_path, fixture=True)
-    with pytest.raises(ValueError):
-        ledger.actual("unplanned", [c.Use("dev", 10000)])
+    prior = ledger.path.read_bytes()
+    with pytest.raises(ValueError, match="actual use differs"):
+        ledger.actual(key, [c.Use("dev", 10000)])
+    violation = json.loads(ledger.path.read_bytes().removeprefix(prior))
+    assert violation["event"] == "violation"
+    assert violation["previous"] == sha256(prior).hexdigest()
+    assert violation["id"] == "redacted"
+    assert violation["uses"] == sha256(c._encode([asdict(c.Use("dev", 10000))])).hexdigest()
     with pytest.raises(ValueError):
         ledger.reconcile()
     with pytest.raises(ValueError):
         c.Roster.load(tmp_path, fixture=True)
+
+
+@pytest.mark.parametrize("bad", [None, [None], [{"seed": 10000}], [c.Use("dev", float("nan"))]])
+def test_unreadable_actual_use_quarantines_ledger(tmp_path, roster, bad):
+    ledger = c.Ledger(tmp_path, fixture=True)
+    good = [c.Use("dev", 10000)]
+    ledger.reserve("case", good)
+    with pytest.raises(ValueError, match="actual use differs"):
+        ledger.actual("case", bad)
+    with pytest.raises(ValueError, match="ledger violation"):
+        ledger.actual("case", good)
+    with pytest.raises(ValueError, match="ledger violation"):
+        c.Roster.load(tmp_path, fixture=True)
+
+
+def test_invalid_reservation_does_not_consume_or_quarantine(tmp_path, roster):
+    ledger = c.Ledger(tmp_path, fixture=True)
+    before = ledger.path.read_bytes()
+    with pytest.raises(ValueError, match="missing case ID"):
+        ledger.reserve(" ", [c.Use("dev", 10000)])
+    ledger.reconcile()
+    assert before == ledger.path.read_bytes()
+
+
+def test_interrupted_actual_iterator_quarantines_ledger(tmp_path, roster):
+    ledger = c.Ledger(tmp_path, fixture=True)
+    use = c.Use("dev", 10000)
+    ledger.reserve("case", [use])
+
+    def partial():
+        yield use
+        raise OSError("short read")
+
+    with pytest.raises(ValueError, match="actual use differs"):
+        ledger.actual("case", partial())
+    with pytest.raises(ValueError, match="ledger violation"):
+        ledger.reconcile()
 
 
 def test_ledger_rejects_matched_but_unallocated_plan_and_actual(tmp_path, roster):

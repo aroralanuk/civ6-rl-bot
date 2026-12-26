@@ -350,9 +350,20 @@ class Ledger:
         self._update("reconcile")
 
     def _update(self, event, key=None, uses=()):
+        # Materialize caller iterators before taking the lock. Even an
+        # unreadable actual report follows the durable violation path.
+        try:
+            uses = tuple(uses)
+            if any(type(use) is not Use for use in uses):
+                raise ValueError("invalid use record")
+            rows = [asdict(u) for u in uses]
+            payload = _encode(rows)
+        except Exception:
+            if event != "actual":
+                raise
+            payload = None
         # A single lock covers replay, conflict detection, append and fsync.
         # O_APPEND and the header check prevent accidentally recreating a ledger.
-        uses = tuple(uses)
         with os.fdopen(os.open(self.path, os.O_RDWR | os.O_APPEND), "r+b") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
             previous, plans, actuals = _replay_ledger(f, self.roster)
@@ -360,15 +371,21 @@ class Ledger:
                 raise ValueError("missing actual uses")
             if event == "reconcile":
                 return
-            if not isinstance(key, str) or not key.strip():
-                raise ValueError("missing case ID")
-            if event == "plan" and (key in plans or not uses):
-                raise ValueError("duplicate or empty reservation")
-            rows = [asdict(u) for u in uses]
-            if event == "actual" and (key in actuals or _encode(rows) != _encode(plans.get(key))):
-                # Preserve a permanent discrepancy without publishing foreign IDs.
-                event, rows = "violation", sha256(_encode(rows)).hexdigest()
+            if event == "actual":
+                # Only a previously validated reservation can be matched.
+                # Never write a foreign key or foreign map to the ledger.
+                if type(key) is not str or key not in plans:
+                    key = "redacted"
+                    event = "violation"
+                elif key in actuals or payload != _encode(plans[key]):
+                    event = "violation"
+                if event == "violation":
+                    rows = sha256(payload).hexdigest() if payload is not None else "unreadable"
             else:
+                if not isinstance(key, str) or not key.strip():
+                    raise ValueError("missing case ID")
+                if event == "plan" and (key in plans or not uses):
+                    raise ValueError("duplicate or empty reservation")
                 for use in uses:
                     use.validate(self.roster)
             record = {"previous": sha256(previous).hexdigest(), "event": event,
@@ -663,7 +680,13 @@ def prepare(root, *, fixture=False, custodian=None):
     Roster(split, set(audit["denied"]), fixture=fixture)
     payload = _encode(split) + b"\n"
     _write(root / "legacy-guard.rs", legacy.GUARD)
-    _write(root / "legacy-allow.u8", legacy.guard_mask(public))
+    # Keep the complete audit. An unverified replay may only authorize the
+    # intersection of its observations with the fixed controls.
+    guard = public
+    if not verified:
+        fixed = set.union(*FIXED.values())
+        guard = {**public, "denied": sorted(fixed.intersection(public["denied"]))}
+    _write(root / "legacy-allow.u8", legacy.guard_mask(guard))
     _write(root / "exposure.md", _report(audit, split).encode())
     _write(root / "custodian.md", PROTOCOL.encode())
     _write(root / "ledger.jsonl", _header(sha256(payload).hexdigest()))
