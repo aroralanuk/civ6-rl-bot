@@ -485,6 +485,21 @@ impl RunSpec {
         }
         // A valid digest never grants access to another command's panel.
         use Study::*;
+        // CaseKey fixes the horizon and controllers. Candidate budgets may
+        // vary, but a matched map always uses the original world and rules.
+        if d.study != Engineering {
+            let expected = EnvConfig {
+                max_turns: d.config.max_turns,
+                seats: d.config.seats.clone(),
+                opponents_fog_honest: d.config.opponents_fog_honest,
+                k_max: d.config.k_max,
+                order_cap: d.config.order_cap,
+                ..EnvConfig::micro_duel()
+            };
+            if d.config != expected {
+                return Err("study requires the registered Micro-Duel world and rules".into());
+            }
+        }
         let allowed = match (self.command.as_str(), d.study) {
             (
                 "controls" | "reference" | "causes" | "executor" | "interventions",
@@ -645,7 +660,8 @@ impl Outcome {
             let consistent = match summary.verdict {
                 0 | 4 => summary.winner == Some(key.seat),
                 1 => summary.winner != Some(key.seat),
-                2 | 5 | 6 => summary.winner.is_none(),
+                2 => summary.winner.is_none() && summary.turn == key.max_turns + 1,
+                5 | 6 => summary.winner.is_none(),
                 3 => summary.winner.is_some(),
                 _ => false,
             };
@@ -661,8 +677,10 @@ impl Outcome {
             {
                 return Err("invalid arm summary".into());
             }
+            let mut ended = false;
             for (state, horizon) in arm.snapshots.iter().zip(HORIZONS) {
                 if state.horizon != horizon
+                    || (ended && (!state.terminal || state.at_risk))
                     || state.power.iter().any(|p| !p.is_finite() || *p < 0.)
                     || (horizon > summary.turn && state.at_risk)
                     || (!state.at_risk && !state.terminal)
@@ -676,6 +694,7 @@ impl Outcome {
                 {
                     return Err("misaligned or inconsistent carried snapshot".into());
                 }
+                ended = state.terminal;
             }
         }
         if self

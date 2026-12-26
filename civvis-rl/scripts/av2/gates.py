@@ -110,6 +110,8 @@ def _validate_arm(arm, seat, turns, name):
     if winner not in possible_winners[verdict]:
         raise ValueError(f"{name}.winner disagrees with verdict {verdict}")
     _integer(arm["turn"], f"{name}.turn", range(1, turns + 2))
+    if verdict == 2 and arm["turn"] != turns + 1:
+        raise ValueError(f"{name}.turn disagrees with DrawTurnCap")
     for field in ("score", "cities", "power"):
         pair = arm[field]
         if not isinstance(pair, list) or len(pair) != 2:

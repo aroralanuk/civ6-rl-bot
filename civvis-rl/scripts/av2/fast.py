@@ -66,6 +66,13 @@ CHECKS = {
 }
 
 
+def _unique(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate fast.json field")
+    return obj
+
+
 def load(root):
     signers = os.environ.get("AV2_FAST_SIGNERS")
     if not signers:
@@ -78,7 +85,7 @@ def load(root):
     )
     if result.returncode:
         raise ValueError("invalid fast.json signature")
-    return json.loads(body)
+    return json.loads(body, object_pairs_hook=_unique)
 
 
 def plan(doc, complete):
@@ -96,6 +103,8 @@ def plan(doc, complete):
 
 
 def passed(kind, result):
+    if re.search(r"\b[1-9]\d* (?:deselected|filtered out|ignored)\b", result.stdout):
+        return False
     pattern = (r"^test result: ok\. [1-9]\d* passed; 0 failed\b" if kind == "cargo"
                else r"\b[1-9]\d* passed\b.* in [\d.]+s")
     return result.returncode == 0 and bool(re.search(pattern, result.stdout, re.MULTILINE))
@@ -103,10 +112,14 @@ def passed(kind, result):
 
 def run(checks):
     report = []
+    # A signed target cannot be narrowed by the invoking shell's test filters.
+    env = os.environ.copy()
+    for name in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS"):
+        env.pop(name, None)
     for task, argv in checks:
         start = time.monotonic()
         try:
-            result = subprocess.run(argv, cwd=ROOT, text=True, stdout=subprocess.PIPE,
+            result = subprocess.run(argv, cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT)
             print(result.stdout, file=sys.stderr, end="")
             ok = passed(argv[0], result)

@@ -44,6 +44,30 @@ def test_signed_list_includes_current_task_and_marks_future_pending(tmp_path, mo
     assert "av2_protocol" in checks[1][1] and "v2-lab" in checks[1][1]
 
 
+def test_valid_signature_cannot_hide_duplicate_declarations(tmp_path, monkeypatch):
+    (tmp_path / "fast.json").write_bytes(
+        b'{"schema":"av2.fast/1","accepted":[20,22],"accepted":[],"task":21}')
+    monkeypatch.setenv("AV2_FAST_SIGNERS", str(tmp_path / "trusted"))
+    monkeypatch.setattr(fast.subprocess, "run", lambda argv, **kw: CompletedProcess(argv, 0))
+    with pytest.raises(ValueError, match="duplicate"):
+        fast.load(tmp_path)
+
+
+def test_selection_overrides_do_not_reach_the_suite(monkeypatch):
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-k one_test")
+    monkeypatch.setenv("PYTEST_PLUGINS", "filter_cases")
+    monkeypatch.setenv("AV2_WORKERS", "1")
+
+    def execute(argv, **kwargs):
+        assert "PYTEST_ADDOPTS" not in kwargs["env"]
+        assert "PYTEST_PLUGINS" not in kwargs["env"]
+        assert kwargs["env"]["AV2_WORKERS"] == "1"
+        return CompletedProcess(argv, 0, "2 passed in 0.1s")
+
+    monkeypatch.setattr(fast.subprocess, "run", execute)
+    assert fast.run([(20, fast.python_test("custody"))])[0]["passed"]
+
+
 @pytest.mark.parametrize("doc", [
     {}, {**roster(), "schema": "av2.fast/9"}, roster([20, 20]), roster([51]),
     roster([], 0), roster([True]), roster(["21"]), {**roster(), "skip": [21]},
@@ -68,6 +92,9 @@ def test_complete_demands_every_component_and_a_real_check():
     ("cargo", 1, "test result: ok. 1 passed; 0 failed"),
     ("pytest", 0, "1 skipped in 0.11s"), ("pytest", 5, "no tests ran"),
     ("pytest", 0, "0 passed in 0.2s"), ("pytest", 0, "1 xpassed in 0.2s"),
+    ("pytest", 0, "1 passed, 53 deselected in 0.12s"),
+    ("pytest", 0, "53 deselected, 1 passed in 0.12s"),
+    ("cargo", 0, "test result: ok. 1 passed; 0 failed; 2 ignored; 3 filtered out"),
 ])
 def test_missing_or_empty_runs_cannot_pass(kind, code, output):
     assert not fast.passed(kind, CompletedProcess([], code, output))

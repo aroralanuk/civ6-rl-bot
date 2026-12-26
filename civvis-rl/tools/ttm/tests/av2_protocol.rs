@@ -138,6 +138,32 @@ fn summary_power_round_trips_without_rounding() {
 }
 
 #[test]
+fn cap_draw_requires_exact_turn_and_terminal_snapshots_never_reopen() {
+    let (split, spec) = example();
+    let mut key = spec.keys(&split, spec.seeds[0]).unwrap()[0].clone();
+    key.max_turns = 100;
+    let mut result = Outcome::example();
+    for arm in [&mut result.native, &mut result.ttm] {
+        arm.turn = 101;
+    }
+    for detail in [&mut result.native_detail, &mut result.ttm_detail] {
+        detail.turns = 100;
+        for s in &mut detail.snapshots[..3] {
+            s.at_risk = true;
+            s.terminal = false;
+        }
+    }
+    result.validate(&key, &spec.design).unwrap();
+    for turn in [90, 100] {
+        let mut bad = result.clone();
+        bad.ttm.turn = turn;
+        assert!(bad.validate(&key, &spec.design).is_err(), "draw at {turn}");
+    }
+    result.native_detail.snapshots[0].terminal = true;
+    assert!(result.validate(&key, &spec.design).is_err());
+}
+
+#[test]
 fn reject_impossible_winner_and_verdict_combinations_before_publication() {
     let (split, spec) = example();
     let key = &spec.keys(&split, spec.seeds[0]).unwrap()[0];
@@ -473,6 +499,26 @@ fn plan_resolves_every_case_and_only_intentional_random_pairings() {
         design.executor = "X-L".into();
         assert!(resolve(design.clone()).is_err());
         design.modes = vec![false, true];
+        for (field, value) in [
+            ("players", json!(3)),
+            ("width", json!(30)),
+            ("height", json!(19)),
+            ("city_states", json!(1)),
+            ("barbarians", json!(true)),
+            ("map_script", json!("continents")),
+            ("speed", json!("standard")),
+            ("civs", json!(["Rome", "Egypt"])),
+            ("victory", json!("science")),
+        ] {
+            let mut bad = design.clone();
+            let mut cfg = serde_json::to_value(&bad.config).unwrap();
+            cfg[field] = value;
+            bad.config = serde_json::from_value(cfg).unwrap();
+            assert!(resolve(bad).is_err(), "{command} accepted {field} drift");
+        }
+        // Candidate budgets can change without altering the simulated map.
+        design.config.k_max = 1024;
+        design.config.order_cap = 96;
         let run = resolve(design).unwrap();
         let keys = run.keys(&split, seed).unwrap();
         assert_eq!(keys.len(), 24);
