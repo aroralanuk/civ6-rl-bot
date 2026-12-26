@@ -34,6 +34,8 @@ MENUS = ("trace", "units+buildings+trace", "units+buildings+policy+noauto+trace"
 ARMS = ("native", *FACTORS, *MENUS)
 ARCHIVE = Path("/tmp/ttm-why.JePfKXwh/diagnosis")
 ARCHIVE_SHA = "7c54fc74fae908392bdd62fb63fed83613f6062f8ea351ddd43a5cc5c52d324d"
+# Canonical structured witness from results/action_v2/reproduce-2e0f66d00ae4/manifest.json.
+TRACE_EVENTS_SHA = "b7eb839a077842d8b747ad24e125c22a37c50e8903a945d27dce5a847192615a"
 TRACE_SHA = "76e8571dfc7f757fdb823d9dbe6faa4fcb2d24785d07143325341ee7d0444370"
 CSV_SHA = "825087a91f9589753fe9758932bbe540263a4b58bda206526f1a2b601af34d5c"
 COUNTS_SHA = "89eebcc51dd3129565aaf9d9464d51812a147165a6a19209cadca673b7790133"
@@ -245,6 +247,8 @@ def trace_deltas(off, on, events):
         changes.extend(differences(dict(seed=10028, seat=1, turn=137),
                                    {k: event[k] for k in ("seed", "seat", "turn")}, f"events[{i}]"))
     lines = "".join(e["line"] + "\n" for e in events).encode()
+    structured = b"".join(encode(event) + b"\n" for event in events)
+    changes.extend(differences(TRACE_EVENTS_SHA, digest(structured), "turn137.jsonl"))
     return changes + differences(TRACE_SHA, digest(lines), "turn-137.txt")
 
 
@@ -651,7 +655,8 @@ def main():
                 exclusions_sha256=file_hash(root / "exclusions.json"), history_sha256=HISTORY_SHA,
                 history_commit=HISTORY_COMMIT, history_build=HISTORY_BUILD,
                 ledger_before_sha256=file_hash(ledger.path), archive_sha256=digest(data) if data else None,
-                archive_checks={"games.csv": CSV_SHA, "counts.txt": COUNTS_SHA, "turn-137.txt": TRACE_SHA},
+                archive_checks={"games.csv": CSV_SHA, "counts.txt": COUNTS_SHA, "turn-137.txt": TRACE_SHA,
+                                "turn137.jsonl": TRACE_EVENTS_SHA},
                 driver_command=["baseline-control", "CONDITION", "SEED", "SEAT", "off|on"],
                 settings=dict(study="C", contract="civvis-rl/2", profile="domination", executor="L",
                               maps=list(SEEDS), conditions=ARMS, seats=[0, 1], opponent="Basic",
