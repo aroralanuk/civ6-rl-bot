@@ -39,9 +39,13 @@ fn run() -> Result<()> {
         println!("{}", serde_json::to_string(&split)?);
         return Ok(());
     }
+    if command == "check-custody" && worker.is_none() {
+        println!("{}", Split::load_campaign(&root)?.commitment()?);
+        return Ok(());
+    }
     handler(&command)?.require()?;
     let input = Inputs {
-        split: Split::parse(&fs::read(root.join("split.json"))?)?,
+        split: Split::load_campaign(&root)?,
         protocol: serde_json::from_slice(&fs::read(root.join("protocol.json"))?)?,
         root,
         command,

@@ -1,6 +1,9 @@
 //! Stable wire types. All digests of records use compact serde_json in field
-//! order, sorted maps, no trailing newline. JSONL files do end in a newline.
+//! order, sorted maps, no trailing newline. JSONL files end in a newline.
+//! The split commitment uses Python's canonical file bytes, including newline.
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read;
+use std::path::Path;
 use std::{env, fs};
 
 use civvis::game::Action;
@@ -80,6 +83,48 @@ impl Split {
         Ok(split)
     }
 
+    /// Match custody._encode(document) followed by the file's final newline.
+    pub(super) fn canonical_bytes(&self) -> Result<Vec<u8>> {
+        let mut doc = serde_json::to_value(self)?;
+        doc.sort_all_objects();
+        let mut bytes = serde_json::to_vec(&doc)?;
+        bytes.push(b'\n');
+        Ok(bytes)
+    }
+
+    pub fn commitment(&self) -> Result<String> {
+        Ok(sha256(&self.canonical_bytes()?))
+    }
+
+    /// Bind each parent and worker to the allocation prepared by Task 20.
+    /// The coordinator still owns preflight, reservations and reconciliation.
+    pub fn load_campaign(root: &Path) -> Result<Self> {
+        let bytes = fs::read(root.join("split.json"))?;
+        let split = Self::parse(&bytes)?;
+        let commitment = split.commitment()?;
+        let evidence = fs::read(root.join("exclusions.json"))?;
+        #[derive(Deserialize)]
+        struct Audit {
+            source: String,
+        }
+        let audit: Audit = serde_json::from_slice(&evidence)?;
+        if commitment != sha256(&bytes)
+            || split.policy_sha256
+                != sha256(include_bytes!("../../../../scripts/av2/allocations.json"))
+            || split.exclusions_sha256 != sha256(&evidence)
+            || !matches!(audit.source.as_str(), "BASE" | "unknown")
+        {
+            return Err("noncanonical allocation or unverified policy or exclusions".into());
+        }
+        let header = format!("{{\"event\":\"allocation\",\"split_sha256\":\"{commitment}\"}}\n");
+        let mut actual = vec![0; header.len()];
+        fs::File::open(root.join("ledger.jsonl"))?.read_exact(&mut actual)?;
+        if actual != header.as_bytes() {
+            return Err("allocation differs from ledger commitment".into());
+        }
+        Ok(split)
+    }
+
     pub fn validate(&self) -> Result<()> {
         if self.schema != "av2.split/1"
             || self.base != BASE
@@ -134,9 +179,9 @@ pub enum Study {
     ConfirmationA,
     #[serde(rename = "H-C")]
     ConfirmationC,
-    #[serde(rename = "pilot-A")]
+    #[serde(rename = "P-A")]
     PilotA,
-    #[serde(rename = "pilot-C")]
+    #[serde(rename = "P-C")]
     PilotC,
     #[serde(rename = "screen1")]
     Screen1,
@@ -222,7 +267,7 @@ pub struct CaseKey {
 }
 
 impl CaseKey {
-    fn salt(&self) -> u64 {
+    pub(super) fn salt(&self) -> u64 {
         if self.opp == Basic {
             return 0;
         }
@@ -411,7 +456,7 @@ impl RunSpec {
             || !hex(&self.protocol_sha256, 64)
             || self.build_sha256 != digest(&self.build)?
             || self.executor_sha256 != digest(&(&self.build.repo_commit, &d.executor, &d.settings))?
-            || self.split_sha256 != digest(split)?
+            || self.split_sha256 != split.commitment()?
             || self.design_sha256 != digest(d)?
             || self.seed_plan_sha256 != digest(&(&self.seeds, &d.study, &d.modes, &d.config))?
             || self
@@ -449,7 +494,12 @@ impl RunSpec {
             ("screen", Screen2 | Extension | Stress) => true,
             ("samples" | "scenarios", Fit | Tune)
             | ("samples-final" | "scenarios-final", Final) => d.modes == [true],
-            ("registered", A | B | C | D) | ("pilot", PilotA | PilotC) => d.modes == [false, true],
+            ("registered", A | B | C | D) | ("pilot", PilotA | PilotC) => match d.executor.as_str()
+            {
+                "X-L" | "X-R" => d.modes == [false, true],
+                "X-V" => d.modes == [true],
+                _ => false,
+            },
             _ => false,
         };
         if !allowed {
@@ -590,19 +640,30 @@ impl Outcome {
         .into_iter()
         .zip(&design.arms)
         {
-            if summary.winner.is_some_and(|seat| seat > 1)
+            // Match domination::TerminalVerdict and gates._validate_arm. Loss
+            // may mean elimination without a declared winner at the turn cap.
+            let consistent = match summary.verdict {
+                0 | 4 => summary.winner == Some(key.seat),
+                1 => summary.winner != Some(key.seat),
+                2 | 5 | 6 => summary.winner.is_none(),
+                3 => summary.winner.is_some(),
+                _ => false,
+            };
+            if !consistent
+                || summary.winner.is_some_and(|seat| seat > 1)
                 || summary.turn == 0
                 || summary.turn > key.max_turns + 1
                 || &arm.id != id
                 || arm.end_cause.is_empty()
                 || arm.turns > key.max_turns
                 || !arm.branching.windows(2).all(|pair| pair[0].0 < pair[1].0)
-                || summary.power.iter().any(|p| !p.is_finite())
+                || summary.power.iter().any(|p| !p.is_finite() || *p < 0.)
             {
                 return Err("invalid arm summary".into());
             }
             for (state, horizon) in arm.snapshots.iter().zip(HORIZONS) {
                 if state.horizon != horizon
+                    || state.power.iter().any(|p| !p.is_finite() || *p < 0.)
                     || (horizon > summary.turn && state.at_risk)
                     || (!state.at_risk && !state.terminal)
                     || state.terminal

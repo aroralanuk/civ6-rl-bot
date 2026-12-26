@@ -89,7 +89,7 @@ impl Inputs {
             command: self.command.clone(),
             workers: self.workers,
             protocol_sha256: digest(&self.protocol)?,
-            split_sha256: digest(&self.split)?,
+            split_sha256: self.split.commitment()?,
             inputs_sha256,
             design_sha256: digest(&design)?,
             seed_plan_sha256: digest(&(&seeds, &design.study, &design.modes, &design.config))?,
@@ -520,10 +520,29 @@ pub fn init(root: &Path) -> Result<()> {
     }
     fs::create_dir_all(root)?;
     fs::create_dir(&dir)?;
-    fs::write(dir.join("split.json"), serde_json::to_vec_pretty(&split)?)?;
+    fs::write(dir.join("split.json"), split.canonical_bytes()?)?;
     fs::write(dir.join("run.json"), serde_json::to_vec_pretty(&spec)?)?;
     fs::write(dir.join("good.jsonl"), &good)?;
     fs::write(dir.join("bad.jsonl"), bad)?;
+    // Schema examples only. These keys grant no map access.
+    let mut pilot = File::create_new(dir.join("pilot.jsonl"))?;
+    for (study, opp, max_turns, replicate) in [
+        (Study::PilotA, SeatKind::Random, 100, 5),
+        (Study::PilotC, SeatKind::Basic, 250, 0),
+    ] {
+        let mut example = CaseKey {
+            study,
+            opp,
+            max_turns,
+            replicate,
+            seed: 760001,
+            seat: 1,
+            ..key.clone()
+        };
+        example.opponent_seed_salt = example.salt();
+        example.validate()?;
+        line(&mut pilot, &example)?;
+    }
     line(
         File::create_new(dir.join("event.jsonl"))?,
         &Event::example(key.clone()),

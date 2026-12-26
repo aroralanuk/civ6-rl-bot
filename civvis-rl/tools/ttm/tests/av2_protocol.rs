@@ -111,6 +111,66 @@ fn registered_random_and_new_streams_match_section_six() {
 }
 
 #[test]
+fn pilot_studies_match_the_statistical_reader() {
+    for (study, label) in [(Study::PilotA, "P-A"), (Study::PilotC, "P-C")] {
+        assert_eq!(serde_json::to_value(study).unwrap(), json!(label));
+    }
+}
+
+#[test]
+fn run_commits_to_the_exact_python_ledger_allocation() {
+    let (split, spec) = example();
+    let mut value = serde_json::to_value(split).unwrap();
+    value.sort_all_objects();
+    let line = format!("{value}\n");
+    assert_eq!(spec.split_sha256, sha256(line.as_bytes()));
+}
+
+#[test]
+fn summary_power_round_trips_without_rounding() {
+    let mut summary = Outcome::example().native;
+    for n in 0..10000 {
+        summary.power = [n as f64 / 100., n as f64 * 0.01];
+        let restored: Summary =
+            serde_json::from_slice(&serde_json::to_vec(&summary).unwrap()).unwrap();
+        assert_eq!(restored.power, summary.power);
+    }
+}
+
+#[test]
+fn reject_impossible_winner_and_verdict_combinations_before_publication() {
+    let (split, spec) = example();
+    let key = &spec.keys(&split, spec.seeds[0]).unwrap()[0];
+    assert_eq!(key.seat, 0);
+    for (winner, verdict) in [
+        (None, 0),
+        (Some(0), 1),
+        (Some(0), 2),
+        (None, 3),
+        (Some(1), 4),
+        (Some(1), 5),
+        (Some(0), 6),
+        (None, 7),
+    ] {
+        let mut outcome = Outcome::example();
+        outcome.ttm.winner = winner;
+        outcome.ttm.verdict = verdict;
+        assert!(
+            outcome.validate(key, &spec.design).is_err(),
+            "{winner:?}/{verdict}"
+        );
+    }
+    let mut outcome = Outcome::example();
+    outcome.native.verdict = 1; // Eliminated without a winner.
+    outcome.validate(key, &spec.design).unwrap();
+    outcome.ttm.power[0] = -1.0;
+    for snap in &mut outcome.ttm_detail.snapshots {
+        snap.power = outcome.ttm.power;
+    }
+    assert!(outcome.validate(key, &spec.design).is_err());
+}
+
+#[test]
 fn out_of_role_or_dirty_stamp_never_reaches_setup() {
     let (split, spec) = example();
     for change in 0..5 {
@@ -393,8 +453,8 @@ fn plan_resolves_every_case_and_only_intentional_random_pairings() {
         design.study = study;
         design.config.max_turns = 100;
         design.config.seats[1] = Random;
-        let run = inputs
-            .resolve(
+        let resolve = |design| {
+            inputs.resolve(
                 spec.build.clone(),
                 Plan {
                     seeds: vec![seed],
@@ -403,7 +463,17 @@ fn plan_resolves_every_case_and_only_intentional_random_pairings() {
                     run: |_, _, _| panic!("setup reached"),
                 },
             )
-            .unwrap();
+        };
+        design.executor = "X-V".into();
+        assert!(resolve(design.clone()).is_err());
+        design.modes = vec![true];
+        let visible = resolve(design.clone()).unwrap().keys(&split, seed).unwrap();
+        assert_eq!(visible.len(), 12);
+        assert!(visible.iter().all(|k| k.fog_honest));
+        design.executor = "X-L".into();
+        assert!(resolve(design.clone()).is_err());
+        design.modes = vec![false, true];
+        let run = resolve(design).unwrap();
         let keys = run.keys(&split, seed).unwrap();
         assert_eq!(keys.len(), 24);
         let words = keys
