@@ -1,0 +1,1023 @@
+#![cfg(feature = "v2-lab")]
+
+use std::collections::VecDeque;
+use std::io;
+
+use civvis::ai::AdvancedAi;
+use civvis::game::{Action, Game};
+use civvis::name::Name;
+use civvis_domination::menu::domination_profile;
+use civvis_env::config::{EnvConfig, SeatKind::*};
+use civvis_env::env::Env;
+use civvis_ttm::lab::executor::{Feedback, Offer, Selection, Settings, Table, Teacher};
+use civvis_ttm::lab::observed::{self, Frame, View};
+use civvis_ttm::lab::protocol::{BuildStamp, CaseKey, DecisionSample, Event, Study};
+use civvis_ttm::lab::runner::{fixture, Inputs, Protocol, TraceSink};
+use civvis_ttm::lab::{executor, handler, Result};
+use civvis_ttm::play;
+
+const A: u64 = 100_123;
+const B: u64 = 100_139;
+
+#[test]
+fn engineering_schedule_is_pure_and_requires_both_permissions() {
+    let factory = handler("executor").unwrap().require().unwrap();
+    let mut build = BuildStamp::current().unwrap();
+    build.clean = true; // synthetic schema only
+    let (mut split, _) = fixture(build.clone()).unwrap();
+    split.roles.engineering = vec![A];
+    let mut input = Inputs {
+        command: "executor".into(),
+        root: Default::default(),
+        workers: 1,
+        protocol: Protocol::new(build.clone()),
+        split,
+    };
+    assert!(factory(&input).is_err());
+    input.split.roles.engineering = vec![A, B, 778_000];
+    let plans = factory(&input).unwrap();
+    assert_eq!(plans.len(), 9);
+    for p in plans {
+        // Direct invocation must also reject unauthorized cases before reset.
+        assert!((p.run)(&key(778_000, 0), &p.design, &mut io::sink()).is_err());
+        let spec = input.resolve(build.clone(), p).unwrap();
+        assert_eq!(spec.seeds, [A, B]);
+        assert_eq!(spec.design.study, Study::Engineering);
+        assert_eq!(spec.design.modes, [true]);
+        assert_eq!(spec.design.arms[0], "N");
+        assert_eq!(spec.design.config.max_turns, 3);
+        for seed in [A, B] {
+            let keys: Vec<CaseKey> = spec.keys(&input.split, seed).unwrap();
+            assert_eq!(keys.len(), 2);
+            assert_eq!([keys[0].seat, keys[1].seat], [0, 1]);
+        }
+    }
+}
+
+fn config() -> EnvConfig {
+    EnvConfig {
+        seats: vec![Learner, Basic, Basic],
+        max_turns: 3,
+        opponents_fog_honest: true,
+        ..EnvConfig::micro_duel()
+    }
+}
+
+fn start(seed: u64, arm: &str) {
+    assert!(matches!(seed, A | B));
+    eprintln!("av2_executor start {seed} {arm}");
+}
+
+fn board(seed: u64) -> Game {
+    start(seed, "fixture");
+    config().build(seed).unwrap()
+}
+
+fn key(seed: u64, seat: usize) -> CaseKey {
+    CaseKey {
+        seed,
+        seat,
+        study: Study::Engineering,
+        max_turns: 3,
+        fog_honest: true,
+        replicate: 0,
+        opponent_seed_salt: 0,
+        opp: Basic,
+        free_cities: Basic,
+    }
+}
+
+fn inputs() -> Inputs {
+    let mut build = BuildStamp::current().unwrap();
+    build.clean = true;
+    let (mut split, _) = fixture(build.clone()).unwrap();
+    split.roles.engineering = vec![A, B];
+    Inputs {
+        command: "executor".into(),
+        root: Default::default(),
+        workers: 1,
+        protocol: Protocol::new(build),
+        split,
+    }
+}
+
+struct Witness {
+    key: CaseKey,
+    mode: &'static str,
+    terminal: [bool; 2],
+    next: [u64; 2],
+    decisions: u64,
+    reports: u64,
+}
+
+impl Witness {
+    fn new(key: CaseKey, mode: &'static str) -> Self {
+        Self {
+            key,
+            mode,
+            terminal: [false; 2],
+            next: [0; 2],
+            decisions: 0,
+            reports: 0,
+        }
+    }
+}
+
+impl TraceSink for Witness {
+    fn event(&mut self, e: &Event) -> Result<()> {
+        assert_eq!(e.key, self.key);
+        let arm = match e.arm.as_str() {
+            "N" => 0,
+            arm if arm == self.mode => 1,
+            _ => panic!("unexpected event arm"),
+        };
+        assert_eq!(e.sequence, self.next[arm]);
+        self.next[arm] += 1;
+        if e.end_cause.is_some() {
+            assert!(!self.terminal[arm]);
+            self.terminal[arm] = true;
+        }
+        if let Some(index) = e.index {
+            assert!(index < e.prefix_len);
+            self.decisions += 1;
+        }
+        if e.status == "teacher_turn" {
+            let data = &e.resources[0].after;
+            eprintln!(
+                "teacher turn {} {} {} ns",
+                self.mode, e.turn, data["wall_ns"]
+            );
+            let plans = data["plans"].as_u64().unwrap();
+            assert!((1..=3).contains(&plans));
+            if self.mode == "L" {
+                assert_eq!(plans, 1);
+            } else {
+                assert_eq!(
+                    plans,
+                    data["rollbacks"].as_u64().unwrap() + data["commits"].as_u64().unwrap()
+                );
+                assert_eq!(data["ai_clones"], plans);
+            }
+            self.reports += 1;
+        }
+        Ok(())
+    }
+    fn sample(&mut self, _: &DecisionSample) -> Result<()> {
+        panic!("no learner samples")
+    }
+}
+
+#[test]
+fn legacy_reproduces_the_pair_including_movement_and_end_coverage() {
+    // pair owns two physical resets with no hooks. Mark both at the call,
+    // require its complete return and compare it with two independent starts.
+    let mut cfg = config();
+    cfg.seats.swap(0, 1);
+    start(A, "pair-native");
+    start(A, "pair-learner");
+    let pair = serde_json::to_value(play::pair(cfg, A, 1).unwrap()).unwrap();
+    let plan = executor::HANDLER.require().unwrap()(&inputs())
+        .unwrap()
+        .into_iter()
+        .find(|p| p.design.executor == "L")
+        .unwrap();
+    let mut witness = Witness::new(key(A, 1), "L");
+    let actual = (plan.run)(&key(A, 1), &plan.design, &mut witness).unwrap();
+    assert!(witness.next.iter().all(|n| *n > 0));
+    assert_eq!(witness.decisions, actual.coverage.decisions);
+    assert_eq!(witness.reports, actual.coverage.turns);
+    let row = serde_json::to_value(&actual).unwrap();
+    for field in ["native", "ttm", "coverage"] {
+        assert_eq!(row[field], pair[field], "{field}");
+    }
+    assert!(actual.coverage.move_to_progress > 0);
+    assert_eq!(actual.coverage.requested["end_turn"], 3);
+    assert_eq!(actual.coverage.covered["end_turn"], 2);
+}
+
+#[test]
+fn automatic_end_truncation_and_terminal_stop_immediately() {
+    // Construct both before assertions, so negative results preserve custody.
+    let reset = |cap, decisions, turns, tag| {
+        let cfg = EnvConfig {
+            order_cap: cap,
+            max_decisions: decisions,
+            max_turns: turns,
+            ..config()
+        };
+        let mut env = Env::new(
+            cfg,
+            domination_profile(Default::default(), Default::default()),
+        );
+        env.set_trace(true);
+        start(B, tag);
+        let status = env.reset(B);
+        env.drain_trace();
+        (env, status)
+    };
+    let fixtures = [
+        reset(1, 0, 3, "auto"),
+        reset(64, 1, 3, "truncate"),
+        reset(1, 0, 1, "terminal"),
+    ];
+    for (i, (mut env, mut status)) in fixtures.into_iter().enumerate() {
+        let mut teacher = Teacher::new(0, true, Settings::observed(2)).unwrap();
+        let mut indices = vec![];
+        let report = teacher
+            .play_turn(&mut env, &mut status, |selection, _| {
+                indices.push(selection.index);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(indices.len(), 1);
+        assert_eq!(report.plans, 1);
+        assert_eq!(status.truncated, i == 1);
+        assert_eq!(status.terminated, i == 2);
+        if i == 0 {
+            assert_eq!((status.seat, env.game().turn), (Some(0), 2));
+        } else {
+            assert!(env.decision().is_none());
+        }
+        assert_eq!(teacher.coverage.decisions, 1);
+    }
+}
+
+// A scripted sequence of *observations*. The harness may change the next
+// observation but the chooser only receives an offer and the selected result.
+struct Script {
+    game: Game,
+    pending: Option<Offer>,
+    menus: VecDeque<Vec<Action>>,
+    taken: Vec<Action>,
+    update: fn(&mut Game, &Action) -> bool,
+    extend: fn(&Game, &mut Vec<Action>),
+}
+
+fn apply(game: &mut Game, action: &Action) -> bool {
+    game.apply(0, action).unwrap();
+    false
+}
+
+impl Script {
+    fn new(game: Game, menus: Vec<Vec<Action>>) -> Self {
+        let mut s = Self {
+            game,
+            pending: None,
+            menus: menus.into(),
+            taken: vec![],
+            update: apply,
+            extend: |_, _| {},
+        };
+        s.refresh();
+        s
+    }
+    fn refresh(&mut self) {
+        let mut menu = self
+            .menus
+            .pop_front()
+            .unwrap_or_else(|| vec![Action::EndTurn]);
+        (self.extend)(&self.game, &mut menu);
+        self.pending = Some(Offer {
+            view: View::observe(&self.game, 0),
+            menu,
+            refused: vec![],
+        });
+    }
+}
+
+impl Table for Script {
+    fn offer(&self) -> Option<&Offer> {
+        self.pending.as_ref()
+    }
+    fn step(&mut self, selection: &Selection) -> Result<Feedback> {
+        let action = self.offer().unwrap().menu[selection.index].clone();
+        self.taken.push(action.clone());
+        let refused = (self.update)(&mut self.game, &action);
+        let after = View::observe(&self.game, 0);
+        if self.game.current == 0 && !self.game.is_finished() {
+            self.refresh();
+        } else {
+            self.pending = None;
+        }
+        Ok(Feedback {
+            after,
+            refused,
+            automatic_captures: 0,
+        })
+    }
+}
+
+fn teacher(extra: u8) -> Teacher {
+    Teacher::new(0, true, Settings::observed(extra)).unwrap()
+}
+
+fn settle(game: &mut Game) -> u32 {
+    let unit = game
+        .units
+        .values()
+        .find(|u| u.owner == 0 && u.kind.as_str() == "settler")
+        .unwrap()
+        .id;
+    apply(game, &Action::FoundCity { unit });
+    game.player_city_ids(0)[0]
+}
+
+fn warrior(game: &Game, seat: usize) -> u32 {
+    game.units
+        .values()
+        .find(|u| u.owner == seat && u.kind.as_str() == "warrior")
+        .unwrap()
+        .id
+}
+
+fn war(mut g: Game) -> (Game, u32, u32) {
+    let city = settle(&mut g);
+    g.players[0].gold = 5000.;
+    g.players[0]
+        .civics
+        .insert(Name::new("political_philosophy"));
+    let pos = g.cities[&city].pos;
+    let enemy = warrior(&g, 1);
+    let our = warrior(&g, 0);
+    let tiles: Vec<_> = g
+        .map
+        .tiles
+        .values()
+        .filter(|t| g.wdist(t.pos, pos) == 1 && g.rules.is_passable(t) && !g.rules.is_water(t))
+        .map(|t| t.pos)
+        .collect();
+    let (p, q) = tiles
+        .iter()
+        .flat_map(|p| tiles.iter().map(move |q| (*p, *q)))
+        .find(|(p, q)| g.wdist(*p, *q) == 1)
+        .unwrap();
+    g.units.get_mut(&our).unwrap().pos = p;
+    g.units.get_mut(&enemy).unwrap().pos = q;
+    g.units.get_mut(&enemy).unwrap().hp = 1;
+    // Keep the opponent alive after the predicted kill so the ordinary
+    // phase can actually run on this deliberately small public board.
+    let settler = g
+        .units
+        .values()
+        .find(|u| u.owner == 1 && u.kind.as_str() == "settler")
+        .unwrap()
+        .id;
+    g.units.get_mut(&settler).unwrap().pos = *tiles.iter().find(|t| **t != p && **t != q).unwrap();
+    g.at_war.insert((0, 1));
+    // Rebuild occupancy for the staged positions using the public view.
+    let mut g = g.player_decision_view(0);
+    g.next_id = 777;
+    (g, city, enemy)
+}
+
+#[test]
+fn government_buy_attack_rebinds_only_a_verified_birth() {
+    let (g, city, enemy) = war(board(A));
+    let gov = Action::Government {
+        government: Name::new("oligarchy"),
+    };
+    let buy = Action::Buy {
+        city,
+        unit: Name::new("warrior"),
+        formation: 0,
+        currency: "gold".into(),
+    };
+    let target = g.units[&enemy].pos;
+    let mut prediction = View::observe(&g, 0).game().clone();
+    apply(&mut prediction, &gov);
+    apply(&mut prediction, &buy);
+    let predicted = prediction
+        .player_unit_ids(0)
+        .into_iter()
+        .find(|id| !g.units.contains_key(id))
+        .unwrap();
+    assert_ne!(predicted, 777);
+    let attack = Action::Attack {
+        unit: predicted,
+        target,
+    };
+    fn offer_born(g: &Game, menu: &mut Vec<Action>) {
+        if let Action::Attack { target, .. } = menu[0] {
+            menu.extend(
+                g.units
+                    .values()
+                    .filter(|u| u.owner == 0)
+                    .map(|u| Action::Attack { unit: u.id, target }),
+            );
+        }
+    }
+    let frame = || Frame::ordinary([gov.clone(), buy.clone(), attack.clone()]);
+    let menus = || {
+        vec![
+            vec![gov.clone()],
+            vec![buy.clone()],
+            vec![attack.clone(), Action::EndTurn],
+        ]
+    };
+    let mut s = Script::new(g.clone(), menus());
+    s.extend = offer_born;
+    let mut t = teacher(0);
+    let report = t.observed_turn(&mut s, |_, _| frame()).unwrap();
+    let born = s
+        .game
+        .player_unit_ids(0)
+        .into_iter()
+        .find(|id| !g.units.contains_key(id))
+        .unwrap();
+    assert_ne!(predicted, born);
+    assert_eq!(
+        s.taken,
+        [
+            gov.clone(),
+            buy.clone(),
+            Action::Attack { unit: born, target },
+            Action::EndTurn
+        ],
+        "{report:?}"
+    );
+    assert_eq!(report.bindings, 1);
+    // Internal handles in this speculative AI cannot be relabelled.
+    assert_eq!(report.rollbacks, 1);
+    for update in [
+        (|game: &mut Game, a: &Action| matches!(a, Action::Buy { .. }) || apply(game, a))
+            as fn(&mut Game, &Action) -> bool,
+        |game, a| {
+            apply(game, a);
+            if matches!(a, Action::Buy { .. }) {
+                let mut other = game
+                    .units
+                    .values()
+                    .find(|u| u.owner == 0 && game.city_at(u.pos).is_some())
+                    .unwrap()
+                    .clone();
+                other.id = 998;
+                game.units.insert(other.id, other);
+            }
+            false
+        },
+        |game, a| {
+            apply(game, a);
+            if matches!(a, Action::Buy { .. }) {
+                let id = game
+                    .units
+                    .values()
+                    .find(|u| u.owner == 0 && game.city_at(u.pos).is_some())
+                    .unwrap()
+                    .id;
+                game.units.get_mut(&id).unwrap().owner = 1;
+            }
+            false
+        },
+    ] {
+        let mut s = Script::new(g.clone(), menus());
+        s.update = update;
+        s.extend = offer_born;
+        let report = teacher(0).observed_turn(&mut s, |_, _| frame()).unwrap();
+        assert_eq!(s.taken, [gov.clone(), buy.clone(), Action::EndTurn]);
+        assert_eq!(report.bindings, 0);
+        assert!(report.cancelled > 0);
+    }
+    let mut s = Script::new(g, menus());
+    s.pending.as_mut().unwrap().menu = vec![buy.clone(), Action::EndTurn];
+    teacher(0).observed_turn(&mut s, |_, _| frame()).unwrap();
+    assert_eq!(s.taken, [Action::EndTurn]);
+}
+
+#[test]
+fn empty_duplicate_refused_and_masked_requests_are_bounded() {
+    let g = board(B);
+    let unit = warrior(&g, 0);
+    let a = Action::Fortify { unit };
+    let menu = vec![a.clone(), Action::EndTurn];
+    assert!(Teacher::new(0, true, Settings::observed(3)).is_err());
+    assert!(Teacher::new(0, false, Settings::observed(1)).is_err());
+    for extra in 0..=2 {
+        let mut s = Script::new(g.clone(), vec![menu.clone()]);
+        let mut calls = 0;
+        let report = teacher(extra)
+            .observed_turn(&mut s, |_, _| {
+                calls += 1;
+                Frame::ordinary([])
+            })
+            .unwrap();
+        assert_eq!(calls, (1 + extra).min(2));
+        assert_eq!(report.plans, u64::from(calls));
+        assert_eq!(report.rollbacks, report.plans);
+        assert_eq!(s.taken, [Action::EndTurn]);
+    }
+    for masked in [false, true] {
+        let mut s = Script::new(g.clone(), vec![menu.clone(), menu.clone()]);
+        if masked {
+            s.pending.as_mut().unwrap().refused.push(a.clone());
+        }
+        s.update = |g, a| matches!(a, Action::Fortify { .. }) || apply(g, a);
+        let report = teacher(2)
+            .observed_turn(&mut s, |_, _| Frame::ordinary([a.clone(), a.clone()]))
+            .unwrap();
+        assert_eq!(report.plans, 2);
+        assert_eq!(report.prevented, 1 + u64::from(masked));
+        assert_eq!(
+            s.taken.iter().filter(|x| **x == a).count(),
+            usize::from(!masked)
+        );
+        assert_eq!(s.taken.last(), Some(&Action::EndTurn));
+    }
+    let long = Frame::ordinary(std::iter::repeat_n(a.clone(), 500));
+    assert_eq!(long.requests.len(), 256);
+    assert!(long.overflow);
+    // A refused pair is not replayed even by a malformed menu that keeps
+    // offering it. A missed (unoffered) request has no C10 entry to help.
+    let mut s = Script::new(g.clone(), vec![vec![Action::EndTurn]]);
+    let report = teacher(2)
+        .observed_turn(&mut s, |_, _| Frame::ordinary([a.clone()]))
+        .unwrap();
+    assert_eq!((report.plans, report.prevented), (2, 1));
+    let mut s = Script::new(g, vec![menu]);
+    let mut calls = 0;
+    let r = teacher(2)
+        .observed_turn(&mut s, |ai, _| {
+            use civvis::ai::Ai;
+            // Mutating the disposable fork must not contaminate a retry.
+            assert!(ai.uses_player_observation());
+            ai.set_fog_honest(false);
+            calls += 1;
+            Frame::ordinary([])
+        })
+        .unwrap();
+    assert_eq!((r.rollbacks, calls), (2, 2));
+}
+
+#[test]
+fn a_sighting_or_changed_owner_invalidates_the_suffix_and_replans() {
+    let g = board(A);
+    let unit = warrior(&g, 0);
+    let a = Action::Fortify { unit };
+    let b = Action::Research {
+        tech: g.available_techs(0)[0],
+    };
+    for edit in 0..4 {
+        let mut s = Script::new(
+            g.clone(),
+            vec![vec![a.clone()], vec![b.clone(), Action::EndTurn]],
+        );
+        s.update = match edit {
+            3 => |g, a| {
+                apply(g, a);
+                if let Action::Fortify { unit } = a {
+                    let mut replacement = g.units.remove(unit).unwrap();
+                    replacement.id = 991;
+                    g.units.insert(replacement.id, replacement);
+                }
+                false
+            },
+            0 => |g, a| {
+                apply(g, a);
+                if let Action::Fortify { unit } = a {
+                    let rival = warrior(g, 1);
+                    g.units.get_mut(&rival).unwrap().pos = g.units[unit].pos;
+                }
+                false
+            },
+            1 => |g, a| {
+                apply(g, a);
+                if let Action::Fortify { unit } = a {
+                    g.units.get_mut(unit).unwrap().owner = 1;
+                }
+                false
+            },
+            _ => |g, a| {
+                apply(g, a);
+                if let Action::Fortify { unit } = a {
+                    g.units.get_mut(unit).unwrap().kind = Name::new("scout");
+                }
+                false
+            },
+        };
+        let mut calls = 0;
+        let report = teacher(2)
+            .observed_turn(&mut s, |_, v| {
+                calls += 1;
+                if calls == 1 {
+                    return Frame::ordinary([a.clone(), b.clone()]);
+                }
+                if edit == 0 {
+                    assert!(v.game().units.values().any(|u| u.owner == 1));
+                }
+                Frame::ordinary([Action::EndTurn])
+            })
+            .unwrap();
+        assert_eq!(s.taken, [a.clone(), Action::EndTurn]);
+        assert_eq!(
+            (report.plans, report.rollbacks, report.cancelled),
+            (2, 1, 1)
+        );
+    }
+}
+
+#[test]
+fn finishing_lines_are_conditional_and_ordinary_orders_start_at_the_offset() {
+    let (g, _, target) = war(board(B));
+    let unit = warrior(&g, 0);
+    let attack = Action::Attack {
+        unit,
+        target: g.units[&target].pos,
+    };
+    let obs = View::observe(&g, 0);
+    let f = observed::plan(&mut AdvancedAi::new(), &obs);
+    assert!(f
+        .requests
+        .iter()
+        .any(|r| r.target == Some(target) && r.action == attack));
+    assert!(!f
+        .requests
+        .iter()
+        .any(|r| r.target.is_none() && r.action == attack));
+    let follow = Action::Research {
+        tech: g.available_techs(0)[0],
+    };
+    let volley = || {
+        Frame::conditional(
+            vec![
+                (target, vec![attack.clone()]),
+                (target, vec![attack.clone()]),
+            ],
+            [follow.clone()],
+        )
+    };
+    let mut s = Script::new(
+        g.clone(),
+        vec![
+            vec![attack.clone()],
+            vec![attack.clone(), follow.clone(), Action::EndTurn],
+        ],
+    );
+    let report = teacher(0).observed_turn(&mut s, |_, _| volley()).unwrap();
+    assert_eq!(
+        s.taken,
+        [attack.clone(), follow.clone(), Action::EndTurn],
+        "{report:?}"
+    );
+    assert_eq!(report.skipped_conditions, 1);
+    // A different visible defender on the same tile is not the target.
+    let mut s = Script::new(
+        g,
+        vec![
+            vec![attack.clone()],
+            vec![attack.clone(), follow.clone(), Action::EndTurn],
+        ],
+    );
+    s.update = |g, a| {
+        let old = if matches!(a, Action::Attack { .. }) {
+            Some(g.units[&warrior(g, 1)].clone())
+        } else {
+            None
+        };
+        apply(g, a);
+        if let Some(mut victim) = old {
+            victim.id = 998;
+            g.units.insert(victim.id, victim);
+        }
+        false
+    };
+    let report = teacher(0).observed_turn(&mut s, |_, _| volley()).unwrap();
+    assert_eq!(s.taken, [attack, Action::EndTurn]);
+    assert_eq!(report.rollbacks, 1);
+    assert!(report.cancelled >= 1);
+}
+
+#[test]
+fn linked_movement_is_remembered_across_a_rollback_and_expires() {
+    let mut g = board(A);
+    let unit = warrior(&g, 0);
+    let peer = g
+        .units
+        .values()
+        .find(|u| u.owner == 0 && u.id != unit)
+        .unwrap()
+        .id;
+    let from = g.units[&unit].pos;
+    g.units.get_mut(&unit).unwrap().linked_to = Some(peer);
+    let escort = g.units.get_mut(&peer).unwrap();
+    escort.linked_to = Some(unit);
+    escort.pos = from;
+    let g = g.player_decision_view(0);
+    let step = g
+        .legal_actions(0)
+        .into_iter()
+        .find(|a| matches!(a,Action::Move{unit:u,..} if *u == unit))
+        .unwrap();
+    let Action::Move { to, .. } = step else {
+        unreachable!()
+    };
+    let mut s = Script::new(g, vec![vec![step.clone()]]);
+    let mut t = teacher(0);
+    let report = t
+        .observed_turn(&mut s, |_, _| {
+            Frame::ordinary([step.clone(), Action::Fortify { unit }])
+        })
+        .unwrap();
+    assert_eq!(report.rollbacks, 1);
+    assert_eq!(report.forgotten_moves, 2);
+    let mut next = s.game.clone();
+    next.turn = 2;
+    next.current = 0;
+    for id in [unit, peer] {
+        let watch = &t.memory.watches[&id];
+        assert_eq!((watch.from, watch.to), (from, to));
+        assert!(watch.linked_to.is_some());
+        next.units.get_mut(&id).unwrap().moves_left = 2.;
+    }
+    let back = Action::Move {
+        unit: peer,
+        to: from,
+    };
+    let mut s = Script::new(next.clone(), vec![vec![back.clone(), Action::EndTurn]]);
+    let report = t
+        .observed_turn(&mut s, |_, _| Frame::ordinary([back.clone()]))
+        .unwrap();
+    assert_eq!(s.taken, [Action::EndTurn]);
+    assert_eq!(report.reversals, 1);
+    next.turn = 3;
+    t.memory.refresh(&View::observe(&next, 0));
+    assert!(t.memory.watches.is_empty());
+}
+
+#[test]
+fn mandatory_choices_require_progress_priority_and_a_hard_stop() {
+    let mut g = board(B);
+    let city = settle(&mut g);
+    let mut prototype = g.cities[&city].clone();
+    prototype.captured_from = Some(1);
+    prototype.original_owner = 1;
+    g.cities.remove(&city);
+    for n in [2, 65] {
+        let mut g = g.clone();
+        let mut menus = vec![];
+        for id in 100..100 + n {
+            let mut c = prototype.clone();
+            c.id = id;
+            g.cities.insert(id, c);
+            menus.push(vec![
+                Action::RazeCity { city: id },
+                Action::LiberateCity { city: id },
+                Action::KeepCity { city: id },
+            ]);
+        }
+        let mut s = Script::new(g.clone(), menus.clone());
+        s.update = |g, a| match a {
+            Action::KeepCity { city } => {
+                g.cities.get_mut(city).unwrap().captured_from = None;
+                false
+            }
+            Action::EndTurn => {
+                g.current = 1;
+                false
+            }
+            _ => panic!("priority"),
+        };
+        let result = teacher(0).observed_turn(&mut s, |_, _| Frame::ordinary([]));
+        assert_eq!(result.is_ok(), n == 2);
+        assert_eq!(s.taken.len(), if n == 2 { 3 } else { 64 });
+        let mut stuck = Script::new(g, menus);
+        stuck.update = |_, _| false;
+        assert!(teacher(0)
+            .observed_turn(&mut stuck, |_, _| Frame::ordinary([]))
+            .is_err());
+        assert_eq!(stuck.taken.len(), 1);
+    }
+}
+
+#[test]
+fn v_is_invariant_to_unseen_board_and_allocator_changes() {
+    let g = board(B);
+    let mut altered = g.clone();
+    let other = warrior(&g, 1);
+    assert!(!g.player_visibility(0).contains(&g.units[&other].pos));
+    altered.units.get_mut(&other).unwrap().hp -= 42;
+    altered.players[1].gold += 800.;
+    altered.next_id += 10_000;
+    altered.seed ^= u64::MAX;
+    altered.rng = civvis::rng::Rng::new(1);
+    let choose = |g: Game| {
+        let v = View::observe(&g, 0);
+        let f = observed::plan(&mut AdvancedAi::new(), &v);
+        let mut s = Script::new(g, vec![v.game().legal_actions(0)]);
+        let mut t = teacher(2);
+        let report = t.observed_turn(&mut s, observed::plan).unwrap();
+        assert!(!s.taken.is_empty() && s.taken[0] != Action::EndTurn);
+        (v.digest(), f.requests, s.taken, report.plans)
+    };
+    assert_eq!(choose(g), choose(altered));
+}
+
+#[test]
+fn third_outer_plan_recovers_but_an_unoffered_suffix_never_runs() {
+    let g = board(A);
+    let first = Action::Fortify {
+        unit: warrior(&g, 0),
+    };
+    let second = Action::Research {
+        tech: g.available_techs(0)[0],
+    };
+    let missing = Action::DeclareWar { player: 1 };
+    let mut s = Script::new(g, vec![vec![first.clone()], vec![second.clone()]]);
+    let mut frames = [
+        Frame::ordinary([first.clone(), missing.clone(), second.clone()]),
+        Frame::ordinary([second.clone(), missing]),
+        Frame::ordinary([Action::EndTurn]),
+    ]
+    .into_iter();
+    let report = teacher(2)
+        .observed_turn(&mut s, |_, _| frames.next().unwrap())
+        .unwrap();
+    assert_eq!(
+        (report.plans, report.rollbacks, report.cancelled),
+        (3, 2, 1)
+    );
+    assert_eq!(s.taken, [first, second, Action::EndTurn]);
+    assert_eq!(report.recovered, 2);
+}
+
+#[test]
+fn movement_uses_offered_decreasing_steps_only_and_stops_on_partial_progress() {
+    let g = board(A);
+    let unit = warrior(&g, 0);
+    let from = g.units[&unit].pos;
+    let (step, goal) = g
+        .legal_actions(0)
+        .into_iter()
+        .find_map(|a| {
+            let Action::Move { unit: id, to } = a else {
+                return None;
+            };
+            if id != unit {
+                return None;
+            }
+            let goal = g
+                .map
+                .tiles
+                .values()
+                .find(|t| g.wdist(from, t.pos) == 2 && g.wdist(to, t.pos) == 1)?
+                .pos;
+            Some((a, goal))
+        })
+        .unwrap();
+    let request = Action::MoveTo { unit, to: goal };
+    let tail = Action::Research {
+        tech: g.available_techs(0)[0],
+    };
+    let menu = || {
+        vec![
+            vec![Action::EndTurn, step.clone()],
+            vec![tail.clone(), Action::EndTurn],
+        ]
+    };
+    let mut arrived = Script::new(g.clone(), menu());
+    let Action::Move { to, .. } = step else {
+        unreachable!()
+    };
+    let report = teacher(0)
+        .observed_turn(&mut arrived, |_, _| {
+            Frame::ordinary([Action::MoveTo { unit, to }, tail.clone()])
+        })
+        .unwrap();
+    assert_eq!(report.arrivals, 1);
+    assert_eq!(report.rollbacks, 1);
+    assert_eq!(arrived.taken, [step.clone(), Action::EndTurn]);
+    let mut s = Script::new(g, menu());
+    let mut t = teacher(0);
+    let report = t
+        .observed_turn(&mut s, |_, _| {
+            Frame::ordinary([request.clone(), tail.clone()])
+        })
+        .unwrap();
+    assert_eq!(s.taken, [step, Action::EndTurn]);
+    assert_eq!(report.cancelled, 1);
+    assert_eq!(t.coverage.move_to_progress, 1);
+    assert_eq!(report.partial, 1);
+    assert_eq!(executor::MAX_MOVES, 16);
+    assert!(!t.coverage.covered.contains_key("move_to"));
+}
+
+#[test]
+fn move_expansion_does_not_take_a_seventeenth_offered_step() {
+    let mut g = board(B);
+    let unit = warrior(&g, 0);
+    let terrain = g.map.tiles[&g.units[&unit].pos].terrain;
+    // A flat, unobstructed route with enough points for the entire request.
+    for row in 0..=17 {
+        let pos = (4, row);
+        let tile = g.map.tiles.get_mut(&pos).unwrap();
+        *tile = civvis::world::Tile::new(pos);
+        tile.terrain = terrain;
+    }
+    g.units.retain(|id, _| *id == unit);
+    let u = g.units.get_mut(&unit).unwrap();
+    u.pos = (4, 0);
+    u.bonus_moves = 100.;
+    u.moves_left = 100.;
+    let mut g = g.player_decision_view(0);
+    for row in 0..=17 {
+        g.map.tiles.get_mut(&(4, row)).unwrap().terrain = terrain;
+    }
+    let menus = (1..=17)
+        .map(|row| vec![Action::EndTurn, Action::Move { unit, to: (4, row) }])
+        .collect();
+    let mut s = Script::new(g, menus);
+    s.update = |g, a| {
+        if *a == Action::EndTurn {
+            g.current = 1;
+            false
+        } else {
+            apply(g, a)
+        }
+    };
+    let report = teacher(0)
+        .observed_turn(&mut s, |_, _| {
+            Frame::ordinary([Action::MoveTo { unit, to: (4, 17) }])
+        })
+        .unwrap();
+    assert_eq!(report.expansions, 16, "{report:?}");
+    assert_eq!(report.partial, 1);
+    assert_eq!(s.game.units[&unit].pos, (4, 16));
+    assert_eq!(s.taken.last(), Some(&Action::EndTurn));
+}
+
+#[test]
+fn surviving_target_releases_only_the_conditional_reserve() {
+    let (mut g, city, target) = war(board(B));
+    let unit = warrior(&g, 0);
+    let mut other = g.units[&unit].clone();
+    other.pos = g.cities[&city].pos;
+    other.id = 995;
+    g.units.insert(other.id, other);
+    let g = g.player_decision_view(0);
+    let pos = g.units[&target].pos;
+    let attack = Action::Attack { unit, target: pos };
+    let backup = Action::Attack {
+        unit: 995,
+        target: pos,
+    };
+    let ordinary = Action::Research {
+        tech: g.available_techs(0)[0],
+    };
+    let mut s = Script::new(
+        g,
+        vec![
+            vec![attack.clone()],
+            vec![backup.clone()],
+            vec![ordinary.clone(), Action::EndTurn],
+        ],
+    );
+    s.update = |g, a| {
+        if let Action::Attack { unit, .. } = a {
+            if *unit != 995 {
+                // The projected kill instead left a visible survivor.
+                g.units.get_mut(unit).unwrap().attacks_left = 0;
+                return false;
+            }
+        }
+        apply(g, a)
+    };
+    let report = teacher(0)
+        .observed_turn(&mut s, |_, _| {
+            Frame::conditional(
+                vec![
+                    (target, vec![attack.clone()]),
+                    (target, vec![backup.clone()]),
+                ],
+                [ordinary.clone()],
+            )
+        })
+        .unwrap();
+    assert_eq!(s.taken, [attack, backup, Action::EndTurn], "{report:?}");
+    assert_eq!((report.rollbacks, report.cancelled), (1, 1));
+}
+
+fn verify_case(seed: u64, seat: usize, mode: &'static str) {
+    let plan = executor::HANDLER.require().unwrap()(&inputs())
+        .unwrap()
+        .into_iter()
+        .find(|p| p.design.variant == format!("M-{mode}-2-checkpoint"))
+        .unwrap();
+    let key = key(seed, seat);
+    let mut witness = Witness::new(key.clone(), mode);
+    let actual = (plan.run)(&key, &plan.design, &mut witness).unwrap();
+    actual.validate(&key, &plan.design).unwrap();
+    let counts = &actual.ttm_detail.counters;
+    assert_eq!(counts["labels_checked"], actual.coverage.decisions);
+    assert!(counts["ambiguous_labels"] <= counts["labels_checked"]);
+    assert_eq!(witness.decisions, actual.coverage.decisions);
+    assert_eq!(witness.reports, actual.coverage.turns);
+    assert_eq!(witness.terminal, [true; 2]);
+}
+
+#[test]
+fn corrected_case_reports_both_arms_in_order() {
+    verify_case(B, 0, "R");
+}
+
+#[test]
+fn v_case_reports_both_arms_in_order() {
+    verify_case(A, 1, "V");
+}
