@@ -8,7 +8,6 @@ import argparse
 import csv
 import io
 import json
-import math
 import os
 import platform
 import re
@@ -24,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import custody
+from . import custody, gates
 
 HERE = Path(__file__).resolve().parent
 RL = HERE.parents[1]
@@ -38,7 +37,6 @@ ARCHIVE_SHA = "7c54fc74fae908392bdd62fb63fed83613f6062f8ea351ddd43a5cc5c52d324d"
 TRACE_SHA = "76e8571dfc7f757fdb823d9dbe6faa4fcb2d24785d07143325341ee7d0444370"
 CSV_SHA = "825087a91f9589753fe9758932bbe540263a4b58bda206526f1a2b601af34d5c"
 COUNTS_SHA = "89eebcc51dd3129565aaf9d9464d51812a147165a6a19209cadca673b7790133"
-SPLIT_SHA = "5ddbf63969dee66492ece7a56880563c96cd1e35b6b923ce1ed34de4c338ed39"
 HISTORY_SHA = "a969d5d509ed6fb4ad84b79bf9e08ab84f9eec1afe78839dc0ce2589bb5805ea"
 HISTORY_COMMIT = "dac37d07701601445a3973df41c94cad6af4458b"
 HISTORY_BUILD = "529c497d6fd247f3"
@@ -118,12 +116,15 @@ def source(rl, expected):
 
 
 def campaign(root):
-    ledger = custody.Ledger(root)
     if any((root / name).is_symlink() for name in ("split.json", "ledger.jsonl", "exclusions.json")):
         raise ValueError("campaign inputs must be local files")
-    if (ledger.roster.split_hash != SPLIT_SHA
+    # Ledger verifies the policy, evidence, allocation and history. Bind the
+    # approved public roles here and stamp this run's exact split in the spec.
+    ledger = custody.Ledger(root)
+    roles = ledger.roster.document["roles"]
+    if (digest(encode(roles)) != custody.POLICY["approved"]["development_roles_sha256"]
             or ledger.roster.document["confirmation"] != {"state": "HOLD", "digest": None}
-            or ledger.roster.document["roles"]["dev"] != list(SEEDS)):
+            or roles["dev"] != list(SEEDS)):
         raise ValueError("unregistered Task 24 allocation")
     for seed in SEEDS:
         ledger.roster.authorize("dev", seed)
@@ -172,19 +173,11 @@ def valid_key(row):
             and type(row["seat"]) is int and row["seat"] in (0, 1))
 
 
-def validate_summary(value):
-    if (set(value) != {"winner", "verdict", "turn", "score", "power", "cities"}
-            or type(value["turn"]) is not int or not 1 <= value["turn"] <= 251
-            or type(value["verdict"]) is not int or value["verdict"] not in range(5)
-            or (value["winner"] is not None
-                and (type(value["winner"]) is not int or value["winner"] not in (0, 1)))):
-        raise ValueError(f"invalid outcome {value}")
-    for key in ("score", "cities", "power"):
-        vs = value[key]
-        if (type(vs) is not list or len(vs) != 2
-                or any(type(v) is not (float if key == "power" else int) or not math.isfinite(v)
-                       for v in vs)):
-            raise ValueError(f"expected both players at full precision in {key}")
+def validate_summary(value, seat):
+    gates._validate_arm(value, seat, 250, "C")
+    # The archived C study has no stall verdicts and serializes power as f64.
+    if value["verdict"] > 4 or any(type(v) is not float for v in value["power"]):
+        raise ValueError(f"invalid legacy outcome {value}")
 
 
 def index_pairs(rows, *, historical=False, seeds=SEEDS):
@@ -203,8 +196,8 @@ def index_pairs(rows, *, historical=False, seeds=SEEDS):
         if (not valid_key(row) or type(key[2]) is not bool or encode(meta) != encode(header)
                 or key in result or key not in expected):
             raise ValueError(f"invalid legacy key or provenance {key}")
-        validate_summary(row["native"])
-        validate_summary(row["ttm"])
+        validate_summary(row["native"], row["seat"])
+        validate_summary(row["ttm"], row["seat"])
         if set(row["coverage"]) != {"requested", "covered", "produce", "move_to_progress",
                                     "refusals", "decisions", "turns", "capture_fallbacks"}:
             raise ValueError("incomplete legacy coverage")
@@ -220,7 +213,7 @@ def index_cases(rows):
         key = row["condition"], row["seed"], row["seat"]
         if not valid_key(row) or key[0] not in ARMS or key in result:
             raise ValueError(f"unregistered or duplicate case {key}")
-        validate_summary(row["ttm"])
+        validate_summary(row["ttm"], row["seat"])
         result[key] = row
     if len(result) != len(ARMS) * len(SEEDS) * 2:
         raise ValueError("incomplete fog matrix")
@@ -461,7 +454,8 @@ def build(base, out, env, spec):
     src.mkdir()
     files = [HERE / f"baseline_{name}.rs" for name in ("control", "factors", "menu")]
     files.extend([base / "crates/domination/src/menu/order.rs", Path(__file__).resolve(),
-                  HERE / "custody.py", HERE / "legacy_seeds.py", HERE / "allocations.json"])
+                  HERE / "custody.py", HERE / "legacy_seeds.py", HERE / "allocations.json",
+                  HERE / "gates.py", HERE / "gates.json", HERE.parent / "ttm_stats.py"])
     for path in files:
         write(src / path.name, path.read_bytes())
     spec["source_sha256"] = {p.name: file_hash(p) for p in src.iterdir()}
@@ -565,7 +559,7 @@ class Sweep:
             row = json.loads(run.stdout)
             if not valid_key(row) or (row["condition"], row["seed"], row["seat"]) != (arm, seed, seat):
                 raise ValueError("unexpected physical game key")
-            validate_summary(row["ttm"])
+            validate_summary(row["ttm"], seat)
             rows.append(row)
         subdir = self.out / "driver" / ("turn137" if detail else arm)
         subdir.mkdir(parents=True, exist_ok=True)
@@ -630,7 +624,7 @@ def main():
     if any(k.startswith(("CIVVIS_", "CARGO_PROFILE_", "CARGO_TARGET_", "CARGO_BUILD_RUST"))
            or k in ("RUSTC", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "RUSTFLAGS",
                     "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_TARGET", "RUSTUP_TOOLCHAIN")
-           for k in os.environ):
+           for k in os.environ if k != "CARGO_TARGET_DIR"):  # build() always overrides this path.
         raise ValueError("unset simulator and compiler overrides")
     if not args.base.is_absolute():
         raise ValueError("absolute BASE_RL required")

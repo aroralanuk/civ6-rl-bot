@@ -53,6 +53,33 @@ def test_production_only(tmp_path):
     assert (tmp_path / "ledger.jsonl").read_bytes() == before
 
 
+def test_controls_only_split_cannot_arm_baseline(tmp_path, monkeypatch):
+    def unavailable(*args):
+        raise OSError("no source history")
+
+    monkeypatch.setattr(custody.legacy, "inventory", unavailable)
+    document = custody.prepare(tmp_path)
+    assert document["roles"]["dev"] == list(b.SEEDS)
+    assert not document["roles"]["pilot"]
+    with pytest.raises(ValueError, match="unregistered Task 24 allocation"):
+        b.campaign(tmp_path)
+
+
+def test_local_campaign_inputs_checked_before_read(tmp_path):
+    (tmp_path / "ledger.jsonl").symlink_to(tmp_path / "missing")
+    with pytest.raises(ValueError, match="local files"):
+        b.campaign(tmp_path)
+
+
+@pytest.mark.parametrize("key", ["CARGO_TARGET_DIR", "CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS"])
+def test_isolate_target_directory_but_refuse_target_flags(tmp_path, monkeypatch, key):
+    monkeypatch.setattr(sys, "argv", ["baseline", "--base", "relative", "--root", str(tmp_path)])
+    monkeypatch.setattr(b.os, "environ", {key: "inherited"})
+    expected = "absolute BASE_RL" if key == "CARGO_TARGET_DIR" else "compiler overrides"
+    with pytest.raises(ValueError, match=expected):
+        b.main()
+
+
 def test_optional_archive_fails_closed(tmp_path, monkeypatch):
     folder = tmp_path / "diagnosis"
     assert b.archive(folder) is None
@@ -97,6 +124,18 @@ def test_require_every_mode_map_and_seat_once():
 def test_full_summary_required(field):
     rows = pairs()
     del rows[-1]["native"][field]
+    with pytest.raises(ValueError):
+        b.index_pairs(rows)
+
+
+@pytest.mark.parametrize("bad", [
+    {"turn": 250}, {"winner": 1}, {"winner": 0, "verdict": 0},
+    {"winner": 1, "verdict": 1}, {"verdict": 5}, {"power": [35, 45]},
+])
+def test_invalid_terminal_at_teacher_seat_one(bad):
+    rows = pairs()
+    assert rows[-1]["seat"] == 1
+    rows[-1]["native"].update(bad)
     with pytest.raises(ValueError):
         b.index_pairs(rows)
 

@@ -16,6 +16,7 @@ python - "$root" <<'PY'
 from pathlib import Path
 import sys
 
+from scripts.av2 import baseline
 from scripts.av2.custody import Ledger
 
 root = Path(sys.argv[1])
@@ -23,6 +24,8 @@ ledger = Ledger(root)
 if not all(ledger.roster.document["roles"].values()):
     raise SystemExit((root / "exposure.md").read_text())
 ledger.reconcile()
+if baseline.campaign(root).roster.split_hash != ledger.roster.split_hash:
+    raise SystemExit("Task 24 must bind the reviewed campaign before creating games")
 PY
 cargo build --locked -p civvis-ttm --features v2-lab --bin v2lab
 lab init
