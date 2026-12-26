@@ -1,0 +1,537 @@
+//! Plan factories are pure. The parent and every worker independently resolve
+//! the same inputs. Only the worker calls run(case, design, sink), after checks.
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io::{self, BufWriter, Write};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use civvis_env::config::{EnvConfig, SeatKind};
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use super::protocol::*;
+use super::{handler, Result, COMMANDS};
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Protocol {
+    pub schema: String,
+    pub base: String,
+    pub pin: String,
+    pub initializer: BuildStamp,
+    pub records: Vec<String>,
+    pub commands: Vec<String>,
+}
+
+impl Protocol {
+    pub fn new(initializer: BuildStamp) -> Self {
+        Self {
+            schema: "av2.protocol/1".into(),
+            base: BASE.into(),
+            pin: PIN.into(),
+            initializer,
+            records: [
+                "av2.split/1",
+                "av2.run/1",
+                "av2.case/1",
+                OUTCOME,
+                EVENT,
+                SAMPLE,
+            ]
+            .map(String::from)
+            .into(),
+            commands: COMMANDS.iter().map(|(s, _)| s.to_string()).collect(),
+        }
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        self.initializer.validate()?;
+        if digest(self)? != digest(&Self::new(self.initializer.clone()))? {
+            return Err("unknown lab protocol".into());
+        }
+        Ok(())
+    }
+}
+
+pub struct Inputs {
+    pub root: PathBuf,
+    pub command: String,
+    pub workers: usize,
+    pub split: Split,
+    pub protocol: Protocol,
+}
+
+pub type Run = fn(&CaseKey, &Design, &mut dyn TraceSink) -> Result<Outcome>;
+
+pub struct Plan {
+    pub seeds: Vec<u64>,
+    pub design: Design,
+    /// Digests of dependencies specific to this command (including any wheel).
+    pub inputs_sha256: BTreeMap<String, String>,
+    pub run: Run,
+}
+
+impl Inputs {
+    pub fn resolve(&self, build: BuildStamp, plan: Plan) -> Result<RunSpec> {
+        self.protocol.validate()?;
+        let Plan {
+            seeds,
+            design,
+            inputs_sha256,
+            ..
+        } = plan;
+        let spec = RunSpec {
+            schema: "av2.run/1".into(),
+            build_sha256: digest(&build)?,
+            executor_sha256: digest(&(&build.repo_commit, &design.executor, &design.settings))?,
+            build,
+            command: self.command.clone(),
+            workers: self.workers,
+            protocol_sha256: digest(&self.protocol)?,
+            split_sha256: digest(&self.split)?,
+            inputs_sha256,
+            design_sha256: digest(&design)?,
+            seed_plan_sha256: digest(&(&seeds, &design.study, &design.modes, &design.config))?,
+            seeds,
+            design,
+        };
+        spec.validate(&self.split)?;
+        Ok(spec)
+    }
+}
+
+/// Owned facts only. Neither callbacks nor samples can see a mutable simulator.
+pub trait TraceSink {
+    fn begin(&mut self, key: &CaseKey) -> Result<()>;
+    fn event(&mut self, event: &Event) -> Result<()>;
+    fn sample(&mut self, sample: &DecisionSample) -> Result<()>;
+}
+
+impl TraceSink for io::Sink {
+    fn begin(&mut self, _: &CaseKey) -> Result<()> {
+        Ok(())
+    }
+    fn event(&mut self, _: &Event) -> Result<()> {
+        Ok(())
+    }
+    fn sample(&mut self, _: &DecisionSample) -> Result<()> {
+        Ok(())
+    }
+}
+
+fn line(mut writer: impl Write, record: &impl Serialize) -> Result<()> {
+    serde_json::to_writer(&mut writer, record)?;
+    writer.write_all(b"\n")?;
+    Ok(())
+}
+
+struct Files {
+    current: Option<CaseKey>,
+    uses: File,
+    events: BufWriter<File>,
+    samples: BufWriter<File>,
+}
+
+impl TraceSink for Files {
+    fn begin(&mut self, key: &CaseKey) -> Result<()> {
+        self.current = Some(key.clone());
+        line(&mut self.uses, key)?;
+        self.uses.sync_data()?;
+        Ok(())
+    }
+    fn event(&mut self, event: &Event) -> Result<()> {
+        if event.schema != EVENT
+            || self.current.as_ref() != Some(&event.key)
+            || event.index.is_some_and(|i| i >= event.prefix_len)
+        {
+            return Err("invalid event key or index".into());
+        }
+        line(&mut self.events, event)
+    }
+    fn sample(&mut self, sample: &DecisionSample) -> Result<()> {
+        if self.current.as_ref() != Some(&sample.key) {
+            return Err("sample for wrong case".into());
+        }
+        sample.validate()?;
+        line(&mut self.samples, sample)
+    }
+}
+
+pub fn run_map(
+    spec: &RunSpec,
+    split: &Split,
+    seed: u64,
+    run: Run,
+    sink: &mut dyn TraceSink,
+) -> Result<Vec<u8>> {
+    let mut rows = vec![];
+    let run_sha256 = digest(spec)?;
+    for key in spec.keys(split, seed)? {
+        key.authorize(split)?;
+        sink.begin(&key)?;
+        let outcome = run(&key, &spec.design, sink)?;
+        outcome.validate(&key, &spec.design)?;
+        line(
+            &mut rows,
+            &OutcomeRow {
+                schema: OUTCOME.into(),
+                key,
+                variant: spec.design.variant.clone(),
+                executor: spec.design.executor.clone(),
+                run_sha256: run_sha256.clone(),
+                outcome,
+            },
+        )?;
+    }
+    Ok(rows)
+}
+
+pub fn validate_shard(spec: &RunSpec, split: &Split, seed: u64, bytes: &[u8]) -> Result<()> {
+    let mut lines = std::str::from_utf8(bytes)?.lines();
+    let expected = digest(spec)?;
+    for key in spec.keys(split, seed)? {
+        let row: OutcomeRow = serde_json::from_str(lines.next().ok_or("partial map shard")?)?;
+        if row.schema != OUTCOME
+            || row.key != key
+            || row.run_sha256 != expected
+            || row.variant != spec.design.variant
+            || row.executor != spec.design.executor
+        {
+            return Err(format!("mismatched shard for {key:?}").into());
+        }
+        row.outcome.validate(&key, &spec.design)?;
+    }
+    if lines.next().is_some() || !bytes.ends_with(b"\n") {
+        return Err("extra or unterminated row".into());
+    }
+    Ok(())
+}
+
+fn checksums(dir: &Path) -> Result<Vec<u8>> {
+    use sha2::{Digest, Sha256};
+    let mut sums = BTreeMap::new();
+    for name in [
+        "outcomes.jsonl",
+        "uses.jsonl",
+        "events.jsonl",
+        "samples.jsonl",
+    ] {
+        let mut hash = Sha256::new();
+        io::copy(&mut File::open(dir.join(name))?, &mut hash)?;
+        sums.insert(name, format!("{:x}", hash.finalize()));
+    }
+    Ok(serde_json::to_vec(&sums)?)
+}
+
+/// An interrupted attempt retains its use ledger. Never silently rerun a
+/// partially consumed map. A directory rename publishes all streams together.
+pub fn publish_map(dir: &Path, spec: &RunSpec, split: &Split, seed: u64, run: Run) -> Result<()> {
+    spec.keys(split, seed)?;
+    let ready = dir.join(seed.to_string());
+    let tmp = dir.join(format!("{seed}.partial"));
+    // Claim first. Another writer could otherwise publish between the
+    // existence check and our acquisition of the partial directory.
+    fs::create_dir(&tmp)?;
+    if ready.try_exists()? {
+        fs::remove_dir(&tmp)?;
+        return Err("map already published".into());
+    }
+    let mut sink = Files {
+        current: None,
+        uses: File::create_new(tmp.join("uses.jsonl"))?,
+        events: BufWriter::new(File::create_new(tmp.join("events.jsonl"))?),
+        samples: BufWriter::new(File::create_new(tmp.join("samples.jsonl"))?),
+    };
+    let bytes = run_map(spec, split, seed, run, &mut sink)?;
+    sink.events.flush()?;
+    sink.samples.flush()?;
+    validate_shard(spec, split, seed, &bytes)?;
+    fs::write(tmp.join("outcomes.jsonl"), bytes)?;
+    fs::write(tmp.join("sha256.json"), checksums(&tmp)?)?;
+    fs::rename(tmp, ready)?;
+    Ok(())
+}
+
+pub fn resume_map(dir: &Path, spec: &RunSpec, split: &Split, seed: u64) -> Result<Vec<u8>> {
+    let map = dir.join(seed.to_string());
+    let bytes = fs::read(map.join("outcomes.jsonl"))?;
+    validate_shard(spec, split, seed, &bytes)?;
+    if fs::read(map.join("sha256.json"))? != checksums(&map)? {
+        return Err("modified map artifact".into());
+    }
+    Ok(bytes)
+}
+
+/// Replay the CLI in each process, binding private worker arguments to an
+/// already published parent specification. No caller can supply a raw case.
+pub fn dispatch(input: Inputs, worker: Option<(String, u64)>) -> Result<()> {
+    let build = BuildStamp::current()?;
+    build.validate()?;
+    input.protocol.validate()?;
+    let plans = handler(&input.command)?.require()?(&input)?;
+    if plans.is_empty() {
+        return Err("empty lab handler".into());
+    }
+    let mut runs = BTreeMap::new();
+    for plan in plans {
+        let run = plan.run;
+        let spec = input.resolve(build.clone(), plan)?;
+        if runs.insert(digest(&spec)?, (spec, run)).is_some() {
+            return Err("duplicate plan".into());
+        }
+    }
+    let root = input.root.join(&input.command);
+    if let Some((id, seed)) = worker {
+        let (spec, run) = runs.get(&id).ok_or("unknown or stale worker plan")?;
+        let dir = root.join(id);
+        if fs::read(dir.join("run.json"))? != serde_json::to_vec(spec)? {
+            return Err("worker stamp differs from parent".into());
+        }
+        return publish_map(&dir, spec, &input.split, seed, *run);
+    }
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(input.workers)
+        .build()?;
+    for (id, (spec, _)) in runs {
+        let dir = root.join(&id);
+        fs::create_dir_all(&dir)?;
+        let manifest = dir.join("run.json");
+        let bytes = serde_json::to_vec(&spec)?;
+        if manifest.try_exists()? {
+            if fs::read(&manifest)? != bytes {
+                return Err("stale run manifest".into());
+            }
+        } else {
+            File::create_new(&manifest)?.write_all(&bytes)?;
+        }
+        let shards = pool.install(|| {
+            spec.seeds
+                .par_iter()
+                .map(|&seed| -> Result<_> {
+                    if !dir.join(seed.to_string()).try_exists()? {
+                        let status = Command::new(std::env::current_exe()?)
+                            .arg(&input.command)
+                            .arg("--root")
+                            .arg(&input.root)
+                            .arg("--workers")
+                            .arg(input.workers.to_string())
+                            .arg("--worker")
+                            .arg(&id)
+                            .arg(seed.to_string())
+                            .status()?;
+                        if !status.success() {
+                            return Err(format!("worker {seed} exited {status}").into());
+                        }
+                    }
+                    resume_map(&dir, &spec, &input.split, seed)
+                })
+                .collect::<Result<Vec<_>>>()
+        })?;
+        let mut stdout = io::stdout().lock();
+        for shard in shards {
+            stdout.write_all(&shard)?;
+        }
+    }
+    Ok(())
+}
+
+// Synthetic, game-free records. Never use the fixture allowlist as a campaign split.
+pub fn fixture(build: BuildStamp) -> Result<(Split, RunSpec)> {
+    let input = Inputs {
+        root: PathBuf::new(),
+        command: "controls".into(),
+        workers: 1,
+        protocol: Protocol::new(build.clone()),
+        split: Split {
+            schema: "av2.split/1".into(),
+            base: BASE.into(),
+            pin: PIN.into(),
+            roles: Roles {
+                engineering: vec![778000],
+                ..Default::default()
+            },
+            confirmation: Confirmation {
+                state: "HOLD".into(),
+                digest: None,
+            },
+            policy_sha256: sha256(b"synthetic policy"),
+            exclusions_sha256: sha256(b"synthetic exclusions"),
+        },
+    };
+    let mut config = EnvConfig::micro_duel();
+    config.max_turns = 3;
+    config.seats = vec![SeatKind::Learner, SeatKind::Basic, SeatKind::Basic];
+    let spec = input.resolve(
+        build,
+        Plan {
+            seeds: input.split.roles.engineering.clone(),
+            inputs_sha256: BTreeMap::new(),
+            design: Design {
+                study: Study::Engineering,
+                config,
+                modes: vec![false, true],
+                arms: ["native-fixture".into(), "ttm-fixture".into()],
+                variant: "synthetic".into(),
+                executor: "fixture".into(),
+                profile: "fixture".into(),
+                contract: civvis_env::manifest::CONTRACT.into(),
+                encoder: "fixture".into(),
+                vocabulary: vec!["none".into()],
+                settings: BTreeMap::new(),
+            },
+            run: |_, _, _| Ok(Outcome::example()),
+        },
+    )?;
+    Ok((input.split, spec))
+}
+
+impl Outcome {
+    pub fn example() -> Self {
+        let summary = Summary {
+            winner: None,
+            turn: 4,
+            verdict: 2,
+            score: [1, 1],
+            cities: [1, 1],
+            power: [1.5, 1.5],
+        };
+        let arm = |id: &str| Arm {
+            id: id.into(),
+            victory_type: "none".into(),
+            end_cause: "turn_cap".into(),
+            military_provenance: "none".into(),
+            alive: [true; 2],
+            turns: 3,
+            growth: [0; 2],
+            spend: [0; 2],
+            branching: vec![],
+            overflows: 0,
+            caps: 0,
+            replans: 0,
+            cpu_ns: 0,
+            wall_ns: 0,
+            counters: BTreeMap::new(),
+            snapshots: HORIZONS.map(|horizon| Snapshot {
+                horizon,
+                at_risk: false,
+                terminal: true,
+                alive: [true; 2],
+                score: summary.score,
+                cities: summary.cities,
+                power: summary.power,
+                growth: [0; 2],
+                spend: [0; 2],
+            }),
+        };
+        Self {
+            native_detail: arm("native-fixture"),
+            ttm_detail: arm("ttm-fixture"),
+            native: summary.clone(),
+            ttm: summary,
+            coverage: Coverage::default(),
+        }
+    }
+}
+
+impl Event {
+    pub fn example(key: CaseKey) -> Self {
+        let digests = || Digests {
+            game: sha256(b"game"),
+            log: sha256(b"log"),
+            visible: sha256(b"visible"),
+        };
+        Self {
+            schema: EVENT.into(),
+            seat: key.seat,
+            key,
+            arm: "ttm-fixture".into(),
+            sequence: 0,
+            turn: 1,
+            decision: 0,
+            plan: Some(0),
+            frame: Some(0),
+            parent: None,
+            order_offset: 0,
+            source: Source::Proposal,
+            origin: Origin::Observed,
+            action: Some(civvis::game::Action::EndTurn),
+            prefix_len: 2,
+            index: Some(0),
+            full_rank: Some(0),
+            refused: None,
+            error: None,
+            before: digests(),
+            after: digests(),
+            units: vec![],
+            queues: vec![],
+            resources: vec![],
+            captures: vec![],
+            status: "pending".into(),
+            end_cause: None,
+        }
+    }
+}
+
+impl DecisionSample {
+    pub fn example(key: CaseKey) -> Self {
+        Self {
+            schema: SAMPLE.into(),
+            key,
+            step: 0,
+            chosen: 0,
+            intervention: false,
+            refused: false,
+            synthetic: true,
+            terminal: false,
+            inputs: PublicTensors {
+                spatial: vec![0.],
+                global: vec![0.],
+                cand_feats: vec![0., 1.],
+                cand_kind: vec![0, 1],
+                cand_id: vec![0, 0],
+                cand_tiles: vec![[-1; 4]; 2],
+                mask: vec![true, true],
+                count: 2,
+            },
+        }
+    }
+}
+
+pub fn init(root: &Path) -> Result<()> {
+    let build = BuildStamp::current()?;
+    build.validate()?;
+    let (split, spec) = fixture(build.clone())?;
+    let seed = spec.seeds[0];
+    let key = spec.keys(&split, seed)?[0].clone();
+    let good = run_map(
+        &spec,
+        &split,
+        seed,
+        |_, _, _| Ok(Outcome::example()),
+        &mut io::sink(),
+    )?;
+    validate_shard(&spec, &split, seed, &good)?;
+    let bad = &good[..good.iter().position(|&b| b == b'\n').unwrap() + 1];
+    let protocol = root.join("protocol.json");
+    let dir = root.join("fixtures");
+    if protocol.try_exists()? {
+        return Err("protocol already initialized".into());
+    }
+    fs::create_dir_all(root)?;
+    fs::create_dir(&dir)?;
+    fs::write(dir.join("split.json"), serde_json::to_vec_pretty(&split)?)?;
+    fs::write(dir.join("run.json"), serde_json::to_vec_pretty(&spec)?)?;
+    fs::write(dir.join("good.jsonl"), &good)?;
+    fs::write(dir.join("bad.jsonl"), bad)?;
+    line(
+        File::create_new(dir.join("event.jsonl"))?,
+        &Event::example(key.clone()),
+    )?;
+    line(
+        File::create_new(dir.join("sample.jsonl"))?,
+        &DecisionSample::example(key),
+    )?;
+    File::create_new(protocol)?.write_all(&serde_json::to_vec_pretty(&Protocol::new(build))?)?;
+    Ok(())
+}

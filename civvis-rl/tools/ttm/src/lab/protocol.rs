@@ -1,0 +1,755 @@
+//! Stable wire types. All digests of records use compact serde_json in field
+//! order, sorted maps, no trailing newline. JSONL files do end in a newline.
+use std::collections::{BTreeMap, BTreeSet};
+use std::{env, fs};
+
+use civvis::game::Action;
+use civvis::rules::Rules;
+use civvis_env::config::{EnvConfig, SeatKind, SeatKind::*};
+use civvis_env::manifest::CIVVIS_COMMIT;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use super::Result;
+
+pub const BASE: &str = "f5f79281e73f58de9de0bd2375b855b87bd73bd2";
+pub const PIN: &str = "0e087d42e7e21ccba2bf941a528bf305fc9da50f";
+pub const OUTCOME: &str = "av2.outcome/1";
+pub const EVENT: &str = "av2.event/1";
+pub const SAMPLE: &str = "av2.sample/1";
+
+pub fn sha256(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+pub fn digest(value: &impl Serialize) -> Result<String> {
+    Ok(sha256(&serde_json::to_vec(value)?))
+}
+
+fn hex(value: &str, len: usize) -> bool {
+    value.len() == len
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Split {
+    pub schema: String,
+    pub base: String,
+    pub pin: String,
+    pub roles: Roles,
+    pub confirmation: Confirmation,
+    pub exclusions_sha256: String,
+    pub policy_sha256: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Roles {
+    pub dev: Vec<u64>,
+    pub calibration: Vec<u64>,
+    pub engineering: Vec<u64>,
+    pub screen1: Vec<u64>,
+    pub screen2: Vec<u64>,
+    pub extension: Vec<u64>,
+    pub pilot: Vec<u64>,
+    pub stress: Vec<u64>,
+    pub fit: Vec<u64>,
+    pub tune: Vec<u64>,
+    pub r#final: Vec<u64>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Confirmation {
+    pub state: String,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub digest: Option<String>,
+}
+
+fn ordered(seeds: &[u64]) -> bool {
+    seeds.windows(2).all(|w| w[0] < w[1])
+}
+
+impl Split {
+    pub fn parse(bytes: &[u8]) -> Result<Self> {
+        let split: Self = serde_json::from_slice(bytes)?;
+        split.validate()?;
+        Ok(split)
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        if self.schema != "av2.split/1"
+            || self.base != BASE
+            || self.pin != PIN
+            || !hex(&self.exclusions_sha256, 64)
+            || !hex(&self.policy_sha256, 64)
+        {
+            return Err("unknown or unpinned split".into());
+        }
+        match (self.confirmation.state.as_str(), &self.confirmation.digest) {
+            ("HOLD", None) => (),
+            ("SEALED", Some(d)) if hex(d, 64) => (),
+            _ => return Err("invalid confirmation commitment".into()),
+        }
+        use Study::*;
+        let mut seen = BTreeSet::new();
+        for study in [
+            A,
+            D,
+            Engineering,
+            Screen1,
+            Screen2,
+            Extension,
+            PilotA,
+            Stress,
+            Fit,
+            Tune,
+            Final,
+        ] {
+            let ids = study.maps(&self.roles);
+            if !ordered(ids)
+                || ids
+                    .iter()
+                    .any(|&id| !study.in_range(id) || !seen.insert(id))
+            {
+                return Err(
+                    format!("unsorted, overlapping or out-of-role maps for {study:?}").into(),
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+pub enum Study {
+    A,
+    B,
+    C,
+    D,
+    #[serde(rename = "H-A")]
+    ConfirmationA,
+    #[serde(rename = "H-C")]
+    ConfirmationC,
+    #[serde(rename = "pilot-A")]
+    PilotA,
+    #[serde(rename = "pilot-C")]
+    PilotC,
+    #[serde(rename = "screen1")]
+    Screen1,
+    #[serde(rename = "screen2")]
+    Screen2,
+    #[serde(rename = "extension")]
+    Extension,
+    #[serde(rename = "stress")]
+    Stress,
+    #[serde(rename = "engineering")]
+    Engineering,
+    #[serde(rename = "fit")]
+    Fit,
+    #[serde(rename = "tune")]
+    Tune,
+    #[serde(rename = "final")]
+    Final,
+}
+
+impl Study {
+    fn in_range(self, seed: u64) -> bool {
+        use Study::*;
+        match self {
+            A | B | C => (10000..10050).contains(&seed),
+            ConfirmationA | ConfirmationC => (800000..900000).contains(&seed),
+            D => (300000..300200).contains(&seed),
+            Engineering => {
+                (100000..1000000).contains(&seed)
+                    && !(300000..300200).contains(&seed)
+                    && !(760000..778000).contains(&seed)
+                    && !(800000..900000).contains(&seed)
+            }
+            Screen1 | Screen2 | Extension | PilotA | PilotC | Stress => {
+                (760000..770000).contains(&seed)
+            }
+            Fit => (770000..774000).contains(&seed),
+            Tune => (774000..776000).contains(&seed),
+            Final => (776000..778000).contains(&seed),
+        }
+    }
+
+    fn maps(self, r: &Roles) -> &[u64] {
+        match self {
+            Self::A | Self::B | Self::C => &r.dev,
+            Self::D => &r.calibration,
+            // The public split never contains a roster. A commitment is not
+            // an authorization, even after the custodian marks it SEALED.
+            Self::ConfirmationA | Self::ConfirmationC => &[],
+            Self::PilotA | Self::PilotC => &r.pilot,
+            Self::Screen1 => &r.screen1,
+            Self::Screen2 => &r.screen2,
+            Self::Extension => &r.extension,
+            Self::Stress => &r.stress,
+            Self::Engineering => &r.engineering,
+            Self::Fit => &r.fit,
+            Self::Tune => &r.tune,
+            Self::Final => &r.r#final,
+        }
+    }
+
+    fn replicates(self, opp: SeatKind) -> u64 {
+        match (opp, self) {
+            (Basic, _) => 1,
+            (Random, Self::Screen1) => 2,
+            (Random, _) => 6,
+            _ => 0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CaseKey {
+    pub study: Study,
+    pub seed: u64,
+    pub seat: usize,
+    pub fog_honest: bool,
+    pub replicate: u64,
+    pub opponent_seed_salt: u64,
+    pub opp: SeatKind,
+    pub free_cities: SeatKind,
+    pub max_turns: u32,
+}
+
+impl CaseKey {
+    fn salt(&self) -> u64 {
+        if self.opp == Basic {
+            return 0;
+        }
+        let domain = match self.study {
+            Study::A => return self.replicate,
+            Study::PilotA => 0xb2_u64,
+            Study::ConfirmationA => 0xb3,
+            _ => 0xb1,
+        };
+        // Disjoint maps, seat bit and replicate nibble guarantee distinct C5
+        // words across new cases. Only modes/variants intentionally pair.
+        let word = (domain << 56) | (self.seed << 8) | ((self.seat as u64) << 4) | self.replicate;
+        word ^ self.seed ^ (1 - self.seat as u64)
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        let matchup = (self.opp, self.max_turns);
+        let valid = match self.study {
+            Study::A | Study::PilotA | Study::ConfirmationA => matchup == (Random, 100),
+            Study::B => matchup == (Basic, 100),
+            Study::C | Study::D | Study::PilotC | Study::ConfirmationC => matchup == (Basic, 250),
+            Study::Engineering => (1..=250).contains(&self.max_turns),
+            _ => matches!(matchup, (Random, 100) | (Basic, 250)),
+        };
+        if !valid
+            || !self.study.in_range(self.seed)
+            || self.seat > 1
+            || self.free_cities != Basic
+            || self.replicate >= self.study.replicates(self.opp)
+            || self.opponent_seed_salt != self.salt()
+        {
+            return Err("invalid matchup, seat, replicate or C5 salt".into());
+        }
+        Ok(())
+    }
+
+    /// Validate membership again at the constructor boundary, including resume.
+    pub fn authorize(&self, split: &Split) -> Result<()> {
+        self.validate()?;
+        if self
+            .study
+            .maps(&split.roles)
+            .binary_search(&self.seed)
+            .is_err()
+        {
+            return Err("map not allocated to study".into());
+        }
+        Ok(())
+    }
+
+    /// Resolve the teacher-first template without constructing a game.
+    pub fn config(&self, design: &Design) -> Result<EnvConfig> {
+        self.validate()?;
+        let mut cfg = design.config.clone();
+        if cfg.seats.len() != 3
+            || cfg.seats[1..] != [self.opp, self.free_cities]
+            || cfg.max_turns != self.max_turns
+            || design.study != self.study
+        {
+            return Err("case and design disagree".into());
+        }
+        cfg.seats.swap(0, self.seat);
+        cfg.opponents_fog_honest = self.fog_honest;
+        cfg.opponent_seed_salt = self.opponent_seed_salt;
+        Ok(cfg)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct BuildStamp {
+    pub repo_commit: String,
+    pub clean: bool,
+    pub civvis_commit: String,
+    pub submodule_clean: bool,
+    pub cargo_lock_sha256: String,
+    pub civvis_lock_sha256: String,
+    pub scripts_config_sha256: String,
+    pub binary_sha256: String,
+    pub rustc: String,
+    pub platform: String,
+    pub profile: String,
+    pub rustflags: String,
+    pub features: Vec<String>,
+    pub rules_fingerprint: String,
+}
+
+impl BuildStamp {
+    pub fn current() -> Result<Self> {
+        if env::vars_os().any(|(k, _)| k.as_encoded_bytes().starts_with(b"CIVVIS_")) {
+            return Err("unset CIVVIS_ overrides for lab provenance".into());
+        }
+        Ok(Self {
+            repo_commit: env!("AV2_REVISION").into(),
+            clean: env!("AV2_CLEAN") == "true",
+            civvis_commit: env!("AV2_PIN").into(),
+            submodule_clean: env!("AV2_SUB_CLEAN") == "true",
+            cargo_lock_sha256: sha256(include_bytes!("../../../../Cargo.lock")),
+            civvis_lock_sha256: sha256(include_bytes!(
+                "../../../../../third_party/CIVVIS/Cargo.lock"
+            )),
+            scripts_config_sha256: sha256(include_bytes!(concat!(env!("OUT_DIR"), "/av2-inputs"))),
+            binary_sha256: sha256(&fs::read(env::current_exe()?)?),
+            rustc: env!("AV2_RUSTC").into(),
+            platform: env!("AV2_TARGET").into(),
+            profile: env!("AV2_PROFILE").into(),
+            rustflags: env!("AV2_CARGO_ENCODED_RUSTFLAGS").into(),
+            features: vec![
+                "v2-lab".into(),
+                "civvis-domination/testing".into(),
+                "civvis/closed-experiments".into(),
+            ],
+            rules_fingerprint: Rules::shared().source_fingerprint().into(),
+        })
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        if !self.clean
+            || !self.submodule_clean
+            || !hex(&self.repo_commit, 40)
+            || self.civvis_commit != PIN
+            || CIVVIS_COMMIT != PIN
+            || [
+                &self.cargo_lock_sha256,
+                &self.civvis_lock_sha256,
+                &self.binary_sha256,
+                &self.scripts_config_sha256,
+            ]
+            .iter()
+            .any(|s| !hex(s, 64))
+            || self.scripts_config_sha256 == sha256(b"")
+            || self.rules_fingerprint.is_empty()
+            || self.platform.is_empty()
+            || self.rustc.is_empty()
+            || !self.features.iter().any(|f| f == "v2-lab")
+        {
+            return Err("dirty, incomplete or unpinned lab build".into());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Design {
+    pub study: Study,
+    /// Teacher in slot zero. CaseKey resolves the swap, mode and salt.
+    pub config: EnvConfig,
+    pub modes: Vec<bool>,
+    /// Expected native and through-interface arm IDs, in summary order.
+    pub arms: [String; 2],
+    pub variant: String,
+    pub executor: String,
+    pub profile: String,
+    pub contract: String,
+    pub encoder: String,
+    pub vocabulary: Vec<String>,
+    pub settings: BTreeMap<String, serde_json::Value>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunSpec {
+    pub schema: String,
+    pub build: BuildStamp,
+    pub build_sha256: String,
+    pub executor_sha256: String,
+    pub command: String,
+    pub workers: usize,
+    pub protocol_sha256: String,
+    pub split_sha256: String,
+    pub inputs_sha256: BTreeMap<String, String>,
+    pub design: Design,
+    pub design_sha256: String,
+    pub seeds: Vec<u64>,
+    pub seed_plan_sha256: String,
+}
+
+impl RunSpec {
+    pub fn validate(&self, split: &Split) -> Result<()> {
+        self.build.validate()?;
+        split.validate()?;
+        let d = &self.design;
+        if self.schema != "av2.run/1"
+            || self.workers == 0
+            || !hex(&self.protocol_sha256, 64)
+            || self.build_sha256 != digest(&self.build)?
+            || self.executor_sha256 != digest(&(&self.build.repo_commit, &d.executor, &d.settings))?
+            || self.split_sha256 != digest(split)?
+            || self.design_sha256 != digest(d)?
+            || self.seed_plan_sha256 != digest(&(&self.seeds, &d.study, &d.modes, &d.config))?
+            || self
+                .inputs_sha256
+                .iter()
+                .any(|(k, v)| k.is_empty() || !hex(v, 64))
+            || self.seeds.is_empty()
+            || !ordered(&self.seeds)
+            || self
+                .seeds
+                .iter()
+                .any(|id| d.study.maps(&split.roles).binary_search(id).is_err())
+            || !matches!(d.modes.as_slice(), [true] | [false] | [false, true])
+            || !matches!(
+                d.config.seats.as_slice(),
+                [Learner | Advanced, Basic | Random, Basic]
+            )
+            || d.config.max_decisions != 0
+            || d.arms.iter().any(String::is_empty)
+            || d.config.opponent_seed_salt != 0
+            || [&d.variant, &d.executor, &d.profile, &d.contract, &d.encoder]
+                .iter()
+                .any(|s| s.is_empty())
+        {
+            return Err("incomplete, stale or unauthorized run specification".into());
+        }
+        // A valid digest never grants access to another command's panel.
+        use Study::*;
+        let allowed = match (self.command.as_str(), d.study) {
+            (
+                "controls" | "reference" | "causes" | "executor" | "interventions",
+                C | Engineering,
+            ) => true,
+            ("interventions" | "screen", Screen1) => d.modes == [true],
+            ("screen", Screen2 | Extension | Stress) => true,
+            ("samples" | "scenarios", Fit | Tune)
+            | ("samples-final" | "scenarios-final", Final) => d.modes == [true],
+            ("registered", A | B | C | D) | ("pilot", PilotA | PilotC) => d.modes == [false, true],
+            _ => false,
+        };
+        if !allowed {
+            return Err("study or modes unavailable for this command".into());
+        }
+        self.map_keys(split, self.seeds[0])?;
+        Ok(())
+    }
+
+    pub fn keys(&self, split: &Split, seed: u64) -> Result<Vec<CaseKey>> {
+        self.validate(split)?;
+        self.map_keys(split, seed)
+    }
+
+    pub(super) fn map_keys(&self, split: &Split, seed: u64) -> Result<Vec<CaseKey>> {
+        if self.seeds.binary_search(&seed).is_err() {
+            return Err("unexpected worker map".into());
+        }
+        let d = &self.design;
+        let opp = d.config.seats[1];
+        let mut keys = vec![];
+        for &fog_honest in &d.modes {
+            for seat in 0..2 {
+                for replicate in 0..d.study.replicates(opp) {
+                    let mut key = CaseKey {
+                        study: d.study,
+                        seed,
+                        seat,
+                        fog_honest,
+                        replicate,
+                        opponent_seed_salt: 0,
+                        opp,
+                        free_cities: Basic,
+                        max_turns: d.config.max_turns,
+                    };
+                    key.opponent_seed_salt = key.salt();
+                    key.authorize(split)?;
+                    keys.push(key);
+                }
+            }
+        }
+        Ok(keys)
+    }
+}
+
+// Task 16 fields retain their wire names and teacher-first array order.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Summary {
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub winner: Option<usize>,
+    pub turn: u32,
+    pub verdict: u32,
+    pub score: [i64; 2],
+    pub cities: [u32; 2],
+    pub power: [f64; 2],
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Coverage {
+    pub requested: BTreeMap<String, u64>,
+    pub covered: BTreeMap<String, u64>,
+    pub produce: BTreeMap<String, u64>,
+    pub move_to_progress: u64,
+    pub refusals: Vec<(u32, Action)>,
+    pub decisions: u64,
+    pub turns: u64,
+    pub capture_fallbacks: u64,
+}
+
+pub const HORIZONS: [u32; 5] = [25, 50, 100, 150, 250];
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Snapshot {
+    pub horizon: u32,
+    pub at_risk: bool,
+    pub terminal: bool,
+    pub alive: [bool; 2],
+    pub score: [i64; 2],
+    pub cities: [u32; 2],
+    pub power: [f64; 2],
+    pub growth: [i64; 2],
+    pub spend: [u64; 2],
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Arm {
+    pub id: String,
+    pub victory_type: String,
+    pub end_cause: String,
+    pub military_provenance: String,
+    pub alive: [bool; 2],
+    pub turns: u32,
+    pub growth: [i64; 2],
+    pub spend: [u64; 2],
+    /// Sorted (number of offers, number of decisions) histogram.
+    pub branching: Vec<(u32, u64)>,
+    pub overflows: u64,
+    pub caps: u64,
+    pub replans: u64,
+    pub cpu_ns: u64,
+    pub wall_ns: u64,
+    pub counters: BTreeMap<String, u64>,
+    pub snapshots: [Snapshot; 5],
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Outcome {
+    pub native: Summary,
+    pub ttm: Summary,
+    pub coverage: Coverage,
+    pub native_detail: Arm,
+    pub ttm_detail: Arm,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutcomeRow {
+    pub schema: String,
+    pub key: CaseKey,
+    pub variant: String,
+    pub executor: String,
+    pub run_sha256: String,
+    #[serde(flatten)]
+    pub outcome: Outcome,
+}
+
+impl Outcome {
+    pub fn validate(&self, key: &CaseKey, design: &Design) -> Result<()> {
+        for ((summary, arm), id) in [
+            (&self.native, &self.native_detail),
+            (&self.ttm, &self.ttm_detail),
+        ]
+        .into_iter()
+        .zip(&design.arms)
+        {
+            if summary.winner.is_some_and(|seat| seat > 1)
+                || summary.turn == 0
+                || summary.turn > key.max_turns + 1
+                || &arm.id != id
+                || arm.end_cause.is_empty()
+                || arm.turns > key.max_turns
+                || !arm.branching.windows(2).all(|pair| pair[0].0 < pair[1].0)
+                || summary.power.iter().any(|p| !p.is_finite())
+            {
+                return Err("invalid arm summary".into());
+            }
+            for (state, horizon) in arm.snapshots.iter().zip(HORIZONS) {
+                if state.horizon != horizon
+                    || (horizon > summary.turn && state.at_risk)
+                    || (!state.at_risk && !state.terminal)
+                    || state.terminal
+                        && (state.score != summary.score
+                            || state.power != summary.power
+                            || state.cities != summary.cities
+                            || state.alive != arm.alive
+                            || state.spend != arm.spend
+                            || state.growth != arm.growth)
+                {
+                    return Err("misaligned or inconsistent carried snapshot".into());
+                }
+            }
+        }
+        if self
+            .coverage
+            .covered
+            .iter()
+            .any(|(kind, n)| *n > self.coverage.requested.get(kind).copied().unwrap_or(0))
+        {
+            return Err("coverage exceeds request count".into());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Source {
+    AiLog,
+    Proposal,
+    LearnerAttempt,
+    Automatic,
+    Fallback,
+    Boundary,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Origin {
+    Observed,
+    Reconstructed,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Digests {
+    pub game: String,
+    pub log: String,
+    pub visible: String,
+}
+
+/// Engine-specific before/after values live only in the audit file.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Change {
+    pub field: String,
+    pub before: serde_json::Value,
+    pub after: serde_json::Value,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Event {
+    pub schema: String,
+    pub key: CaseKey,
+    pub arm: String,
+    pub sequence: u64,
+    pub turn: u32,
+    pub seat: usize,
+    pub decision: u64,
+    pub plan: Option<u64>,
+    pub frame: Option<u64>,
+    pub parent: Option<u64>,
+    pub order_offset: u32,
+    pub source: Source,
+    pub origin: Origin,
+    pub action: Option<Action>,
+    pub prefix_len: usize,
+    pub index: Option<usize>,
+    pub full_rank: Option<usize>,
+    pub refused: Option<bool>,
+    pub error: Option<String>,
+    pub before: Digests,
+    pub after: Digests,
+    pub units: Vec<Change>,
+    pub queues: Vec<Change>,
+    pub resources: Vec<Change>,
+    pub captures: Vec<Change>,
+    pub status: String,
+    pub end_cause: Option<String>,
+}
+
+/// Row-major public tensors only. Candidate rows may omit trailing padding.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PublicTensors {
+    pub spatial: Vec<f32>,
+    pub global: Vec<f32>,
+    pub cand_feats: Vec<f32>,
+    pub cand_kind: Vec<i32>,
+    pub cand_id: Vec<i32>,
+    pub cand_tiles: Vec<[i32; 4]>,
+    pub mask: Vec<bool>,
+    pub count: usize,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct DecisionSample {
+    pub schema: String,
+    pub key: CaseKey,
+    pub step: u64,
+    pub inputs: PublicTensors,
+    pub chosen: usize,
+    pub intervention: bool,
+    pub refused: bool,
+    pub synthetic: bool,
+    pub terminal: bool,
+}
+
+impl DecisionSample {
+    pub fn validate(&self) -> Result<()> {
+        let t = &self.inputs;
+        let k = t.mask.len();
+        if self.schema != SAMPLE
+            || self.chosen >= t.count
+            || t.count > k
+            || t.mask
+                .iter()
+                .enumerate()
+                .any(|(i, &live)| live != (i < t.count))
+            || t.cand_kind.len() != k
+            || t.cand_id.len() != k
+            || t.cand_tiles.len() != k
+            || t.spatial.is_empty()
+            || t.global.is_empty()
+            || t.cand_feats.is_empty()
+            || !t.cand_feats.len().is_multiple_of(k)
+            || t.spatial
+                .iter()
+                .chain(&t.global)
+                .chain(&t.cand_feats)
+                .any(|x| !x.is_finite())
+        {
+            return Err("invalid public sample or masked choice".into());
+        }
+        self.key.validate()
+    }
+}
