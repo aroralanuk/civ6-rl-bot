@@ -152,6 +152,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "civvis-ttm"
+version = "0.1.0"
+dependencies = [
+ "civvis",
+ "civvis-domination",
+ "civvis-env",
+ "rayon",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "clap"
 version = "4.6.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
