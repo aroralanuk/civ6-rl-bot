@@ -1,0 +1,4 @@
+# Run the wheels on a clean glibc >= 2.28 host, separate from the build image.
+FROM python:3.12-slim-bookworm
+RUN python -m pip install --no-cache-dir uv==0.10.10
+ENV UV_CACHE_DIR=/work/uv UV_TORCH_BACKEND=cpu
