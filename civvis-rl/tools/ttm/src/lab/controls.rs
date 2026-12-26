@@ -1,2 +1,462 @@
-//! Reserved for Task 25.
-pub const HANDLER: super::Handler = super::Handler::Pending(25);
+//! Matched reference gate. The runner owns authorization, use records,
+//! atomic map publication and stdout. N0 is an audit of N, not a third arm.
+use std::collections::BTreeMap;
+
+use civvis_env::config::{EnvConfig, SeatKind};
+use civvis_env::{hash, manifest};
+use serde_json::json;
+
+use super::native::{self, Episode, Fingerprint, Turn};
+use super::protocol::{
+    CaseKey, Change, Design, Digests, Event, Origin, Outcome, Source, Study, Summary, EVENT,
+};
+use super::runner::{Inputs, Plan, TraceSink};
+use super::{Handler, Result};
+
+pub use super::native::{native, unrestricted};
+
+pub const HANDLER: Handler = Handler::Ready(plans);
+
+fn plans(input: &Inputs) -> Result<Vec<Plan>> {
+    input.split.validate()?;
+    if input.command != "controls" || !input.split.roles.dev.iter().copied().eq(10000..10050) {
+        return Err("controls requires the complete reviewed dev panel".into());
+    }
+    let config = EnvConfig {
+        seats: vec![SeatKind::Advanced, SeatKind::Basic, SeatKind::Basic],
+        max_turns: 250,
+        opponents_fog_honest: true,
+        ..EnvConfig::micro_duel()
+    };
+    Ok(vec![Plan {
+        seeds: input.split.roles.dev.clone(),
+        design: Design {
+            study: Study::C,
+            config,
+            modes: vec![true],
+            arms: ["N".into(), "U".into()],
+            variant: "controls".into(),
+            executor: "U".into(),
+            profile: "domination".into(),
+            contract: manifest::CONTRACT.into(),
+            encoder: "none".into(),
+            vocabulary: vec![],
+            settings: BTreeMap::from([
+                ("starts".into(), json!(["N0","N","U","replay-N","replay-U"])),
+                ("fog_memory".into(), json!(true)),
+                ("war_ledger".into(), json!(false)),
+                ("judge".into(), json!("DominationJudge, one observation per AI batch including fallback")),
+                ("teacher".into(), json!("AdvancedAi::new, mode read back on N0, Task 16 probe, U and each U fork")),
+                ("replay".into(), json!("all successful teacher orders on actual clone, keep fork")),
+                ("growth".into(), json!("owned population")),
+                ("spend".into(), json!("successful purchase debits in thousandths of gold plus faith, separate totals in counters")),
+                ("snapshot".into(), json!("end of world turn, at risk if reached, terminal carried")),
+                ("cpu_ns".into(), json!("unmeasured")),
+            ]),
+        },
+        inputs_sha256: BTreeMap::new(),
+        run,
+    }])
+}
+
+pub fn same_summary(a: &Summary, b: &Summary) -> bool {
+    a.winner == b.winner
+        && a.turn == b.turn
+        && a.verdict == b.verdict
+        && a.score == b.score
+        && a.cities == b.cities
+        && a.power.map(f64::to_bits) == b.power.map(f64::to_bits)
+}
+
+fn digests(value: &Fingerprint) -> Digests {
+    Digests {
+        game: format!("fnv1a64:{:016x}", value.game),
+        log: format!("fnv1a64:{:016x}", value.log),
+        visible: value.visible.clone(),
+    }
+}
+
+// For paired comparisons before/after are respectively the reference and
+// the tested run at the same boundary. No learner menu or hidden AI attempt.
+fn boundary(
+    episode: &Episode,
+    turn: Option<&Turn>,
+    status: &str,
+    a: &Fingerprint,
+    b: &Fingerprint,
+) -> Event {
+    let mut event = record(&episode.key, &episode.detail.id, status, a, b);
+    event.turn = turn.map_or(episode.summary.turn, |t| t.turn);
+    event.seat = turn.map_or(episode.key.seat, |t| t.seat);
+    event.end_cause = turn.is_none().then(|| episode.detail.end_cause.clone());
+    event
+}
+
+fn record(case: &CaseKey, arm: &str, status: &str, a: &Fingerprint, b: &Fingerprint) -> Event {
+    let mut resources = vec![Change {
+        field: "log_len".into(),
+        before: json!(a.log_len),
+        after: json!(b.log_len),
+    }];
+    for (name, before, after) in [
+        ("agent_notes", &a.notes, &b.notes),
+        ("fog_memory", &a.fog_memory, &b.fog_memory),
+    ] {
+        if before != after {
+            resources.push(Change {
+                field: name.into(),
+                before: json!(before),
+                after: json!(after),
+            });
+        }
+    }
+    if a.visible != b.visible || a.view_without_notes != b.view_without_notes {
+        resources.push(Change {
+            field: "view_without_agent_notes".into(),
+            before: json!(a.view_without_notes),
+            after: json!(b.view_without_notes),
+        });
+    }
+    Event {
+        schema: EVENT.into(),
+        key: case.clone(),
+        arm: arm.into(),
+        sequence: 0,
+        turn: 0,
+        seat: case.seat,
+        decision: 0,
+        plan: None,
+        frame: None,
+        parent: None,
+        order_offset: 0,
+        source: Source::Boundary,
+        origin: Origin::Observed,
+        action: None,
+        prefix_len: 0,
+        index: None,
+        full_rank: None,
+        refused: None,
+        error: None,
+        before: digests(a),
+        after: digests(b),
+        units: vec![],
+        queues: vec![],
+        resources,
+        captures: vec![],
+        status: status.into(),
+        end_cause: None,
+    }
+}
+
+struct Witnesses<'a> {
+    sink: &'a mut dyn TraceSink,
+    next: [u64; 2],
+}
+
+impl Witnesses<'_> {
+    fn emit(&mut self, mut event: Event) -> Result<()> {
+        let index = match event.arm.as_str() {
+            "N" => 0,
+            "U" => 1,
+            _ => return Err("unknown control arm".into()),
+        };
+        event.sequence = self.next[index];
+        self.sink.event(&event)?;
+        self.next[index] += 1;
+        Ok(())
+    }
+
+    fn ai(&mut self, episode: &Episode) -> Result<()> {
+        if let Some(t) = episode.teacher_turns().next() {
+            let mut event = boundary(episode, Some(t), "ai_turn", &t.before, &t.after_ai);
+            event.source = Source::AiLog;
+            self.emit(event)?;
+        }
+        if let Some(t) = episode.turns.iter().find(|t| t.fallback) {
+            let mut event = boundary(episode, Some(t), "ai_fallback", &t.after_ai, &t.after);
+            event.source = Source::Fallback;
+            event.action = Some(civvis::game::Action::EndTurn);
+            event.refused = Some(false);
+            self.emit(event)?;
+        }
+        Ok(())
+    }
+
+    // Save the first occurrence of each *kind* of drift. Agent notes often
+    // differ earlier than gameplay. Don't let that mask a later board change.
+    fn drift<'a>(
+        &mut self,
+        ep: &Episode,
+        label: &str,
+        pairs: impl Iterator<Item = (&'a Turn, &'static str, &'a Fingerprint, &'a Fingerprint)>,
+    ) -> Result<u64> {
+        let mut seen = [false; 6];
+        let mut count = 0;
+        for (turn, phase, a, b) in pairs {
+            let changed = [
+                a.game != b.game,
+                a.log != b.log || a.log_len != b.log_len,
+                a.visible != b.visible,
+                a.notes != b.notes,
+                a.fog_memory != b.fog_memory,
+                a.view_without_notes != b.view_without_notes,
+            ];
+            if a != b {
+                count += 1;
+                if changed
+                    .iter()
+                    .zip(&seen)
+                    .any(|(&diff, &reported)| diff && !reported)
+                {
+                    self.emit(boundary(ep, Some(turn), &format!("{label}{phase}"), a, b))?;
+                    for (prior, change) in seen.iter_mut().zip(changed) {
+                        *prior |= change;
+                    }
+                }
+            }
+        }
+        Ok(count)
+    }
+
+    fn compare(&mut self, expected: &Episode, actual: &mut Episode) -> Result<()> {
+        let first = expected.detail.id == "N0";
+        let label = if first { "N0_vs_N" } else { "N_vs_U" };
+        let a = &expected.detail;
+        let b = &actual.detail;
+        let drift = self.drift(
+            actual,
+            label,
+            expected
+                .turns
+                .iter()
+                .zip(&actual.turns)
+                .enumerate()
+                .flat_map(|(i, (left, right))| {
+                    // Successive turns share the previous batch's end state.
+                    [
+                        (i == 0).then_some((right, "_initial", &left.before, &right.before)),
+                        Some((right, "", &left.after_ai, &right.after_ai)),
+                        (left.fallback || right.fallback).then_some((
+                            right,
+                            "_fallback",
+                            &left.after,
+                            &right.after,
+                        )),
+                    ]
+                    .into_iter()
+                    .flatten()
+                }),
+        )?;
+        let same_log = expected.log == actual.log;
+        let same_batches = expected.turns.len() == actual.turns.len()
+            && expected.turns.iter().zip(&actual.turns).all(|(l, r)| {
+                (
+                    l.turn,
+                    l.seat,
+                    l.before.log_len,
+                    l.after_ai.log_len,
+                    l.fallback,
+                ) == (
+                    r.turn,
+                    r.seat,
+                    r.before.log_len,
+                    r.after_ai.log_len,
+                    r.fallback,
+                )
+            });
+        let equal = same_summary(&expected.summary, &actual.summary)
+            && a.victory_type == b.victory_type
+            && a.end_cause == b.end_cause
+            && a.military_provenance == b.military_provenance
+            && a.alive == b.alive
+            && a.turns == b.turns
+            && a.growth == b.growth
+            && a.spend == b.spend
+            && serde_json::to_vec(&a.snapshots)? == serde_json::to_vec(&b.snapshots)?
+            && same_log
+            && same_batches;
+        if first || !equal || expected.terminal != actual.terminal {
+            let mut event = boundary(
+                actual,
+                None,
+                if first && equal { "N0=N" } else { label },
+                &expected.terminal,
+                &actual.terminal,
+            );
+            event.resources.push(Change {
+                field: "summary".into(),
+                before: json!(expected.summary),
+                after: json!(actual.summary),
+            });
+            if a.military_provenance != b.military_provenance {
+                event.captures.push(Change {
+                    field: "military_provenance".into(),
+                    before: json!(a.military_provenance),
+                    after: json!(b.military_provenance),
+                });
+            }
+            if !equal {
+                let index = expected
+                    .log
+                    .iter()
+                    .zip(&actual.log)
+                    .position(|(x, y)| x != y)
+                    .unwrap_or(expected.log.len().min(actual.log.len()));
+                if !same_log {
+                    event.resources.push(Change {
+                        field: "first_different_log_entry".into(),
+                        before: json!(expected.log.get(index)),
+                        after: json!(actual.log.get(index)),
+                    });
+                }
+                event.error = Some(format!(
+                    "{label} disagreement; common log prefix {index}; same batches {same_batches}"
+                ));
+            }
+            self.emit(event)?;
+        }
+        if !equal {
+            return Err(format!("{label} mismatch for {:?}: {:?} vs {:?}, same log {same_log}, same batches {same_batches}",actual.key,expected.summary,actual.summary).into());
+        }
+        let counters = &mut actual.detail.counters;
+        counters.insert(format!("{label}_drift_boundaries"), drift);
+        if first {
+            counters.insert("n0_equal".into(), 1);
+            counters.insert(
+                "n0_teacher_uses_player_observation".into(),
+                a.counters["teacher_uses_player_observation"],
+            );
+        }
+        Ok(())
+    }
+
+    /// Independent diagnostic for the complete log including every seat.
+    /// hash::replay sees no judge batches, so never infer a verdict from
+    /// terminal ownership. Compare the observed board and log separately.
+    fn full_log(&mut self, ep: &mut Episode, cfg: &EnvConfig) -> Result<()> {
+        let key = &ep.key;
+        let options = cfg.game_options(key.seed);
+        native::start(key, &format!("replay-{}", ep.detail.id));
+        let game = match hash::replay(options, &ep.log, true) {
+            Ok(game) => game,
+            Err((index, error)) => {
+                // hash::replay exposes an index, not the rejected board.
+                // Report the original observed batch containing that index.
+                if let Some(t) = ep
+                    .turns
+                    .iter()
+                    .find(|t| (t.before.log_len..t.after.log_len).contains(&index))
+                {
+                    let mut event = boundary(
+                        ep,
+                        Some(t),
+                        "full_log_refused_in_batch",
+                        &t.before,
+                        &t.after,
+                    );
+                    event.source = Source::AiLog;
+                    event.order_offset = (index - t.before.log_len) as u32;
+                    event.action = Some(ep.log[index].1.clone());
+                    event.error = Some(format!("hash::replay index {index}: {error}"));
+                    self.emit(event)?;
+                }
+                return Err(format!(
+                    "{} full log refused at {key:?} index {index} {:?}: {error}",
+                    ep.detail.id, ep.log[index]
+                )
+                .into());
+            }
+        };
+        let replay = Fingerprint::of(&game, key.seat);
+        let players = [key.seat, 1 - key.seat];
+        let same = game.log.iter().eq(&ep.log)
+            && game.winner == ep.summary.winner
+            && game.turn == ep.summary.turn
+            && game.is_finished()
+            && game.victory_type.as_ref() == Some(&ep.detail.victory_type)
+            && players.map(|p| game.score(p)) == ep.summary.score
+            && players.map(|p| game.player_city_ids(p).len() as u32) == ep.summary.cities
+            && players.map(|p| game.military_power(p).to_bits())
+                == ep.summary.power.map(f64::to_bits)
+            && players.map(|p| game.players[p].alive) == ep.detail.alive;
+        let mut event = boundary(ep, None, "full_log_replay", &ep.terminal, &replay);
+        event.origin = Origin::Reconstructed;
+        if !same {
+            event.error = Some("full replay changed terminal board or log".into());
+        }
+        self.emit(event)?;
+        if !same {
+            return Err(format!("{} full replay disagreement at {key:?}", ep.detail.id).into());
+        }
+        let counters = &mut ep.detail.counters;
+        counters.insert("full_log_replayed".into(), 1);
+        counters.insert(
+            "full_log_game_drift".into(),
+            u64::from(ep.terminal.game != replay.game),
+        );
+        counters.insert(
+            "full_log_view_drift".into(),
+            u64::from(ep.terminal.visible != replay.visible),
+        );
+        counters.insert(
+            "full_log_view_without_notes_drift".into(),
+            u64::from(ep.terminal.view_without_notes != replay.view_without_notes),
+        );
+        Ok(())
+    }
+}
+
+fn run(case: &CaseKey, design: &Design, sink: &mut dyn TraceSink) -> Result<Outcome> {
+    let cfg = case.config(design)?;
+    if design.arms != ["N", "U"]
+        || design.executor != "U"
+        || !design.modes.contains(&case.fog_honest)
+        || (case.study == Study::C && design.modes != [true])
+    {
+        return Err("invalid control settings or learner seat".into());
+    }
+    let mut witnesses = Witnesses { sink, next: [0; 2] };
+    let n0 = native::simulate(case, &cfg, false)?;
+    let mut n = native::env_episode(case, cfg.clone())?;
+    witnesses.ai(&n)?;
+    witnesses.compare(&n0, &mut n)?;
+    drop(n0);
+    let mut u = match native::simulate(case, &cfg, true) {
+        Ok(episode) => episode,
+        Err(error) => {
+            if let Some(failure) = error.downcast_ref::<native::ReplayFailure>() {
+                let mut event =
+                    record(case, "U", "replay_failure", &failure.before, &failure.after);
+                event.turn = failure.turn;
+                event.seat = failure.seat;
+                event.source = Source::Proposal;
+                event.order_offset = failure.offset as u32;
+                event.action = Some(failure.action.clone());
+                event.refused = failure.attempted.then_some(true);
+                event.error = Some(failure.error.clone());
+                witnesses.emit(event)?;
+            }
+            return Err(format!("{case:?}: {error}").into());
+        }
+    };
+    witnesses.ai(&u)?;
+    let drift = witnesses.drift(
+        &u,
+        "proposal_vs_U",
+        u.teacher_turns()
+            .filter_map(|t| t.proposal.as_ref().map(|plan| (t, "", plan, &t.after_ai))),
+    )?;
+    u.detail
+        .counters
+        .insert("proposal_drift_boundaries".into(), drift);
+    witnesses.compare(&n, &mut u)?;
+    witnesses.full_log(&mut n, &cfg)?;
+    witnesses.full_log(&mut u, &cfg)?;
+    Ok(Outcome {
+        native: n.summary,
+        ttm: u.summary,
+        coverage: u.coverage,
+        native_detail: n.detail,
+        ttm_detail: u.detail,
+    })
+}
