@@ -11,6 +11,8 @@ use crate::plugin::{
     DecisionCtx, EndCause, JudgeState, MenuOutcome, ObsRowMut, Outcome, Profile, TurnState,
 };
 use crate::seed::SeedPolicy;
+#[cfg(feature = "trace")]
+use crate::trace::{Attempt, Event, Offer, Source};
 
 #[path = "snapshot.rs"]
 mod snapshot;
@@ -50,6 +52,8 @@ pub struct Env {
     profile: Profile,
     /// `None` until the first reset.
     episode: Option<Episode>,
+    #[cfg(feature = "trace")]
+    trace_enabled: bool,
 }
 
 // The batched pool moves envs between worker threads.
@@ -76,7 +80,32 @@ impl Env {
             cfg,
             profile,
             episode: None,
+            #[cfg(feature = "trace")]
+            trace_enabled: false,
         }
+    }
+
+    /// Enable scalar audit records (off by default). Disabling, resetting
+    /// or successfully restoring discards pending records. A fork inherits
+    /// the setting and starts with its own empty buffer.
+    #[cfg(feature = "trace")]
+    pub fn set_trace(&mut self, enabled: bool) {
+        if self.trace_enabled != enabled {
+            self.trace_enabled = enabled;
+            if let Some(episode) = &mut self.episode {
+                episode.trace = enabled.then(Vec::new);
+            }
+        }
+    }
+
+    /// Take the records in execution order without changing collection.
+    #[cfg(feature = "trace")]
+    pub fn drain_trace(&mut self) -> Vec<Event> {
+        self.episode
+            .as_mut()
+            .and_then(|episode| episode.trace.as_mut())
+            .map(std::mem::take)
+            .unwrap_or_default()
     }
 
     /// Starts a game on `seed` and plays it to the first learner decision.
@@ -119,6 +148,10 @@ impl Env {
         let episode = self
             .episode
             .insert(Episode::new(&self.cfg, &self.profile, seed, game));
+        #[cfg(feature = "trace")]
+        {
+            episode.trace = self.trace_enabled.then(Vec::new);
+        }
         let stop = episode.advance(&self.cfg, &self.profile);
         Ok(episode.status(false, stop))
     }
@@ -193,6 +226,8 @@ struct Episode {
     decisions: u32,
     /// The log length the judge has observed.
     observed: usize,
+    #[cfg(feature = "trace")]
+    trace: Option<Vec<Event>>,
 }
 
 /// Where `advance` stopped.
@@ -228,6 +263,8 @@ impl Episode {
             view: None,
             decisions: 0,
             observed: 0,
+            #[cfg(feature = "trace")]
+            trace: None,
         };
         episode.observe();
         episode
@@ -250,7 +287,14 @@ impl Episode {
             .ok_or(StepError::IndexOutOfRange { index, count })?;
         self.turn.orders += 1;
         self.decisions += 1;
-        let applied = self.play(action);
+        let applied = self.play(
+            action,
+            #[cfg(feature = "trace")]
+            Source::Learner {
+                index,
+                menu_len: count,
+            },
+        );
         self.observe();
         let stop = self.advance(cfg, profile);
         Ok(self.status(!applied, stop))
@@ -276,16 +320,39 @@ impl Episode {
             let seat = self.game.current;
             match &mut self.seats[seat] {
                 Seat::Ai(ai) => {
+                    #[cfg(feature = "trace")]
+                    let before = self
+                        .trace
+                        .as_mut()
+                        .map(|events| (events, Box::new(self.game.clone())));
                     ai.take_turn(&mut self.game, seat);
+                    #[cfg(feature = "trace")]
+                    if let Some((events, before)) = before {
+                        events.push(Event::AiTurn {
+                            decision: self.decisions,
+                            before,
+                            after: Box::new(self.game.clone()),
+                        });
+                    }
                     if self.game.winner.is_none() && self.game.current == seat {
-                        let _ = self.game.apply(seat, &Action::EndTurn);
+                        let _ = self.apply(
+                            seat,
+                            &Action::EndTurn,
+                            #[cfg(feature = "trace")]
+                            Source::AiFallback,
+                        );
                     }
                 }
                 // Eliminated at its own turn start (e.g. a loyalty flip), with no
                 // city or unit left (`src/game/victory.rs:669-685`): end the turn
                 // as the native loop does, so the episode ends on this step.
                 Seat::Learner if !self.game.players[seat].alive => {
-                    let _ = self.game.apply(seat, &Action::EndTurn);
+                    let _ = self.apply(
+                        seat,
+                        &Action::EndTurn,
+                        #[cfg(feature = "trace")]
+                        Source::DeadSeat,
+                    );
                 }
                 Seat::Learner if (self.turn.seat, self.turn.turn) != (seat, self.game.turn) => {
                     self.turn = TurnState {
@@ -296,7 +363,11 @@ impl Episode {
                     self.ensure_view(profile);
                     let actions = profile.menu.auto_actions(&self.ctx(cfg));
                     for action in actions {
-                        self.play(action);
+                        self.play(
+                            action,
+                            #[cfg(feature = "trace")]
+                            Source::Automatic,
+                        );
                         self.observe();
                     }
                     // Skip the shared observation, including when there were no actions.
@@ -326,7 +397,11 @@ impl Episode {
                     // A refused lone candidate would be re-offered forever: a hang
                     // the batched pool cannot contain, where a panic it can (C11).
                     let only = self.cands.remove(0);
-                    if !self.play(only.clone()) {
+                    if !self.play(
+                        only.clone(),
+                        #[cfg(feature = "trace")]
+                        Source::AutoSingle,
+                    ) {
                         panic!(
                             "auto-single {only:?} refused for seat {seat} on turn {} of seed {}",
                             self.game.turn, self.seed
@@ -340,14 +415,54 @@ impl Episode {
         Stop::End { cause, outcomes }
     }
 
+    /// The wrapper's own apply calls, including fallback ends that do not
+    /// belong in the learner's turn state.
+    fn apply(
+        &mut self,
+        seat: usize,
+        action: &Action,
+        #[cfg(feature = "trace")] source: Source,
+    ) -> Result<(), String> {
+        #[cfg(feature = "trace")]
+        let before = self
+            .trace
+            .as_mut()
+            .map(|events| (events, Box::new(self.game.clone())));
+        let result = self.game.apply(seat, action);
+        #[cfg(feature = "trace")]
+        if let Some((events, before)) = before {
+            // step has already charged the incoming learner decision.
+            let charged = u32::from(matches!(source, Source::Learner { .. }));
+            events.push(Event::Attempt(Attempt {
+                source,
+                seat,
+                decision: self.decisions - charged,
+                order_offset: match source {
+                    Source::AiFallback | Source::DeadSeat => None,
+                    _ => Some(self.turn.orders - charged),
+                },
+                action: action.clone(),
+                error: result.as_ref().err().cloned(),
+                before,
+                after: Box::new(self.game.clone()),
+            }));
+        }
+        result
+    }
+
     /// Applies `action` for the learner seat and records it on the seat-turn.
-    fn play(&mut self, action: Action) -> bool {
+    fn play(&mut self, action: Action, #[cfg(feature = "trace")] source: Source) -> bool {
         // Release the decision board before CIVVIS mutates shared game data.
         // This also invalidates it for any turn change or automatic order.
         self.view = None;
         #[cfg(feature = "audit")]
         let before = crate::hash::gameplay_hash(&self.game);
-        match self.game.apply(self.turn.seat, &action) {
+        match self.apply(
+            self.turn.seat,
+            &action,
+            #[cfg(feature = "trace")]
+            source,
+        ) {
             Ok(()) => {
                 if let Action::Produce { city, .. } = action {
                     self.turn.produced.push(city);
@@ -400,6 +515,24 @@ impl Episode {
 
     /// The one place a [`Status`] is built.
     fn status(&mut self, refused: bool, stop: Stop) -> Status {
+        // Every advance exit reaches here before reward or menu cleanup.
+        #[cfg(feature = "trace")]
+        if let Some(events) = &mut self.trace {
+            let cause = match &stop {
+                Stop::Decision => None,
+                Stop::End { cause, .. } => Some(*cause),
+            };
+            events.push(Event::Advance {
+                decision: self.decisions,
+                cause,
+                game: Box::new(self.game.clone()),
+                offer: matches!(cause, None | Some(EndCause::DecisionLimit)).then(|| Offer {
+                    turn: self.turn.clone(),
+                    menu: self.cands.clone(),
+                    view: self.view.as_ref().map(|view| Box::new(view.clone())),
+                }),
+            });
+        }
         let mut rewards: Vec<f32> = (0..self.game.players.len())
             .map(|seat| {
                 if refused {

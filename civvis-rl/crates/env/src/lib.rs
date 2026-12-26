@@ -20,6 +20,8 @@ cfg_if::cfg_if! {
         pub mod plugin;
         pub mod raw;
         pub mod seed;
+        #[cfg(feature = "trace")]
+        pub mod trace;
         pub mod vec;
     }
 }

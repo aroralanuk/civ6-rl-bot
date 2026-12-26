@@ -69,7 +69,11 @@ impl Env {
             view: src.view.clone(),
             decisions: src.decisions,
             observed: src.observed,
+            #[cfg(feature = "trace")]
+            trace: None,
         });
+        #[cfg(feature = "trace")]
+        branch.set_trace(self.trace_enabled);
         Ok(branch)
     }
 
@@ -119,6 +123,10 @@ impl Env {
         save.validate(self, policy)?;
         // Episode::new also reapplies C14 after CIVVIS reset both flags to true.
         let mut episode = Episode::new(&self.cfg, &self.profile, save.game.seed, save.game);
+        #[cfg(feature = "trace")]
+        {
+            episode.trace = self.trace_enabled.then(Vec::new);
+        }
         episode.turn = save.turn;
         episode.decisions = save.decisions;
         if save.pending {
