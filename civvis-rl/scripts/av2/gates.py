@@ -95,15 +95,32 @@ def _validate_arm(arm, seat, turns, name):
     winner = arm["winner"]
     if winner is not None:
         _integer(winner, f"{name}.winner", (0, 1))
-    _integer(arm["verdict"], f"{name}.verdict", range(7))
-    if arm["verdict"] == 0 and winner != seat:
-        raise ValueError(f"{name}.winner disagrees with military victory")
+    verdict = arm["verdict"]
+    _integer(verdict, f"{name}.verdict", range(7))
+    # Mirror domination::verdict::classify. A teacher eliminated at the cap
+    # can have a loss even though CIVVIS declares no winner.
+    possible_winners = (
+        (seat,),            # MilitaryCapitalWin
+        (1 - seat, None),   # MilitaryCapitalLoss
+        (None,),            # DrawTurnCap
+        (0, 1),             # UnfoundedCapitalEnd
+        (seat,),            # PeacefulTransferEnd
+        (None,), (None,),   # PolicyStall, OpponentStall
+    )
+    if winner not in possible_winners[verdict]:
+        raise ValueError(f"{name}.winner disagrees with verdict {verdict}")
     _integer(arm["turn"], f"{name}.turn", range(1, turns + 2))
     for field in ("score", "cities", "power"):
         pair = arm[field]
-        if (not isinstance(pair, list) or len(pair) != 2
-                or any(type(x) not in (int, float) or not math.isfinite(x) for x in pair)):
+        if not isinstance(pair, list) or len(pair) != 2:
             raise ValueError(f"invalid {name}.{field}")
+        for x in pair:
+            if field == "score":
+                _integer(x, f"{name}.score", range(-(2**63), 2**63))
+            elif field == "cities":
+                _integer(x, f"{name}.cities", range(2**64))
+            elif type(x) not in (int, float) or not math.isfinite(x) or x < 0:
+                raise ValueError(f"invalid {name}.power")
 
 
 def _validate_case(case, rosters):

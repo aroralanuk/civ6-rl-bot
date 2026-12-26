@@ -186,6 +186,30 @@ def test_invalid_required_values(field, bad):
         gates.registered(rows)
 
 
+@pytest.mark.parametrize("winner,verdict", [
+    (0, 1), (0, 2), (1, 2), (None, 3), (None, 4), (1, 4), (0, 5), (1, 6),
+])
+def test_winner_must_be_possible_for_the_teacher_verdict(winner, verdict):
+    with pytest.raises(ValueError, match="winner"):
+        gates._validate_arm(arm(winner, verdict), 0, 100, "ttm")
+
+
+def test_elimination_without_winner_and_unfounded_capitals_are_valid():
+    gates._validate_arm(arm(None, 1), 0, 100, "native")
+    for seat in (0, 1):
+        gates._validate_arm(arm(seat, 3), 0, 100, "native")
+
+
+@pytest.mark.parametrize("field,bad", [
+    ("score", 0.5), ("score", 2**63), ("cities", 1.5), ("cities", -1), ("power", -1),
+])
+def test_invalid_summary_measurements(field, bad):
+    row = arm()
+    row[field][0] = bad
+    with pytest.raises(ValueError, match=field):
+        gates._validate_arm(row, 0, 100, "ttm")
+
+
 def test_missing_pooled_duplicate_or_mismatched_native():
     rows = list(registered_rows())
     with pytest.raises(ValueError, match="incomplete"):
