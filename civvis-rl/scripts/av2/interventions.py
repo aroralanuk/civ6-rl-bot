@@ -6,6 +6,7 @@ python -m scripts.av2.interventions --contrast-plan
 python -m scripts.av2.interventions --reconcile ../artifacts/action_v2
 python -m scripts.av2.interventions --faith --root /path/to/task27/attempt
 python -m scripts.av2.interventions --faith-fixture --root /path/to/task28/attempt
+python -m scripts.av2.interventions --faith-continuations --root /path/to/task28/attempt
 
 This diagnostic never promotes an interface. The trace's authoritative hashes are
 offline alignment checks only. Matching them does not prove observation equivalence.
@@ -908,13 +909,16 @@ def main():
     action.add_argument("--faith", action="store_true", help="Read the two historical local probes from complete M shards.")
     action.add_argument("--faith-fixture", action="store_true",
                         help="Check the guarded engineering test's Rust/Python purchase records.")
+    action.add_argument("--faith-continuations", action="store_true",
+                        help="Also require matched legacy, zero-budget and one-replan outcomes.")
     action.add_argument("--engineering", action="store_true",
                         help="Task 28 engineering only. Fresh vs zero also changes planner memory.")
     args = parser.parse_args()
-    if (args.engineering or args.faith or args.faith_fixture) != (args.root is not None):
-        parser.error("Supply --root exactly when using --engineering, --faith or --faith-fixture")
-    if args.faith_fixture:
-        result = faith.engineering_fixture(args.root)
+    fixture = args.faith_fixture or args.faith_continuations
+    if (args.engineering or args.faith or fixture) != (args.root is not None):
+        parser.error("Supply --root exactly when using --engineering, --faith, --faith-fixture or --faith-continuations")
+    if fixture:
+        result = faith.engineering_fixture(args.root, continuations=args.faith_continuations)
     elif args.faith:
         result = faith.report(args.root)
     elif args.reconcile is not None:

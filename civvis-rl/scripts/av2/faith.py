@@ -123,14 +123,47 @@ def _negative(record, positive, faith):
             and _amount(end["paid"]) and end["paid"] == 0)
 
 
-def engineering_fixture(root):
+def check_continuations(text):
+    """Verify all 18 ordered L/V fixture outcomes, independently of the Rust counters.
+
+    Every branch adopts and ends. A refusal consumes one decision. Only a
+    successful purchase adds a debit and a movement. The Rust fixture checks
+    the shared prefix, actor, cost and arrival before emitting these results.
+    """
+    markers = ("av2_faith_continuation", "av2_faith_legacy")
+    lines = iter(line for line in text.splitlines() if line.startswith(markers))
+    rows = []
+    for faith in ("Offered", "Omitted", "Refused"):
+        success = faith == "Offered"
+        movement = "applied" if success else "unoffered"
+        for gold in (False, True):
+            key = f"{faith} gold={str(gold).lower()}"
+            recovered = not success and gold
+            base = 2 + int(faith == "Refused") + 2 * int(success)
+            extra = base + 2 * int(recovered)
+            for budget, count in enumerate((base, extra)):
+                retry = recovered and budget == 1
+                expected = (f"av2_faith_continuation {key} extra={budget} decisions={count} "
+                            f"recovered={int(retry)} deployed={str(success or retry).lower()}")
+                require(next(lines, None) == expected, f"invalid V{budget} continuation for {key}")
+            legacy = (f"av2_faith_legacy {key} decisions={base} movement={movement} "
+                      f"deployed={str(success).lower()}")
+            require(next(lines, None) == legacy, f"invalid L continuation for {key}")
+            rows.append(dict(faith=faith, gold=gold, recovered=recovered,
+                             decisions=dict(L=base, V0=base, V1=extra)))
+    require(next(lines, None) is None, "additional continuation evidence")
+    return rows
+
+
+def engineering_fixture(root, *, continuations=False):
     """Smoke-test the wire format only. The Task 28 guard owns test custody."""
     log = root / "tests/av2_executor.log"
     receipt = causes.read(root / "tests/av2_executor-actual.json")
     require(same(receipt["exit"], 0) and receipt["log_sha256"] == causes.sha(log),
             "failed or changed engineering run")
     marker = "av2_faith fixture "
-    lines = [line.removeprefix(marker) for line in log.read_text().splitlines() if line.startswith(marker)]
+    text = log.read_text()
+    lines = [line.removeprefix(marker) for line in text.splitlines() if line.startswith(marker)]
     require(len(lines) == 1, "missing or repeated engineering intervention")
     records = causes.decode(lines[0])
     positive, repeat, poor = records
@@ -145,8 +178,11 @@ def engineering_fixture(root):
             and same(poor["enabled"]["quote"], positive["enabled"]["quote"])
             and unfunded["first_adoption"] and not repeated["enabled"] and not unfunded["enabled"],
             "inconsistent staged purchase controls")
-    return dict(scope="engineering", log_sha256=receipt["log_sha256"], promotion="HOLD",
-                positive=success, repeat=repeated, unfunded=unfunded)
+    result = dict(scope="engineering", log_sha256=receipt["log_sha256"], promotion="HOLD",
+                  positive=success, repeat=repeated, unfunded=unfunded)
+    if continuations:
+        result["continuations"] = check_continuations(text)
+    return result
 
 
 def anchors():

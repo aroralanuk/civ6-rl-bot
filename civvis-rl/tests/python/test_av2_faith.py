@@ -305,3 +305,68 @@ def test_wire_positions_use_wrapped_axial_coordinates(origin, objective, flat):
     trial["from"] = origin
     trial["attempt"]["action"]["to"] = trial["attempt"]["position"] = objective
     assert iv.faith_support(w)["deployed"]
+
+
+def continuations():
+    for faith, legacy, recovered in [
+        ("Offered", 4, 4), ("Omitted", 2, 4), ("Refused", 3, 5),
+    ]:
+        movement = "applied" if faith == "Offered" else "unoffered"
+        for gold in ("false", "true"):
+            common = f"{faith} gold={gold}"
+            success = "true" if faith == "Offered" else "false"
+            yield f"av2_faith_continuation {common} extra=0 decisions={legacy} recovered=0 deployed={success}"
+            if gold == "true" and faith != "Offered":
+                yield f"av2_faith_continuation {common} extra=1 decisions={recovered} recovered=1 deployed=true"
+            else:
+                yield f"av2_faith_continuation {common} extra=1 decisions={legacy} recovered=0 deployed={success}"
+            yield f"av2_faith_legacy {common} decisions={legacy} movement={movement} deployed={success}"
+
+
+def test_recovery_requires_three_matching_arms_per_cell(tmp_path, monkeypatch, capsys):
+    import json
+    import sys
+    from scripts.av2 import interventions
+
+    fixture_log(tmp_path)
+    # The archived three-way adoption probe alone remains valid as that
+    # diagnostic but cannot establish a matched continuation.
+    with pytest.raises(ValueError, match="continuation"):
+        iv.engineering_fixture(tmp_path, continuations=True)
+    log = tmp_path / "tests/av2_executor.log"
+    log.write_text("\n".join(continuations()) + "\n" + log.read_text())
+    (tmp_path / "tests/av2_executor-actual.json").write_text(json.dumps(
+        dict(log_sha256=iv.causes.sha(log), exit=0)))
+    monkeypatch.setattr(sys, "argv", ["interventions", "--faith-continuations", "--root", str(tmp_path)])
+    interventions.main()
+    report = json.loads(capsys.readouterr().out)
+    assert report["scope"] == "engineering" and report["promotion"] == "HOLD"
+    rows = report["continuations"]
+    assert len(rows) == 6
+    assert [(r["faith"], r["gold"]) for r in rows if r["recovered"]] == [
+        ("Omitted", True), ("Refused", True)]
+    assert [r["decisions"] for r in rows][-1] == {"L": 3, "V0": 3, "V1": 5}
+
+
+@pytest.mark.parametrize("old,new", [
+    ("Omitted gold=false", "Omitted gold=true"),
+    ("extra=0", "extra=1"),
+    ("decisions=5", "decisions=4"),
+    ("decisions=2", "decisions=3"),
+    ("movement=unoffered", "movement=applied"),
+    ("deployed=false", "deployed=true"),
+    ("recovered=1", "recovered=0"),
+    ("gold=true", "gold=1"),
+    ("av2_faith_legacy", "unknown_arm"),
+])
+def test_changed_recovery_witness_is_not_a_paired_control(old, new):
+    text = "\n".join(continuations())
+    assert old in text
+    with pytest.raises(ValueError, match="continuation"):
+        iv.check_continuations(text.replace(old, new, 1))
+
+
+def test_unexpected_or_extra_continuation_is_rejected():
+    rows = list(continuations())
+    with pytest.raises(ValueError, match="continuation"):
+        iv.check_continuations("\n".join(rows + rows[-1:]))
