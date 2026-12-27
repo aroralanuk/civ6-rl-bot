@@ -67,6 +67,7 @@ fn both_seats_share_a_native_trace_across_legacy_full_and_observed_menus() {
     }
     // Compare only after collecting the fixed schedule for both seats.
     let mut paths = [None, None];
+    let mut observed = [None, None];
     for (key, label, design, events, result) in cases {
         let native = &mut paths[key.seat];
         let outcome = result.unwrap();
@@ -94,6 +95,49 @@ fn both_seats_share_a_native_trace_across_legacy_full_and_observed_menus() {
             player.iter().filter(|e| !e["index"].is_null()).count() as u64,
             count
         );
+        // The F teachers can arrive at identical choices by different
+        // routes. Compare actual choices, effects and finalization, without
+        // requiring a single-frame V proposal to equal a whole R turn.
+        if matches!(label, "F-V-2-checkpoint" | "F-R-2-checkpoint") {
+            let decisions: Vec<_> = player
+                .iter()
+                .filter(|e| !e["index"].is_null())
+                .map(|e| {
+                    json!([
+                        e["before"],
+                        e["action"],
+                        e["index"],
+                        e["status"],
+                        e["after"]
+                    ])
+                })
+                .collect();
+            let terminal = player.iter().find(|e| e["end_cause"].is_string()).unwrap();
+            let path = json!([decisions, terminal["after"], outcome.ttm]);
+            assert_eq!(
+                observed[key.seat].get_or_insert_with(|| path.clone()),
+                &path
+            );
+            if key.seat == 1 {
+                let scout = player
+                    .iter()
+                    .find(|e| e["decision"] == 5 && !e["index"].is_null())
+                    .unwrap();
+                assert_eq!(scout["turn"], 1);
+                assert_eq!(scout["plan"], if design.executor == "V" { 3 } else { 2 });
+                assert_eq!(scout["before"]["game"], "fnv1a64:c961f45f51319e63");
+                assert_eq!(scout["before"]["log"], "fnv1a64:ddf8cec19a311c44");
+                assert_eq!(
+                    scout["action"],
+                    json!({"type":"produce","city":5,"item":{"unit":"scout"}})
+                );
+                assert_eq!(scout["status"], "applied");
+                assert_eq!(
+                    scout["queues"],
+                    json!([{"field":"5","before":[],"after":[{"unit":"scout"}]}])
+                );
+            }
+        }
         let labels = if label == "M" {
             "labels_checked"
         } else {
