@@ -396,5 +396,6 @@ def test_lab_rejects_artifact_replaced_between_checks(lab, monkeypatch):
 def test_reference_slot_covers_the_offline_batch_comparison(doc):
     checks, _ = fast.plan(doc, False)
     assert [argv for task, argv in checks if task == 26] == [
-        fast.rust_test("reference"), fast.python_test("reference"), fast.python_test("boundary")
+        fast.rust_test("reference"), fast.python_test("reference"), fast.python_test("boundary"),
+        fast.python_test("reference_effects"),
     ]
