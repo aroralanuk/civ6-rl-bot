@@ -64,7 +64,7 @@ CHECKS = {
          python_test("interventions"), python_test("faith"), python_test("purchase_opening"),
          python_test("trajectories"), python_test("replay_fixture"), python_test("turn_receipts"),
          python_test("execution"), python_test("continuations"), python_test("screen_starts"),
-         python_test("replay_variants"), python_test("menu_trials")],
+         python_test("screen_pairs"), python_test("replay_variants"), python_test("menu_trials")],
     30: [domain("profile")],
     31: [domain("placement")],
     32: [domain("movement"), rust_test("paths")],

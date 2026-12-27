@@ -70,8 +70,8 @@ def project(seeds, specs):
             for arm in ("N", plan["variants"][name].get("mode", "U"))]
 
 
-def verify(seeds, specs, stderr):
-    """Check canonical run, treatment, full CaseKey and arm at every start.
+def verified_starts(seeds, specs, stderr):
+    """Return the exact projection verified against the physical start log.
 
     Require a complete fresh log. Legacy control lines are ambiguous across
     treatments and RandomAI replicates. A start records an attempted reset,
@@ -89,4 +89,9 @@ def verify(seeds, specs, stderr):
                 f"unexpected constructor marker at start {count+1}")
         count += 1
     require(count == len(starts), f"expected {len(starts)} constructor markers, found {count}")
-    return count
+    return starts
+
+
+def verify(seeds, specs, stderr):
+    """Count verified physical starts, including both arms of each pair."""
+    return len(verified_starts(seeds, specs, stderr))

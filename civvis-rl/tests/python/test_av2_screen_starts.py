@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from scripts.av2 import causes, custody, screen_starts
+from scripts.av2 import causes, custody, screen_pairs, screen_starts
 from scripts.av2.causes import digest
 
 
@@ -82,6 +82,34 @@ def _wire(markers):
 def test_rust_and_python_commit_the_same_serial_order(markers):
     assert len(set(markers)) == 8064
     assert sha256(_wire(markers)).hexdigest() == PREVIEW["markers_sha256"]
+
+
+def test_closed_pairs_match_the_rust_schedule_and_both_physical_starts(specs, markers):
+    # The marker stream has its own Rust commitment. Build use and outcome
+    # streams from those serialized keys, independently of project().
+    uses, outcomes = [], []
+    for line in markers[1::2]:
+        r = json.loads(line.removeprefix(PREFIX))
+        run, key, arm = r["run_sha256"], r["key"], r["arm"]
+        uses.append((run, key))
+        outcomes.append((run, dict(schema="av2.outcome/1", run_sha256=run, key=key, variant=r["variant"],
+                                   executor=arm, native_detail=dict(id="N"), ttm_detail=dict(id=arm))))
+    assert screen_pairs.verify_sweep(SEEDS, specs, _wire(markers), iter(uses), iter(outcomes)) == 4032
+
+    # Preserve a valid manifest and streams but lose just the final reset.
+    # Reject before consuming the single-pass streams.
+    one_pass = iter(uses)
+    with pytest.raises(ValueError, match="constructor markers"):
+        screen_pairs.verify_sweep(SEEDS, specs, _wire(markers[:-1]), one_pass, outcomes)
+    assert next(one_pass) == uses[0]
+
+    # Swapping the two RandomAI replicates in both streams must still fail
+    # against the separately bound physical start order.
+    i = next(i for i, (_, key) in enumerate(uses) if key["opp"] == "Random")
+    for stream in (uses, outcomes):
+        stream[i], stream[i + 1] = stream[i + 1], stream[i]
+    with pytest.raises(ValueError, match="use key"):
+        screen_pairs.verify_sweep(SEEDS, specs, _wire(markers), uses, outcomes)
 
 
 def test_reject_ambiguous_historical_controls_format(specs, markers):

@@ -1,13 +1,14 @@
 """Offline Screen1 pair accounting for one fresh, serial sweep (DRAFT/HOLD).
 
-The caller authenticates manifests and checks actual markers, shard integrity,
-events, assignments and outcome semantics separately.
+Use verify_sweep for the joint marker, use and outcome check. The caller
+authenticates manifests and checks shard integrity, events, assignments
+and outcome semantics separately.
 """
 from collections.abc import Iterable, Sequence
 from itertools import product
 import re
 
-from . import interventions
+from . import interventions, screen_starts
 from .causes import require, uint
 
 
@@ -86,3 +87,12 @@ def verify(starts, uses, outcomes):
     require(count == 4032 and next(uses, end) is end and next(outcomes, end) is end,
             "expected exactly 4032 uses and outcomes")
     return count
+
+
+def verify_sweep(seeds, specs, stderr, uses, outcomes):
+    """Join a fresh serial run's markers to its two ordered evidence streams.
+
+    Check the full start log before consuming either iterator. A resumed
+    campaign needs separate accounting for each attempt.
+    """
+    return verify(screen_starts.verified_starts(seeds, specs, stderr), uses, outcomes)
