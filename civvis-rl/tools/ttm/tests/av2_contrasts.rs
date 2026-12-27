@@ -5,10 +5,58 @@ use std::collections::BTreeSet;
 
 use civvis_env::config::SeatKind::{Advanced, Basic, Learner, Random};
 use civvis_ttm::lab::contrasts;
-use civvis_ttm::lab::protocol::{digest, Study};
+use civvis_ttm::lab::protocol::{digest, BuildStamp, Study};
+use civvis_ttm::lab::runner::{fixture, Inputs, Plan, Protocol};
 use serde_json::{json, Value};
 
 const DRAFT: &[u8] = include_bytes!("fixtures/av2_screen1.json");
+
+#[test]
+fn every_template_resolves_the_same_ordered_cases_as_the_python_reducer() {
+    // In-memory synthetic roles only, as in av2_protocol. No campaign
+    // split, run callback, or simulator constructor is involved.
+    let mut build = BuildStamp::current().unwrap();
+    build.clean = true;
+    let (mut split, _) = fixture(build.clone()).unwrap();
+    split.roles.screen1 = (760_100..760_112).collect();
+    let input = Inputs {
+        command: "interventions".into(),
+        root: Default::default(),
+        workers: 1,
+        protocol: Protocol::new(build.clone()),
+        split,
+    };
+    let expected: Value =
+        serde_json::from_str(include_str!("fixtures/av2_screen1_keys.json")).unwrap();
+    let mut distinct_runs = BTreeSet::new();
+    let mut pairs = 0;
+    for design in contrasts::templates(DRAFT).unwrap() {
+        let plan = Plan {
+            seeds: input.split.roles.screen1.clone(),
+            design,
+            inputs_sha256: Default::default(),
+            run: |_, _, _| unreachable!("design-only fixture"),
+        };
+        let spec = input.resolve(build.clone(), plan).unwrap();
+        assert!(distinct_runs.insert(spec.design_sha256.clone()));
+        let mut keys = vec![];
+        for &seed in &spec.seeds {
+            keys.extend(spec.keys(&input.split, seed).unwrap());
+        }
+        let opp = spec.design.config.seats[1];
+        let label = if opp == Basic { "Basic" } else { "Random" };
+        assert_eq!(expected[label], digest(&keys).unwrap());
+        for key in &keys {
+            let cfg = key.config(&spec.design).unwrap();
+            assert_eq!(cfg.seats[key.seat], spec.design.config.seats[0]);
+            assert_eq!(cfg.seats[1 - key.seat], opp);
+            assert_eq!(cfg.opponent_seed_salt, key.opponent_seed_salt);
+        }
+        assert!(spec.keys(&input.split, 760_112).is_err());
+        pairs += keys.len();
+    }
+    assert_eq!((distinct_runs.len(), pairs), (112, 4032));
+}
 
 #[test]
 fn both_panels_use_every_switch_once_and_keep_the_same_baseline() {

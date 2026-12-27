@@ -573,6 +573,10 @@ def screen_fixture():
 def test_screen_is_fully_assigned_paired_and_opponent_stratified():
     maps, roster, rows = screen_fixture()
     keys = list(iv.screen_keys(maps))
+    # Compare Rust's ordered wire records, including replicate and C5 salt.
+    hashes = iv.causes.read(iv.causes.ROOT/"tools/ttm/tests/fixtures/av2_screen1_keys.json")
+    assert hashes == {opp:iv.causes.digest([key for key in keys if key["opp"] == opp])
+                      for opp in ("Basic","Random")}
     assert len(keys) == len(roster) == 72
     assert {iv.causes.compact(k,sort=True) for k in keys} == {
         iv.causes.compact(k,sort=True) for k,_,_ in roster}
