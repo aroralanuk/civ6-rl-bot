@@ -1248,9 +1248,9 @@ fn worker_watchdog(limit: Duration) -> Result<Option<std::sync::mpsc::Sender<()>
 /// Resolve the same scalar executor in engineering fixtures and registered
 /// F/M comparisons. Pure configuration only. No game or allocation authority.
 pub fn menu_configuration(key: &CaseKey, d: &Design) -> Result<(EnvConfig, Profile, Settings)> {
-    let cfg = key.config(d)?;
     match key.study {
         Study::Engineering => {
+            let cfg = key.config(d)?;
             let settings: Settings = serde_json::from_value(
                 d.settings.get("teacher").ok_or("missing teacher")?.clone(),
             )?;
@@ -1268,7 +1268,7 @@ pub fn menu_configuration(key: &CaseKey, d: &Design) -> Result<(EnvConfig, Profi
             ))
         }
         Study::Screen1 if matches!(d.profile.as_str(), "F" | "M") => {
-            super::contrasts::validate_treatment(d)?;
+            let (_, cfg) = native::screen_configs(key, d)?;
             let control: super::interventions::menu::MenuControl =
                 serde_json::from_value(d.settings["treatment"].clone())?;
             if cfg != control.config(key)? {

@@ -17,7 +17,7 @@ use civvis_env::seed::splitmix64;
 use civvis_env::trace::{Event, Source};
 use serde_json::json;
 
-use super::protocol::{digest, Arm, CaseKey, Coverage, Snapshot, Study, Summary, HORIZONS};
+use super::protocol::{digest, Arm, CaseKey, Coverage, Design, Snapshot, Study, Summary, HORIZONS};
 use super::Result;
 
 type Controller = Box<dyn Ai + Send>;
@@ -34,6 +34,12 @@ fn config(case: &CaseKey) -> Result<EnvConfig> {
     if std::env::vars_os().any(|(name, _)| name.as_encoded_bytes().starts_with(b"CIVVIS_")) {
         return Err("unset CIVVIS_ overrides before native controls".into());
     }
+    Ok(teacher_config(case))
+}
+
+// Only called after validating seat, opponent, horizon, fog and C5 salt.
+// Build N from the original world. Never inherit an experimental K or cap.
+fn teacher_config(case: &CaseKey) -> EnvConfig {
     let mut cfg = EnvConfig {
         seats: vec![SeatKind::Advanced, case.opp, case.free_cities],
         max_turns: case.max_turns,
@@ -42,7 +48,28 @@ fn config(case: &CaseKey) -> Result<EnvConfig> {
         ..EnvConfig::micro_duel()
     };
     cfg.seats.swap(0, case.seat);
-    Ok(cfg)
+    cfg
+}
+
+/// Resolve (N, treatment) for an exact screen1 comparison without authorizing
+/// any map. The standalone control constructors remain restricted to C and CI.
+pub fn screen_configs(case: &CaseKey, design: &Design) -> Result<(EnvConfig, EnvConfig)> {
+    if case.study != Study::Screen1 || !case.fog_honest {
+        return Err("comparison requires a fog-honest screen1 case".into());
+    }
+    super::contrasts::validate_treatment(design)?;
+    let treatment = case.config(design)?;
+    let native = teacher_config(case);
+    let mut expected = native.clone();
+    if design.profile != "U" {
+        expected.seats[case.seat] = SeatKind::Learner;
+        expected.k_max = treatment.k_max;
+        expected.order_cap = treatment.order_cap;
+    }
+    if treatment != expected {
+        return Err("comparison changed the native matchup or world".into());
+    }
+    Ok((native, treatment))
 }
 
 // Keep the guard at both construction sites, even for sibling lab callers.

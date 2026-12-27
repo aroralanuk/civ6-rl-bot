@@ -7,6 +7,7 @@ use civvis_env::config::SeatKind::{Advanced, Basic, Learner, Random};
 use civvis_ttm::lab::contrasts;
 use civvis_ttm::lab::executor::menu_configuration;
 use civvis_ttm::lab::interventions::menu::MenuControl;
+use civvis_ttm::lab::native::screen_configs;
 use civvis_ttm::lab::protocol::{digest, BuildStamp, Study};
 use civvis_ttm::lab::runner::{fixture, Inputs, Plan, Protocol};
 use serde_json::{json, Value};
@@ -31,6 +32,7 @@ fn every_template_resolves_the_same_ordered_cases_as_the_python_reducer() {
     let expected: Value =
         serde_json::from_str(include_str!("fixtures/av2_screen1_keys.json")).unwrap();
     let mut distinct_runs = BTreeSet::new();
+    let mut native_origins = std::collections::BTreeMap::new();
     let mut pairs = 0;
     for design in contrasts::templates(DRAFT).unwrap() {
         let plan = Plan {
@@ -63,7 +65,20 @@ fn every_template_resolves_the_same_ordered_cases_as_the_python_reducer() {
             control
         });
         for key in &keys {
-            let cfg = key.config(&spec.design).unwrap();
+            let (native, cfg) = screen_configs(key, &spec.design).unwrap();
+            assert_eq!(cfg, key.config(&spec.design).unwrap());
+            // A changed menu must never change N, even on the swapped
+            // Random seat. Keep C5 replicates separate.
+            assert_eq!(native.seats[key.seat], Advanced);
+            assert_eq!(native.seats[1 - key.seat], opp);
+            assert_eq!(native.seats[2], Basic);
+            assert_eq!(native.opponent_seed_salt, key.opponent_seed_salt);
+            assert!(native.opponents_fog_honest);
+            assert_eq!(native.max_turns, key.max_turns);
+            let original = native_origins
+                .entry(digest(key).unwrap())
+                .or_insert_with(|| native.clone());
+            assert_eq!(*original, native);
             if let Some(control) = control {
                 assert_eq!(control.config(key).unwrap(), cfg);
                 let (resolved, profile, teacher) = menu_configuration(key, &spec.design).unwrap();
@@ -78,6 +93,7 @@ fn every_template_resolves_the_same_ordered_cases_as_the_python_reducer() {
                     spec.design.vocabulary.as_slice()
                 );
             } else {
+                assert_eq!(native, cfg);
                 // U is always a control. Never give it a through-menu teacher.
                 assert!(menu_configuration(key, &spec.design).is_err());
             }
@@ -88,7 +104,10 @@ fn every_template_resolves_the_same_ordered_cases_as_the_python_reducer() {
         assert!(spec.keys(&input.split, 760_112).is_err());
         pairs += keys.len();
     }
-    assert_eq!((distinct_runs.len(), pairs), (112, 4032));
+    assert_eq!(
+        (distinct_runs.len(), pairs, native_origins.len()),
+        (112, 4032, 72)
+    );
 }
 
 #[test]
@@ -192,6 +211,28 @@ fn a_valid_teacher_or_world_cannot_be_substituted_into_another_treatment() {
     let menu = named("M");
     let full = named("F");
     let (cfg, _, _) = menu_configuration(&key, &menu).unwrap();
+    let unrestricted = named("U");
+    let mut changed = unrestricted.clone();
+    changed.config.seats[0] = Learner;
+    assert!(screen_configs(&key, &changed).is_err());
+    let mut changed = unrestricted.clone();
+    changed.config.width += 2;
+    assert!(screen_configs(&key, &changed).is_err());
+    let random = designs
+        .iter()
+        .find(|d| d.config.seats[1] == Random)
+        .unwrap();
+    assert!(screen_configs(&key, random).is_err());
+    for change in ["salt", "fog", "study", "seat"] {
+        let mut wrong = key.clone();
+        match change {
+            "salt" => wrong.opponent_seed_salt = 1,
+            "fog" => wrong.fog_honest = false,
+            "study" => wrong.study = Study::Screen2,
+            _ => wrong.seat = 2,
+        }
+        assert!(screen_configs(&wrong, &unrestricted).is_err());
+    }
     assert_eq!(cfg.seats, [Basic, Learner, Basic]);
     let mut bad = menu.clone();
     bad.settings = full.settings;
