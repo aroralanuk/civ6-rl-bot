@@ -116,6 +116,30 @@ impl Bindings {
         self.units.iter().chain(&self.cities).any(|(a, b)| a != b)
     }
 
+    /// Only the owner sees the complete city record. At a checkpoint or
+    /// conditional strike, verify even paused builds, their material deposits
+    /// and stored food. A city founded in this proposal can have a local ID.
+    pub(super) fn same_owned_cities(
+        &self,
+        expected: &Game,
+        actual: &View,
+    ) -> serde_json::Result<bool> {
+        for projected in expected.cities.values().filter(|c| c.owner == actual.seat) {
+            let Some(id) = self.cities.get(&projected.id) else {
+                return Ok(false);
+            };
+            let Some(observed) = actual.game().cities.get(id) else {
+                return Ok(false);
+            };
+            let mut mapped = projected.clone();
+            mapped.id = *id;
+            if serde_json::to_value(mapped)? != serde_json::to_value(observed)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     fn unit_matches(&self, a: &Unit, b: &Unit, seat: usize) -> bool {
         let mut mapped = a.clone();
         mapped.id = b.id;

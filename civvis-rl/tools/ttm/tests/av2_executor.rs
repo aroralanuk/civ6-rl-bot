@@ -904,7 +904,7 @@ fn verify_close(g: &Game) {
             || report.rollbacks != u64::from(edit.is_some())
             || (report.ledger[0].status == "exact") != edit.is_none()
         {
-            unexpected.push((name, report.ledger[0].status.clone(), report.commits));
+            unexpected.push((name, report.ledger[0].status, report.commits));
         }
     }
     assert!(

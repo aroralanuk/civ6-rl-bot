@@ -881,8 +881,12 @@ impl<T: Table> Turn<'_, T> {
                     Err("end_failed")
                 } else if after.seat != seat || !same_boundary(&projection, &after) {
                     Err("boundary_changed")
-                } else if action == Action::EndTurn && !same_closing_player(&projection, &after)? {
+                } else if action == Action::EndTurn && !same_player(&projection, &after)? {
                     Err("closing_player_changed")
+                } else if action == Action::EndTurn
+                    && !ids.same_owned_cities(&projection, &after)?
+                {
+                    Err("city_changed")
                 } else {
                     ids.bind(&action, &projection, &before, &after)
                         .and_then(|bound| {
@@ -1079,10 +1083,10 @@ fn same_boundary(expected: &Game, after: &View) -> bool {
         && expected.players[after.seat].alive == actual.players[after.seat].alive
 }
 
-// EndTurn can settle more than the resources needed for an in-turn order.
-// Compare the whole acting player's record. Visibility is maintained on the
-// real board, so never demand a prediction of the engine's fog bookkeeping.
-fn same_closing_player(expected: &Game, after: &View) -> Result<bool> {
+// A checkpoint or conditional reserve needs the whole acting player's
+// record, including research and civic progress. Visibility is maintained
+// on the real board, so never demand a prediction of its fog bookkeeping.
+fn same_player(expected: &Game, after: &View) -> Result<bool> {
     let panel = |game: &Game| -> Result<serde_json::Value> {
         let mut player = serde_json::to_value(&game.players[after.seat])?;
         let fields = player.as_object_mut().ok_or("missing player fields")?;
@@ -1129,7 +1133,13 @@ fn unchanged_support(before: &View, after: &View, action: &Action, target: u32) 
             support.units.insert(id, actual.clone());
         }
     }
-    Bindings::new(before).check(&support, after).is_ok()
+    // The projected defender died. The usual comparisons against that
+    // projection have already stopped at a roster or unit mismatch.
+    // Authorize the reserve only on positive evidence from the two views.
+    let ids = Bindings::new(before);
+    ids.check(&support, after).is_ok()
+        && matches!(same_player(&support, after), Ok(true))
+        && matches!(ids.same_owned_cities(&support, after), Ok(true))
 }
 
 fn same_target(initial: &View, now: &View, id: u32) -> bool {
