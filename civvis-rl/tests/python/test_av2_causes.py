@@ -130,6 +130,56 @@ def test_workers_are_bound_to_the_reviewed_reference_set_only(monkeypatch):
             c.reference_version(altered)
 
 
+@pytest.mark.parametrize("change", ["none", "binary", "rules", "protocol", "inputs", "receipt",
+                                    "started", "extra_worker", "vocabulary", "bytes"])
+def test_preview_is_the_exact_report_manifest_before_reservation(tmp_path, monkeypatch, change):
+    root = tmp_path / "campaign"
+    root.mkdir()
+    lab = tmp_path / "lab"
+    lab.write_bytes(b"fixture")
+    protocol = dict(initializer=dict(rules_fingerprint="fixture"))
+    (root / "protocol.json").write_bytes(c.compact(protocol))
+    binding = {"split.json": "a"*64, "protocol.json": c.sha(root / "protocol.json")}
+    monkeypatch.setattr(c, "evidence", lambda r: (binding, {}, {}, {}))
+    (root / c.BINDING).write_bytes(c.compact(binding))
+    inputs = {**binding, c.BINDING: c.sha(root / c.BINDING)}
+    build = dict(repo_commit="b"*40, clean=True, submodule_clean=True, civvis_commit=c.PIN,
+                 features=c.FEATURES, binary_sha256=c.sha(lab), cargo_lock_sha256="2"*64,
+                 civvis_lock_sha256="3"*64, scripts_config_sha256="4"*64,
+                 rules_fingerprint="other" if change == "rules" else "fixture",
+                 platform="fixture", rustc="fixture")
+    d = dict(variant="M", executor="L", config={"order_cap": 64}, vocabulary=["warrior"],
+             settings=dict(starts=["N", "M", "M-toggle"], primary=list(c.PRIORITY)))
+    monkeypatch.setitem(c.DESIGNS, "M", c.digest(d))
+    d["settings"]["attribution_diagnostics"] = 2
+    if change == "vocabulary":
+        d["vocabulary"].append("builder")
+    if change == "inputs":
+        inputs.pop(c.BINDING)
+    if change == "binary":
+        lab.write_bytes(b"replacement")
+    if change == "receipt":
+        (root / c.BINDING).write_bytes(c.compact(binding) + b"\n")
+    if change == "started":
+        (root / "causes").mkdir()
+    spec = dict(schema="av2.run/1", workers=2 if change == "extra_worker" else 1,
+                seeds=c.PANEL, command="causes", split_sha256=binding["split.json"],
+                protocol_sha256="0"*64 if change == "protocol" else c.digest(protocol),
+                inputs_sha256=inputs, build=build, build_sha256=c.digest(build),
+                design=d, design_sha256=c.digest(d),
+                seed_plan_sha256=c.digest([c.PANEL, "C", [False, True], d["config"]]),
+                executor_sha256=c.digest([build["repo_commit"], d["executor"], d["settings"]]))
+    path = tmp_path / "preview.json"
+    path.write_bytes(c.compact(spec) + (b"\n" if change == "bytes" else b""))
+    if change == "none":
+        assert c.check_plan(root, path, lab) == c.digest(spec)
+    else:
+        with pytest.raises(ValueError):
+            c.check_plan(root, path, lab)
+    assert (root / "causes").exists() == (change == "started")
+    assert not (root / "ledger.jsonl").exists()
+
+
 def test_only_the_version_marker_may_change_a_frozen_design(tmp_path, monkeypatch):
     build = dict(repo_commit="b" * 40, clean=True, submodule_clean=True, civvis_commit=c.PIN,
                  features=c.FEATURES, binary_sha256="1"*64, cargo_lock_sha256="2"*64,
