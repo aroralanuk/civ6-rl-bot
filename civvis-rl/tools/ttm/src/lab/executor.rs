@@ -208,6 +208,9 @@ pub struct Report {
     pub overflows: u64,
     pub rollbacks: u64,
     pub commits: u64,
+    /// Otherwise complete R frames whose native fork, logged reconstruction
+    /// and immediate observation could not be reconciled.
+    pub native_mismatches: u64,
     pub bindings: u64,
     pub ambiguous: u64,
     pub cancelled: u64,
@@ -326,7 +329,7 @@ impl Teacher {
         }
         self.drive(table, |_, ai, view| Proposal {
             frame: planner(ai, view),
-            logged: None,
+            native: None,
             refreshes: 0,
         })
     }
@@ -449,10 +452,26 @@ fn nanos(start: Instant) -> u64 {
 
 struct Proposal {
     frame: Frame,
-    // R only. Replay *successful logged orders* after selection to reconstruct
-    // the expected effect and birth IDs. Never use a legality result to choose.
-    logged: Option<Game>,
+    native: Option<Box<NativeProjection>>,
     refreshes: u64,
+}
+
+// Only R has these boards. The replay advances after each real selection.
+// The original fork also includes writes that never appear in the order log.
+struct NativeProjection {
+    replay: Game,
+    planned: Game,
+}
+
+/// Audit a complete R proposal against the successful log and the observation
+/// immediately after the last order, before automatic continuations. Include
+/// the executor flag separately because a serialized save omits host state.
+pub fn native_checkpoint_matches(planned: &Game, replay: &Game, actual: &View) -> Result<bool> {
+    Ok(
+        planned.exploration_replans_need_a_sighting == replay.exploration_replans_need_a_sighting
+            && digest(planned)? == digest(replay)?
+            && View::observe(replay, actual.seat).digest() == actual.digest(),
+    )
 }
 
 fn native_proposal(board: &Game, seat: usize, ai: &mut AdvancedAi, mode: Mode) -> Proposal {
@@ -486,8 +505,13 @@ fn native_proposal(board: &Game, seat: usize, ai: &mut AdvancedAi, mode: Mode) -
     };
     Proposal {
         frame,
-        logged: (mode == Mode::R).then(|| board.clone()),
         refreshes: refreshes(&disposable).saturating_sub(refreshes(board)) as u64,
+        native: (mode == Mode::R).then(|| {
+            Box::new(NativeProjection {
+                replay: board.clone(),
+                planned: disposable,
+            })
+        }),
     }
 }
 
@@ -786,13 +810,14 @@ impl<T: Table> Turn<'_, T> {
     /// handles were rebound or conditional combat had a different outcome.
     fn frame(&mut self, proposal: Proposal, initial: &View) -> Result<(bool, bool)> {
         let Proposal {
-            frame, mut logged, ..
+            frame, mut native, ..
         } = proposal;
         self.report.overflows += u64::from(frame.overflow);
         let mut projection = initial.game().clone();
         let mut ids = Bindings::new(initial);
         let mut reserve_only = None;
         let mut broken = frame.requests.is_empty();
+        let mut last_actual = None;
         for (offset, r) in frame.requests.iter().enumerate() {
             self.requested(&r.action);
             if broken || !self.active() || reserve_only.is_some() && reserve_only != r.target {
@@ -840,29 +865,30 @@ impl<T: Table> Turn<'_, T> {
             if let Some(after) = result.after {
                 // Verify against the plan only AFTER the real order. The two
                 // projections use disjoint inputs. R follows its native log.
-                let verified = if action == Action::EndTurn {
-                    if self.active() || after.active(self.teacher.seat, self.report.turn) {
-                        Err("end_failed")
-                    } else {
-                        Ok(())
-                    }
+                let seat = self.teacher.seat;
+                let applied = if let Some(n) = &mut native {
+                    let success = n.replay.apply(seat, &r.action).is_ok();
+                    projection = View::observe(&n.replay, seat).game().clone();
+                    success
                 } else {
-                    let applied = if let Some(g) = &mut logged {
-                        let success = g.apply(self.teacher.seat, &r.action).is_ok();
-                        projection = View::observe(g, self.teacher.seat).game().clone();
-                        success
-                    } else {
-                        projection.apply(self.teacher.seat, &r.action).is_ok()
-                    };
-                    if !applied {
-                        Err("projection_changed")
-                    } else {
-                        ids.bind(&action, &projection, &before, &after)
-                            .and_then(|bound| {
-                                self.report.bindings += u64::from(bound);
-                                ids.check(&projection, &after)
-                            })
-                    }
+                    projection.apply(seat, &r.action).is_ok()
+                };
+                let verified = if !applied {
+                    Err("projection_changed")
+                } else if action == Action::EndTurn
+                    && (self.active() || after.active(seat, self.report.turn))
+                {
+                    Err("end_failed")
+                } else if after.seat != seat || !same_boundary(&projection, &after) {
+                    Err("boundary_changed")
+                } else if action == Action::EndTurn && !same_closing_player(&projection, &after)? {
+                    Err("closing_player_changed")
+                } else {
+                    ids.bind(&action, &projection, &before, &after)
+                        .and_then(|bound| {
+                            self.report.bindings += u64::from(bound);
+                            ids.check(&projection, &after)
+                        })
                 };
                 if let Err(failure) = verified {
                     reason = failure;
@@ -890,6 +916,9 @@ impl<T: Table> Turn<'_, T> {
                         reason = "automatic_change";
                         broken = true;
                     }
+                    if native.is_some() {
+                        last_actual = Some(after);
+                    }
                 }
             } else {
                 broken = true;
@@ -900,7 +929,15 @@ impl<T: Table> Turn<'_, T> {
             self.report.record(offset, &r.action, reason);
         }
         let complete = !broken && !frame.overflow && reserve_only.is_none();
-        Ok((complete, complete && !ids.remapped()))
+        let mut commit = complete && !ids.remapped();
+        if let Some(n) = native.filter(|_| commit) {
+            commit = match last_actual {
+                Some(after) => native_checkpoint_matches(&n.planned, &n.replay, &after)?,
+                None => false,
+            };
+            self.report.native_mismatches += u64::from(!commit);
+        }
+        Ok((complete, commit))
     }
 
     fn execute(&mut self, action: &Action, offset: usize) -> Result<Execution> {
@@ -1030,6 +1067,31 @@ impl Execution {
     }
 }
 
+fn same_boundary(expected: &Game, after: &View) -> bool {
+    let actual = after.game();
+    expected.current == actual.current
+        && expected.turn == actual.turn
+        && expected.is_finished() == actual.is_finished()
+        && expected.winner == actual.winner
+        && expected.victory_type == actual.victory_type
+        && expected.players[after.seat].alive == actual.players[after.seat].alive
+}
+
+// EndTurn can settle more than the resources needed for an in-turn order.
+// Compare the whole acting player's record. Visibility is maintained on the
+// real board, so never demand a prediction of the engine's fog bookkeeping.
+fn same_closing_player(expected: &Game, after: &View) -> Result<bool> {
+    let panel = |game: &Game| -> Result<serde_json::Value> {
+        let mut player = serde_json::to_value(&game.players[after.seat])?;
+        let fields = player.as_object_mut().ok_or("missing player fields")?;
+        for field in hash::FOG_MEMORY_FIELDS {
+            fields.remove(field);
+        }
+        Ok(player)
+    };
+    Ok(panel(expected)? == panel(after.game())?)
+}
+
 fn strike_target(action: &Action) -> Option<Pos> {
     match *action {
         Action::Attack { target, .. }
@@ -1107,6 +1169,7 @@ fn design(s: Settings) -> Design {
         encoder: "DominationEncoder".into(),
         vocabulary: profile.encoder.cand_vocab().to_vec(),
         settings: BTreeMap::from([
+            ("executor_diagnostics".into(), json!(2)),
             ("teacher".into(), json!(s)),
             ("starts".into(), json!(["N", mode])),
             (
@@ -1191,11 +1254,21 @@ fn run(key: &CaseKey, d: &Design, sink: &mut dyn TraceSink) -> Result<Outcome> {
         event.seat = t.seat;
         event.source = Source::AiLog;
         event.status = "ai_batch".into();
-        if sequence + 1 == n.turns.len() {
-            event.end_cause = Some(n.detail.end_cause.clone());
-        }
         sink.event(&event)?;
     }
+    // The turn-limit finalizer can change the game without another log entry.
+    let last = n.turns.last().ok_or("missing final native batch")?;
+    let mut end = boundary(
+        key,
+        "N",
+        n.turns.len() as u64,
+        n.summary.turn,
+        digests(&last.after),
+        digests(&n.terminal),
+    );
+    end.status = "terminal".into();
+    end.end_cause = Some(n.detail.end_cause.clone());
+    sink.event(&end)?;
     let profile = domination_profile(Default::default(), Default::default());
     let mut env = Env::try_new(cfg.clone(), profile)?;
     let mut teacher = Teacher::new(key.seat, key.fog_honest, settings)?;

@@ -11,7 +11,7 @@ use civvis_env::config::{EnvConfig, SeatKind::*};
 use civvis_env::env::Env;
 use civvis_ttm::lab::executor::{Feedback, Offer, Selection, Settings, Table, Teacher};
 use civvis_ttm::lab::observed::{self, Frame, View};
-use civvis_ttm::lab::protocol::{BuildStamp, CaseKey, DecisionSample, Event, Study};
+use civvis_ttm::lab::protocol::{BuildStamp, CaseKey, DecisionSample, Event, Source, Study};
 use civvis_ttm::lab::runner::{fixture, Inputs, Protocol, TraceSink};
 use civvis_ttm::lab::{executor, handler, Result};
 use civvis_ttm::play;
@@ -46,6 +46,7 @@ fn engineering_schedule_is_pure_and_requires_both_permissions() {
         assert_eq!(spec.design.modes, [true]);
         assert_eq!(spec.design.arms[0], "N");
         assert_eq!(spec.design.config.max_turns, 3);
+        assert_eq!(spec.design.settings["executor_diagnostics"], 2);
         for seed in [A, B] {
             let keys: Vec<CaseKey> = spec.keys(&input.split, seed).unwrap();
             assert_eq!(keys.len(), 2);
@@ -105,6 +106,7 @@ struct Witness {
     key: CaseKey,
     mode: &'static str,
     terminal: [bool; 2],
+    last_batch: Option<serde_json::Value>,
     next: [u64; 2],
     decisions: u64,
     reports: u64,
@@ -116,6 +118,7 @@ impl Witness {
             key,
             mode,
             terminal: [false; 2],
+            last_batch: None,
             next: [0; 2],
             decisions: 0,
             reports: 0,
@@ -133,6 +136,33 @@ impl TraceSink for Witness {
         };
         assert_eq!(e.sequence, self.next[arm]);
         self.next[arm] += 1;
+        assert_eq!(e.status == "terminal", e.end_cause.is_some());
+        if arm == 0 {
+            assert!(!self.terminal[0]);
+            if e.status == "terminal" {
+                assert!(matches!(e.source, Source::Boundary));
+                assert_eq!(e.turn, self.key.max_turns + 1);
+                assert_eq!(e.end_cause.as_deref(), Some("turn_cap"));
+                assert_eq!(
+                    self.last_batch.take().unwrap(),
+                    serde_json::to_value(&e.before).unwrap()
+                );
+                assert_ne!(e.before.game, e.after.game);
+                assert_eq!(e.before.log, e.after.log);
+                // Independent T3 Task 26 terminal witnesses. The native
+                // control for B/0 is the unrestricted, exact E0 source.
+                let (game, log) = match (self.key.seed, self.key.seat) {
+                    (A, 1) => ("fnv1a64:d983e1958234b605", "fnv1a64:a705e3b7a2276c21"),
+                    (B, 0) => ("fnv1a64:beb76150c62df91f", "fnv1a64:caa85cf69a975ba1"),
+                    _ => panic!("missing terminal control"),
+                };
+                assert_eq!((e.after.game.as_str(), e.after.log.as_str()), (game, log));
+            } else {
+                assert!(matches!(e.source, Source::AiLog));
+                assert_eq!(e.status, "ai_batch");
+                self.last_batch = Some(serde_json::to_value(&e.after).unwrap());
+            }
+        }
         if e.end_cause.is_some() {
             assert!(!self.terminal[arm]);
             self.terminal[arm] = true;
@@ -184,6 +214,7 @@ fn legacy_reproduces_the_pair_including_movement_and_end_coverage() {
     let mut witness = Witness::new(key(A, 1), "L");
     let actual = (plan.run)(&key(A, 1), &plan.design, &mut witness).unwrap();
     assert!(witness.next.iter().all(|n| *n > 0));
+    assert_eq!(witness.terminal, [true; 2]);
     assert_eq!(witness.decisions, actual.coverage.decisions);
     assert_eq!(witness.reports, actual.coverage.turns);
     let row = serde_json::to_value(&actual).unwrap();
@@ -483,9 +514,72 @@ fn government_buy_attack_rebinds_only_a_verified_birth() {
     assert_eq!(s.taken, [Action::EndTurn]);
 }
 
+fn verify_close(g: &Game) {
+    use civvis::ai::Ai;
+
+    // All submissions succeed and leave the old seat-turn. Only the
+    // unaltered one may carry a speculative AI into the next proposal.
+    for change in 0..4 {
+        let mut t = teacher(2);
+        let close = || Script::new(g.clone(), vec![vec![Action::EndTurn]]);
+        let mut s = close();
+        s.update = match change {
+            0 => apply,
+            1 => |g, a| {
+                apply(g, a);
+                g.players[0].gold += 1.0;
+                false
+            },
+            2 => |g, a| {
+                apply(g, a);
+                g.turn += 1;
+                false
+            },
+            _ => |g, a| {
+                apply(g, a);
+                g.players[0].research_progress += 1.0;
+                false
+            },
+        };
+        let report = t
+            .observed_turn(&mut s, |ai, _| {
+                ai.set_fog_honest(false);
+                Frame::ordinary([Action::EndTurn])
+            })
+            .unwrap();
+        assert_eq!(s.taken, [Action::EndTurn]);
+        assert_eq!((report.plans, report.synthetic), (1, 0));
+        assert_eq!(report.commits, u64::from(change == 0));
+        assert_eq!(report.rollbacks, u64::from(change != 0));
+        assert_eq!(report.ledger[0].status == "exact", change == 0);
+        t.observed_turn(&mut close(), |ai, _| {
+            assert_eq!(ai.uses_player_observation(), change != 0);
+            Frame::ordinary([Action::EndTurn])
+        })
+        .unwrap();
+    }
+
+    // The same successful log can conceal unlogged writes by take_turn.
+    let mut replay = g.clone();
+    apply(&mut replay, &Action::EndTurn);
+    let actual = View::observe(&replay, 0);
+    let mut planned = replay.clone();
+    assert!(executor::native_checkpoint_matches(&planned, &replay, &actual).unwrap());
+    planned.players[0].citizen_food_bias += 1.0;
+    assert!(!executor::native_checkpoint_matches(&planned, &replay, &actual).unwrap());
+    assert!(
+        !executor::native_checkpoint_matches(&replay, &replay, &View::observe(&planned, 0))
+            .unwrap()
+    );
+    planned = replay.clone();
+    planned.exploration_replans_need_a_sighting = !replay.exploration_replans_need_a_sighting;
+    assert!(!executor::native_checkpoint_matches(&planned, &replay, &actual).unwrap());
+}
+
 #[test]
 fn empty_duplicate_refused_and_masked_requests_are_bounded() {
     let g = board(B);
+    verify_close(&g);
     let unit = warrior(&g, 0);
     let a = Action::Fortify { unit };
     let menu = vec![a.clone(), Action::EndTurn];
