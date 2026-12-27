@@ -47,6 +47,7 @@ fn one_appended_offer_closes_the_scripted_gap() {
                 if branch == "blocked" {
                     shared(&mut original, &mut expanded, &w["other"]);
                 }
+                let occupied = original.game().clone();
                 shared(&mut original, &mut expanded, &w["leave"]);
                 let buy: Action = serde_json::from_value(w["buy"].clone()).unwrap();
                 let n = original.candidates().len();
@@ -63,6 +64,10 @@ fn one_appended_offer_closes_the_scripted_gap() {
                     Fingerprint::of(expanded.game(), seat)
                 );
                 let deploy: Action = serde_json::from_value(w[branch]["deploy"].clone()).unwrap();
+                // Check the two broken dependencies *after* observing a paid
+                // birth. Neither attribution nor the control's clone advises
+                // the script. Use successful log positions as local step IDs.
+                verify_dependencies(&occupied, &original, &expanded, &copy, &buy, &deploy);
                 assert_eq!(
                     order(&mut expanded, &deploy),
                     w[branch]["deploy_index"].as_u64().unwrap() as usize
@@ -88,6 +93,43 @@ fn one_appended_offer_closes_the_scripted_gap() {
             }
         );
     }
+}
+
+fn verify_dependencies(
+    occupied: &civvis::game::Game,
+    stock: &Env,
+    restored: &Env,
+    matched: &civvis::game::Game,
+    buy: &Action,
+    deploy: &Action,
+) {
+    use civvis_ttm::lab::attribution::{links, Lineage};
+    use std::collections::BTreeMap;
+
+    let seat = stock.decision().unwrap().seat;
+    let vacant = stock.game();
+    let paid = restored.game();
+    let clearance = vacant.log.len() as u64;
+    let purchase = paid.log.len() as u64;
+    assert_eq!(clearance, occupied.log.len() as u64 + 1);
+    assert_eq!(purchase, clearance + 1);
+
+    let mut cleared = Lineage::default();
+    cleared.observe(occupied, vacant, seat, clearance);
+    assert_eq!(
+        links(buy, vacant, occupied, &cleared, &Lineage::default(), seat),
+        BTreeMap::from([("center", Some(clearance))])
+    );
+    let mut bought = cleared.clone();
+    bought.observe(vacant, paid, seat, purchase);
+    assert_eq!(
+        links(deploy, paid, vacant, &bought, &cleared, seat),
+        BTreeMap::from([("birth", Some(purchase))])
+    );
+    // The same birth on both sides is provenance, never a divergent cause.
+    let mut replayed = cleared;
+    replayed.observe(vacant, matched, seat, purchase);
+    assert!(links(deploy, paid, matched, &bought, &replayed, seat).is_empty());
 }
 
 fn shared(stock: &mut Env, one: &mut Env, entry: &Value) {
