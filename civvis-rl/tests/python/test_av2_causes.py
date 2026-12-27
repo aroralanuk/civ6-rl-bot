@@ -676,6 +676,10 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
     if drift in ("log","game"):
         assert list(matrix["historical_blockers"][0]["differences"]) == [drift]
     assert matrix["constructor_receipt"]["starts"] == 600
+    for mode in matrix["modes"].values():
+        assert mode["next_order_unavailable.unknown"] == 100
+        assert mode["next_order_unchanged.unknown"] == 0
+    assert "0 / 0 / 100" in (dest / "report.md").read_text()
     assert matrix["acceptance"] == matrix["confirmation"] == "HOLD"
     assert matrix["integrity"] == "verified" and matrix["diagnostics"] == "complete"
     assert matrix["modes"]["fog"]["requested"] == 500
@@ -849,7 +853,7 @@ def test_only_the_actor_at_cutoff_contributes_to_advanced_attack_diagnostics():
     assert row["key"]["seat"] == e["seat"] == 0
 
 
-def branch_fixture():
+def branch_fixture(*, permitted=False):
     """M skips Buy. The toggle refuses it, then auto-ends before the next decision."""
     def state(n):
         return dict(game=f"fnv1a64:{n:016x}", log=f"fnv1a64:{n:016x}", log_len=n,
@@ -861,12 +865,20 @@ def branch_fixture():
     purchase, end = dict(type="buy", unit="warrior"), dict(type="end_turn")
     prefix = dict(step=5, turn=1, orders=0, decision=0, pending="a"*64, tensors="b"*64)
     switch = dict(gate="family", pending=prefix["pending"])
-    request = dict(step=5, primary="family", kind="buy", flags=["family"], first=True,
-                   consequential=False, aligned_prefix=True, tensor_sha256=prefix["tensors"],
-                   choices=[], decisions=[], links={}, ancestors=[], root=dict(step=5),
-                   prior_auto=None, prior=None, local=None)
-    probe = dict(real=dict(error="refused"), view=dict(error=None))
+    primary = "family" if permitted else "authority_unavailable"
+    flags = ["family","declined","unknown_consequence"]
+    if not permitted:
+        flags.append("authority_unavailable")
+    root = dict(step=5, turn=1, action=purchase, root=5, parent=None, primary=primary,
+                kind="buy", offset=0, decision=0, executed=False, known=False, inputs={})
+    request = dict(step=5, primary=primary, kind="buy", flags=flags, first=True, turn_first=True,
+                   reconstructed=False, legacy_covered=False, consequential=False, aligned_prefix=True,
+                   tensor_sha256=prefix["tensors"], choices=[], decisions=[], links={}, ancestors=[],
+                   root=root, prior_auto=None, prior=None, local=None)
+    probe = dict(real=dict(rank=3, error=None if permitted else "refused", movement=None),
+                 view=dict(rank=3, error=None, movement=None))
     trigger = dict(status="request", seat=0, turn=1, plan=0, order_offset=0, parent=None,
+                   source="proposal", origin="reconstructed", full_rank=None, refused=None, error=None,
                    decision=0, prefix_len=2, index=None, action=purchase, resources=changes(
                        state=(state(10), state(10)), request=(None, request), clone_apply=(None, probe)))
     skip = dict(status="skipped", action=None, index=None, error=None, decision=0, state=state(10))
@@ -874,8 +886,10 @@ def branch_fixture():
     order = dict(source="learner", turn=1, seat=0, decision=0, index=0, log_index=10,
                  action=end, state=state(11))
     boundary = dict(source="ai_log", turn=2, seat=0, terminal=False, state=state(14))
-    summary = dict(turn=3)
+    summary = dict(turn=3, verdict=2, winner=None, score=[5,5], power=[1.,1.], cities=[1,1])
+    provenance = '{"capital_changes":[],"original_capital_id":[6,5,null]}'
     branch = dict(status="counterfactual", action=purchase, seat=0, turn=1, parent=5,
+                  captures=changes(military_provenance=(provenance,provenance)),
                   decision=0, order_offset=0, resources=changes(
                       aligned_prefix=(prefix, deepcopy(prefix)), switch=(state(10), switch),
                       intervention_result=(skip, refusal),
@@ -885,12 +899,13 @@ def branch_fixture():
     terminal = dict(status="terminal", resources=changes(
         aligned=(None, 22), first=(5, None), state=(state(22), state(22))))
     counts = {"requested": 2, "four_checks": 2, "skipped_exact": 1, "exact_applied": 1,
-              "effect": 1, "turns": 1, "first_game.family": 1, "first_turn.family": 1,
-              "primary.family": 1, "primary.exact": 1, "flag.family": 1, "flag.exact": 1,
-              "kind.buy.family": 1, "kind.end_turn.exact": 1, "successful_orders": 22,
-              "aligned_orders": 22}
-    row = dict(key=dict(seat=0), ttm=summary, native_detail=dict(counters=dict(successful_orders=22)),
-               ttm_detail=dict(counters=counts, branching=[[2, 1]], replans=0),
+              "attribution_diagnostics": 2, "applied_kind.end_turn": 1,
+              "effect": 1, "turns": 1, "first_game."+primary: 1, "first_turn."+primary: 1,
+              "primary."+primary: 1, "primary.exact": 1, "flag.exact": 1,
+              "kind.buy."+primary: 1, "kind.end_turn.exact": 1, "successful_orders": 22,
+              "aligned_orders": 22, **{"flag."+f:1 for f in flags}}
+    row = dict(key=dict(seat=0, max_turns=2), ttm=summary, native_detail=dict(counters=dict(successful_orders=22)),
+               ttm_detail=dict(counters=counts, branching=[[2, 1]], replans=0, military_provenance=provenance),
                coverage=dict(requested={"buy": 1, "end_turn": 1}, covered={"end_turn": 1},
                              produce={}, turns=1, decisions=1, capture_fallbacks=0,
                              move_to_progress=0, refusals=[]))
@@ -906,8 +921,7 @@ def test_skipped_and_refused_interventions_can_share_the_same_first_success_and_
 
 
 def test_successful_intervention_is_the_next_order_and_cannot_be_replaced_by_a_later_one():
-    row, events, data = branch_fixture()
-    c.fields(events[0])["clone_apply"][1]["real"]["error"] = None
+    row, events, data = branch_fixture(permitted=True)
     order = data["next_order"][1]
     order.update(source="learner", index=2, decision=0, action=events[1]["action"])
     data["intervention_result"][1].update(status="applied", state=order["state"], error=None)
@@ -921,7 +935,7 @@ def test_terminal_before_next_turn_and_opaque_order_have_no_aligned_comparison()
     row, events, data = branch_fixture()
     branch = {r["field"]: r for r in events[1]["resources"]}
     branch["next_turn"]["after"] = None
-    branch["summary"]["after"] = dict(turn=1)
+    branch["summary"]["after"] = dict(row["ttm"], turn=1, verdict=1, winner=1)
     branch["state"]["after"] = data["next_order"][1]["state"]
     result = c.inspect_m(row, events)
     assert result["next_turn_changed"] is result["next_turn_board_changed"] is None
@@ -948,7 +962,7 @@ def test_automatic_end_can_be_both_the_first_success_and_terminal_turn_boundary(
     branch = {r["field"]: r for r in events[1]["resources"]}
     post = data["next_order"][1]["state"]
     branch["state"]["after"] = post
-    branch["summary"]["after"] = dict(turn=2)
+    branch["summary"]["after"] = dict(row["ttm"], turn=2, verdict=1, winner=1)
     data["next_turn"][1].update(source="auto_single", terminal=True, state=post)
     result = c.inspect_m(row, events)
     assert result["next_order_changed"] is False
@@ -980,7 +994,7 @@ def test_detached_branch_evidence_fails(field, damage):
         c.inspect_m(row, events)
 
 
-def test_archived_attempts_are_only_read_in_legacy_mode_and_cannot_prove_alignment():
+def test_archived_attempts_require_a_pinned_receipt_and_cannot_prove_alignment(monkeypatch):
     row, events, data = branch_fixture()
     branch = {r["field"]: r for r in events[1]["resources"]}
     events[1]["resources"].remove(branch["intervention_result"])
@@ -995,6 +1009,102 @@ def test_archived_attempts_are_only_read_in_legacy_mode_and_cannot_prove_alignme
         turn.pop("seat")
     with pytest.raises(ValueError):
         c.inspect_m(row, events)
+    with pytest.raises(ValueError, match="archive"):
+        c.inspect_m(row, events, legacy=True)
+    del row["ttm_detail"]["counters"]["attribution_diagnostics"]
+    with pytest.raises(ValueError, match="archive"):
+        c.inspect_m(row, events, legacy=True)
+    monkeypatch.setattr(c, "ARCHIVED_M_FIXTURE", c.digest([row, events]))
     result = c.inspect_m(row, events, legacy=True)
     assert result["next_order_changed"] is result["next_turn_changed"] is None
     assert result["terminal_changed"] is False
+
+
+@pytest.mark.parametrize("damage", ["gate", "empty", "cap", "military", "capture", "unfounded",
+                                    "detached", "seat", "order_type", "early", "truncated"])
+def test_counterfactual_gate_and_terminal_provenance_are_bound(damage):
+    row, events, data = branch_fixture()
+    branch = {r["field"]: r for r in events[1]["resources"]}
+    capture, = events[1]["captures"]
+    summary = branch["summary"]["after"] = dict(row["ttm"])
+    if damage == "gate":
+        data["switch"][1]["gate"] = "site"
+    if damage == "empty":
+        summary.clear()
+    if damage == "cap":
+        summary.update(turn=2)
+    if damage == "military":
+        summary.update(verdict=0, winner=0)
+    if damage == "capture":
+        capture["after"] = '{"original_capital_id":[5,6,null],"capital_changes":[{"military":true}]}'
+    if damage == "unfounded":
+        summary.update(verdict=3, winner=1)
+    if damage == "detached":
+        capture["before"] = '{"original_capital_id":[5,6,null],"capital_changes":[]}'
+    if damage == "seat":
+        data["next_turn"][1]["seat"] = 400
+    if damage == "order_type":
+        data["next_order"][1].update(source="cap_end", action=dict(type="move"))
+    if damage == "early":
+        data["next_order"][1]["turn"] = True
+    if damage == "truncated":
+        branch["next_turn"]["after"] = None
+    with pytest.raises(ValueError):
+        c.inspect_m(row, events)
+
+
+def test_counterfactual_supports_a_proven_military_victory_and_rejects_broken_ownership():
+    row, events, data = branch_fixture()
+    branch = {r["field"]: r for r in events[1]["resources"]}
+    branch["summary"]["after"] = dict(row["ttm"], turn=2, verdict=0, winner=0)
+    capture, = events[1]["captures"]
+    move = {"city":5, "from":1, "to":0, "military":True}
+    fact = dict(original_capital_id=[6,5,None], capital_changes=[move])
+    capture["after"] = json.dumps(fact)
+    assert c.inspect_m(row, events)["terminal_changed"]
+    for bad in [dict(city=6), dict(to=1), {"from":2}, dict(military=1), dict(military=False)]:
+        capture["after"] = json.dumps(dict(fact,capital_changes=[dict(move,**bad)]))
+        with pytest.raises(ValueError):
+            c.inspect_m(row, events)
+
+
+def test_gate_totals_distinguish_missing_aligned_and_divergent_orders():
+    row, events, data = branch_fixture()
+    tally = Counter()
+    c.record_branch(tally, c.inspect_m(row, events))
+    data["next_order"][1]["state"] = dict(data["next_order"][1]["state"], game="fnv1a64:"+"f"*16)
+    c.record_branch(tally, c.inspect_m(row, events))
+    data["next_order"][1].update(source="ai_log", state=None, seat=1)
+    c.record_branch(tally, c.inspect_m(row, events))
+    assert tally["branches.family"] == 3
+    for suffix in ("changed", "unchanged", "unavailable"):
+        assert tally["next_order_"+suffix+".family"] == 1
+    assert tally["next_turn_unchanged.family"] == tally["terminal_unchanged.family"] == 3
+
+
+@pytest.mark.parametrize("gate,kind,extra,rank", [
+    ("overflow","move",["overflow"],513), ("family","buy",["family"],None),
+    ("move_to_endpoint","move_to",["family","view_unlisted"],None),
+    ("site","produce",["view_unlisted"],None), ("repeat_city","produce",["repeat_city"],None),
+    ("same_front","produce",["same_front"],None),
+])
+def test_switch_must_match_the_absent_request_and_priority(gate,kind,extra,rank):
+    trigger = dict(prefix_len=512 if rank else 12, full_rank=rank)
+    assert c.switch_gate(trigger,dict(flags=extra, kind=kind)) == gate
+    for other in ("mandatory", "c10", "cap", "advanced"):
+        with pytest.raises(ValueError):
+            c.switch_gate(trigger,dict(flags=[*extra, other], kind=kind))
+    with pytest.raises(ValueError):
+        c.switch_gate(dict(trigger,full_rank=0),dict(flags=extra, kind=kind))
+
+
+def test_cannot_inject_aggregate_decisions_or_hide_changed_checkpoints():
+    row, events, _ = branch_fixture()
+    row["ttm_detail"]["counters"]["next_order_changed.family"] = 1
+    with pytest.raises(ValueError, match="reports"):
+        c.inspect_m(row, events)
+    row, events = synthetic_case()
+    unknown = events[-2]
+    unknown["resources"][0]["after"] = dict(unknown["before"], fog_memory="f"*64)
+    with pytest.raises(ValueError, match="unperturbed"):
+        c.inspect_m(row, events)

@@ -959,14 +959,90 @@ def frozen_pair(row, expected):
         require(same(row[field], expected[field]), f"Task 16 drift in {field} for {row.get('key')}")
 
 
+# The two archived green T3 runs produced this identical outcome + event
+# stream (only wall_ns removed). No C run is eligible for legacy reading.
+ARCHIVED_M_FIXTURE = "5b58078e07480a5002ab5159af6e85b9d68bfd0bc9265957fbcd7d9f64692564"
+COMPARISONS = ("terminal", "terminal_board", "terminal_log", "next_order", "next_order_board",
+               "next_turn", "next_turn_board")
+
+
+def record_branch(counts, result):
+    """Give every metric its own denominator, including missing checkpoints."""
+    gate = result["gate"]
+    counts["branches."+gate] += 1
+    for metric in COMPARISONS:
+        value = result[metric+"_changed"]
+        require(value is None or type(value) is bool, "invalid comparison")
+        for suffix, expected in (("changed", True), ("unchanged", False), ("unavailable", None)):
+            counts[f"{metric}_{suffix}.{gate}"] += int(value is expected)
+
+
+def switch_gate(trigger, request):
+    """Replay the eligibility and priority tests in attribution::switch_gate."""
+    flags, kind = set(request["flags"]), request["kind"]
+    size, rank = trigger["prefix_len"], trigger["full_rank"]
+    require(uint(size) and 0 < size <= 512 and not flags & {"advanced","mandatory","c10","cap"},
+            "ineligible switch")
+    if "overflow" in flags:
+        require(uint(rank) and rank >= size == 512, "not an overflow")
+        return "overflow"
+    require(rank is None and size < 512 and "view_unavailable" not in flags, "already offered or blocked")
+    queue = flags & {"same_front", "repeat_city"}
+    if "view_unlisted" in flags:
+        if kind == "move_to":
+            return "move_to_endpoint"
+        require(kind == "produce" and not queue, "unlisted switch without an eligible site")
+        return "site"
+    if "family" in flags:
+        require(kind != "produce", "production is in the menu family")
+        return "family"
+    require(kind == "produce" and len(queue) == 1, "ambiguous queue restriction")
+    return queue.pop()
+
+
+def branch_provenance(row, event, data):
+    """Validate both arms, including the toggle with no separate outcome row."""
+    seat = row["key"]["seat"]
+    captures = fields(event, "captures")
+    require(set(captures) == {"military_provenance"}
+            and captures["military_provenance"][0] == row["ttm_detail"]["military_provenance"],
+            "detached capture provenance")
+    for summary, raw, final in zip(data["summary"], captures["military_provenance"], data["state"], strict=True):
+        _validate_arm(summary, seat, row["key"]["max_turns"], "counterfactual")
+        validate_state(final)
+        require(summary["turn"] >= event["turn"] and final["log_len"] >= data["switch"][0]["log_len"],
+                "intervention after termination")
+        require(isinstance(raw, str), "missing capital history")
+        facts = decode(raw)
+        require(isinstance(facts, dict) and set(facts) == {"original_capital_id", "capital_changes"},
+                "malformed capital history")
+        ids, changes = facts["original_capital_id"], facts["capital_changes"]
+        require(isinstance(ids, list) and len(ids) == 3 and ids[2] is None and isinstance(changes,list)
+                and all(x is None or uint(x) for x in ids), "malformed capital IDs")
+        owners = {city:i for i,city in enumerate(ids) if city is not None}
+        require(len(owners) == sum(x is not None for x in ids), "duplicated original capital")
+        for change in changes:
+            require(isinstance(change, dict) and set(change) == {"city","from","to","military"}
+                    and type(change["military"]) is bool and uint(change["city"])
+                    and uint(change["from"]) and uint(change["to"]) and change["to"] < len(ids)
+                    and owners.get(change["city"]) == change["from"] != change["to"],
+                    "invalid capital transfer")
+            owners[change["city"]] = change["to"]
+        if summary["winner"] is not None:
+            # Match domination::verdict::classify, including a rival victory
+            # before either major has founded its first capital.
+            incoming = [v for v in changes if v["to"] == seat]
+            military = all(v["military"] for v in incoming) and any(v["city"] != ids[seat] for v in incoming)
+            verdict = 3 if None in ids[:2] else 1 if summary["winner"] != seat else 0 if military else 4
+            require(summary["verdict"] == verdict, "winner contradicts capital transfers")
+
+
 def compare_branch(data, activated, *, legacy=False):
     """Log drift, board fingerprints and terminal summaries answer distinct questions."""
     def board(a, b):
         return any(a[k] != b[k] for k in ("game", "fog_memory", "without_notes"))
 
-    result = dict.fromkeys(("terminal_changed", "terminal_board_changed", "terminal_log_changed",
-                            "next_order_changed", "next_order_board_changed",
-                            "next_turn_changed", "next_turn_board_changed"))
+    result = dict.fromkeys(name+"_changed" for name in COMPARISONS)
     if activated:
         a, b = data["state"]
         result["terminal_changed"] = not same(*data["summary"])
@@ -988,8 +1064,124 @@ def compare_branch(data, activated, *, legacy=False):
     return result
 
 
+def validate_switch(row, requests, e, data, *, legacy):
+    """Match the one toggle to its pre-treatment request and both continuations."""
+    trigger = requests.get(e["parent"])
+    require(trigger and same(trigger["action"], e["action"])
+            and trigger["seat"] == e["seat"] == row["key"]["seat"]
+            and trigger["turn"] == e["turn"] and same(data["summary"][0], row["ttm"])
+            and "next_order" in data and "next_turn" in data,
+            "counterfactual prefix or continuation mismatch")
+    trigger_data = fields(trigger)
+    left, right = data["aligned_prefix"]
+    request = trigger_data["request"][1]
+    require(set(left) == {"step","turn","orders","decision","pending","tensors"}
+            and uint(left["orders"]) and uint(left["decision"]) and uint(left["step"]) and uint(left["turn"])
+            and re.fullmatch("[0-9a-f]{64}", left["pending"])
+            and same(trigger_data["state"][0], data["switch"][0]) and request["aligned_prefix"]
+            and same(left, right) and left["step"] == e["parent"]
+            and left["turn"] == e["turn"] and left["orders"] == e["order_offset"]
+            and left["pending"] == data["switch"][1]["pending"]
+            and left["tensors"] == request["tensor_sha256"]
+            and left["decision"] == trigger["decision"] == e["decision"],
+            "counterfactual changed the pre-state")
+    gate = data["switch"][1]["gate"]
+    require(gate == switch_gate(trigger, request), "misclassified intervention")
+    branch_provenance(row, e, data)
+    if legacy:
+        require("intervention_result" not in data and all(data["next_order"]) and all(data["next_turn"])
+                and same(data["next_order"][1]["action"], e["action"])
+                and all(o["decision"] == left["decision"] for o in data["next_order"]),
+                "invalid archived intervention")
+        for value in (*data["next_order"], *data["next_turn"]):
+            validate_state(value["state"])
+        return gate
+    validate_continuation(trigger, e, data, gate)
+    return gate
+
+
+def validate_continuation(trigger, e, data, gate):
+    trigger_data = fields(trigger)
+    request = trigger_data["request"][1]
+    left = data["aligned_prefix"][0]
+    require("intervention_result" in data, "missing intervention result")
+    start = data["switch"][0]
+    validate_state(start)
+    first_index = start["log_len"]
+    rank = trigger["full_rank"] if gate == "overflow" else trigger["prefix_len"]
+    toggle = [rank, e["action"], trigger_data["clone_apply"][1]["real"]["error"]]
+    choices = request["choices"]
+    sources = {"learner", "autopilot", "auto_single", "cap_end", "dead_end", "ai_log", "ai_fallback"}
+    result_fields = {"status", "decision", "index", "action", "error", "state"}
+    order_fields = {"source", "seat", "turn", "decision", "index", "log_index", "action", "state"}
+    turn_fields = {"source", "turn", "seat", "terminal", "state"}
+    # For a multi-step expansion the request's final state brackets
+    # every choice. Only the first choice is the intervention result.
+    for i, choice in enumerate((choices[0] if choices else [None, None, None], toggle)):
+        result = data["intervention_result"][i]
+        status = "skipped" if choice[0] is None else "refused" if choice[2] is not None else "applied"
+        require(isinstance(result, dict) and set(result) == result_fields
+                and result["status"] == status and same(result["decision"], left["decision"])
+                and same([result["index"], result["action"], result["error"]], choice)
+                and (status == "applied" or same(result["state"], start))
+                and (i == 1 or len(choices) > 1 or same(result["state"], trigger_data["state"][1])),
+                "detached intervention result")
+        validate_state(result["state"])
+        order, turn = data["next_order"][i], data["next_turn"][i]
+        final = data["state"][i]["log_len"]
+        final_turn = data["summary"][i]["turn"]
+        if order is None:
+            require(status != "applied" and final == first_index, "missing successful order")
+        else:
+            require(isinstance(order, dict) and set(order) == order_fields
+                    and order["source"] in sources and uint(order["seat"]) and order["seat"] < 3
+                    and same(order["turn"], left["turn"])
+                    and (order["source"] in {"ai_log", "ai_fallback"}) == (order["seat"] != e["seat"])
+                    and uint(order["decision"]) and order["decision"] >= left["decision"] + (status == "refused")
+                    and (uint(order["index"]) if order["source"] == "learner" else order["index"] is None)
+                    and isinstance(order["action"], dict) and order["action"].get("type")
+                    and (order["source"] not in {"cap_end","dead_end","ai_fallback"}
+                         or order["action"] == {"type":"end_turn"})
+                    and same(order["log_index"], first_index) and first_index < final
+                    and (order["state"] is None) == (order["source"] == "ai_log"),
+                    "invalid first successful order")
+            if order["state"] is not None:
+                validate_state(order["state"])
+                require(order["state"]["log_len"] == first_index + 1, "wrong order post-state")
+            if status == "applied":
+                require(order["source"] == "learner" and order["seat"] == e["seat"]
+                        and all(same(result[k], order[k]) for k in ("decision", "index", "action", "state")),
+                        "intervention omitted from successful orders")
+        if turn is None:
+            require(final_turn == left["turn"], "missing turn boundary")
+        else:
+            require(isinstance(turn, dict) and set(turn) == turn_fields
+                    and turn["source"] in sources and uint(turn["seat"]) and turn["seat"] < 3
+                    and uint(turn["turn"]) and turn["turn"] == left["turn"] + 1 <= final_turn
+                    and type(turn["terminal"]) is bool and order is not None
+                    and (not turn["terminal"] or turn["turn"] == final_turn)
+                    and (turn["state"] is not None or turn["source"] == "ai_log"),
+                    "invalid first turn boundary")
+            if turn["state"] is not None:
+                validate_state(turn["state"])
+                length = turn["state"]["log_len"]
+                require(first_index < length <= final and (not turn["terminal"] or length == final),
+                        "wrong turn post-state")
+                if length == first_index + 1:
+                    require(order["action"]["type"] == "end_turn" and order["source"] == turn["source"]
+                            and (order["state"] is None or same(order["state"], turn["state"])),
+                            "turn boundary disagrees with first order")
+
+
 def inspect_m(row, events, *, legacy=False):
     counts = check_m(row)
+    require(not any(k.startswith(("branches.", "next_order_", "next_turn_", "terminal_")) for k in counts),
+            "reports cannot be supplied as raw counters")
+    if legacy:
+        require(not counts["attribution_diagnostics"] and digest([row, events]) == ARCHIVED_M_FIXTURE,
+                "unauthenticated archived M fixture")
+    else:
+        require(counts["attribution_diagnostics"] == 2, "missing M diagnostics")
     requests = {}
     switches = []
     first = effect = last_location = None
@@ -1050,99 +1242,10 @@ def inspect_m(row, events, *, legacy=False):
     data = fields(e)
     require(data["state"][0] == fields(events[-1])["state"][1], "detached counterfactual terminal")
     if e["status"] == "counterfactual":
-        trigger = requests.get(e["parent"])
-        require(trigger and same(trigger["action"], e["action"])
-                and trigger["seat"] == e["seat"] == row["key"]["seat"]
-                and trigger["turn"] == e["turn"] and same(data["summary"][0], row["ttm"])
-                and "next_order" in data and "next_turn" in data,
-                "counterfactual prefix or continuation mismatch")
-        trigger_data = fields(trigger)
-        left, right = data["aligned_prefix"]
-        request = trigger_data["request"][1]
-        require(same(trigger_data["state"][0], data["switch"][0]) and request["aligned_prefix"]
-                and same(left, right) and left["step"] == e["parent"]
-                and left["turn"] == e["turn"] and left["orders"] == e["order_offset"]
-                and left["pending"] == data["switch"][1]["pending"]
-                and left["tensors"] == request["tensor_sha256"]
-                and left["decision"] == trigger["decision"] == e["decision"],
-                "counterfactual changed the pre-state")
-        gate = data["switch"][1]["gate"]
-        require(gate in {"move_to_endpoint", "site", "family", "overflow", "same_front", "repeat_city"},
-                "unknown intervention")
-        if legacy:
-            require("intervention_result" not in data and all(data["next_order"]) and all(data["next_turn"])
-                    and same(data["next_order"][1]["action"], e["action"])
-                    and all(o["decision"] == left["decision"] for o in data["next_order"]),
-                    "invalid archived intervention")
-            for value in (*data["next_order"], *data["next_turn"]):
-                validate_state(value["state"])
-        else:
-            require("intervention_result" in data, "missing intervention result")
-            start = data["switch"][0]
-            first_index = start["log_len"]
-            rank = trigger["full_rank"] if gate == "overflow" else trigger["prefix_len"]
-            require(uint(rank), "missing intervention rank")
-            toggle = [rank, e["action"], trigger_data["clone_apply"][1]["real"]["error"]]
-            choices = request["choices"]
-            sources = {"learner", "autopilot", "auto_single", "cap_end", "dead_end", "ai_log", "ai_fallback"}
-            result_fields = {"status", "decision", "index", "action", "error", "state"}
-            order_fields = {"source", "seat", "turn", "decision", "index", "log_index", "action", "state"}
-            turn_fields = {"source", "turn", "seat", "terminal", "state"}
-            # For a multi-step expansion the request's final state brackets
-            # every choice. Only the first choice is the intervention result.
-            for i, choice in enumerate((choices[0] if choices else [None, None, None], toggle)):
-                result = data["intervention_result"][i]
-                status = "skipped" if choice[0] is None else "refused" if choice[2] is not None else "applied"
-                require(isinstance(result, dict) and set(result) == result_fields
-                        and result["status"] == status and same(result["decision"], left["decision"])
-                        and same([result["index"], result["action"], result["error"]], choice)
-                        and (status == "applied" or same(result["state"], start))
-                        and (i == 1 or len(choices) > 1 or same(result["state"], trigger_data["state"][1])),
-                        "detached intervention result")
-                validate_state(result["state"])
-                order, turn = data["next_order"][i], data["next_turn"][i]
-                final = data["state"][i]["log_len"]
-                final_turn = data["summary"][i]["turn"]
-                if order is None:
-                    require(status != "applied" and final == first_index, "missing successful order")
-                else:
-                    require(isinstance(order, dict) and set(order) == order_fields
-                            and order["source"] in sources and uint(order["seat"]) and same(order["turn"], left["turn"])
-                            and (order["source"] in {"ai_log", "ai_fallback"}) == (order["seat"] != e["seat"])
-                            and uint(order["decision"]) and order["decision"] >= left["decision"] + (status == "refused")
-                            and (uint(order["index"]) if order["source"] == "learner" else order["index"] is None)
-                            and isinstance(order["action"], dict) and order["action"].get("type")
-                            and same(order["log_index"], first_index) and first_index < final
-                            and (order["state"] is None) == (order["source"] == "ai_log"),
-                            "invalid first successful order")
-                    if order["state"] is not None:
-                        validate_state(order["state"])
-                        require(order["state"]["log_len"] == first_index + 1, "wrong order post-state")
-                    if status == "applied":
-                        require(order["source"] == "learner" and order["seat"] == e["seat"]
-                                and all(same(result[k], order[k]) for k in ("decision", "index", "action", "state")),
-                                "intervention omitted from successful orders")
-                if turn is None:
-                    require(final_turn == left["turn"], "missing turn boundary")
-                else:
-                    require(isinstance(turn, dict) and set(turn) == turn_fields
-                            and turn["source"] in sources and uint(turn["seat"])
-                            and uint(turn["turn"]) and turn["turn"] == left["turn"] + 1 <= final_turn
-                            and type(turn["terminal"]) is bool and order is not None
-                            and (not turn["terminal"] or turn["turn"] == final_turn)
-                            and (turn["state"] is not None or turn["source"] == "ai_log"),
-                            "invalid first turn boundary")
-                    if turn["state"] is not None:
-                        validate_state(turn["state"])
-                        length = turn["state"]["log_len"]
-                        require(first_index < length <= final and (not turn["terminal"] or length == final),
-                                "wrong turn post-state")
-                        if length == first_index + 1:
-                            require(order["action"]["type"] == "end_turn" and order["source"] == turn["source"]
-                                    and (order["state"] is None or same(order["state"], turn["state"])),
-                                    "turn boundary disagrees with first order")
+        gate = validate_switch(row, requests, e, data, legacy=legacy)
     else:
-        require(e["before"] == e["after"], "unperturbed replay drift")
+        require(e["before"] == e["after"] and e["parent"] is None and set(data) == {"state"}
+                and same(*data["state"]), "unperturbed replay drift")
         gate = "unknown"
     return dict(first=first, consequential=effect, gate=gate, step=e["parent"],
                 **compare_branch(data, gate != "unknown", legacy=legacy),
@@ -1274,16 +1377,21 @@ def report_text(matrix):
                               ("primary", "first_game", "first_turn", "consequential_game")) + " |")
     result.extend(["", "## Matched interventions", "",
                    "At most one eligible request is changed per case. A movement endpoint bundles "
-                   "admission and enumeration. Unknown means no eligible switch. Counts of changed "
-                   "summaries are paired observations, without an assumed effect on later orders.", "",
-                   "| Mode | Gate | Cases | Next order changed | Next turn board changed | Terminal log changed | "
-                   "Terminal board changed | Terminal summary changed |",
-                   "|---|---|---:|---:|---:|---:|---:|---:|"])
+                   "admission and enumeration. Unknown means no eligible switch. Each cell shows "
+                   "**changed / unchanged / unavailable** across all cases in that row. Missing, "
+                   "opaque or unaligned boundaries cannot establish a match. The successful order "
+                   "may follow a refused or skipped intervention.", "",
+                   "| Mode | Gate | Cases | First success | First success board | Next turn | Next turn board | "
+                   "Terminal log | Terminal board | Terminal summary |",
+                   "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"])
     for label, c in matrix["modes"].items():
         for name, n in sorted(totals(c, "branches.").items()):
-            counts = [str(c[part+"."+name]) if name != "unknown" else "—"
-                      for part in ("next_order_changed", "next_turn_board_changed", "terminal_log_changed",
-                                   "terminal_board_changed", "terminal_changed")]
+            counts = []
+            for part in ("next_order", "next_order_board", "next_turn", "next_turn_board",
+                         "terminal_log", "terminal_board", "terminal"):
+                group = [c[f"{part}_{suffix}.{name}"] for suffix in ("changed", "unchanged", "unavailable")]
+                require(sum(group) == n, "incomplete checkpoint counts")
+                counts.append(" / ".join(map(str, group)))
             result.append(f"| {label} | {name} | {n} | " + " | ".join(counts) + " |")
     result.extend(["", "## Attack dependencies", "",
                    "The producer records the birth of the requested actor along the projected plan. "
@@ -1370,10 +1478,7 @@ def report(root, witness=None):
                 c.update(cases=1, decisions=cov["decisions"], covered=sum(cov["covered"].values()),
                          refusals=len(cov["refusals"]), legacy_progress=cov["move_to_progress"],
                          overflows=arm["overflows"], caps=arm["caps"])
-                c["branches."+result["gate"]] += 1
-                for scope, changed in result.items():
-                    if scope.endswith("_changed") and changed is not None:
-                        c[scope+"."+result["gate"]] += int(changed)
+                record_branch(c, result)
                 for name in ("requested", "covered", "produce"):
                     c.update({name+"."+item:n for item, n in cov[name].items()})
                 for v, ref in records[k].items():
