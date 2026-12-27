@@ -36,6 +36,8 @@ use super::runner::{Inputs, Plan, TraceSink};
 use super::supplements::Offers;
 use super::{Handler, Result};
 
+mod identity;
+
 pub const HANDLER: Handler = Handler::Ready(plans);
 type Counts = BTreeMap<String, u64>;
 type Flags = BTreeSet<&'static str>;
@@ -109,6 +111,7 @@ fn reference_streams(
     let pairs = "reference/pairs.jsonl";
     let events = "reference/first.jsonl";
     let (mut rows, mut stream) = (open(pairs)?, open(events)?);
+    let mut controls = identity::Controls::default();
     let (mut row_digest, mut event_digest) = (Sha256::new(), Sha256::new());
     let mut buf = Vec::new();
     let line =
@@ -142,7 +145,10 @@ fn reference_streams(
                         || e.arm != spec.design.variant
                         || e.schema != EVENT
                         || e.sequence != seq
-                        || matches!(e.status.as_str(), "mismatch" | "mutable_refusal")
+                        || matches!(
+                            e.status.as_str(),
+                            "mismatch" | "mutable_refusal" | "first_board_difference"
+                        )
                     {
                         return Err("misordered or failed reference event".into());
                     }
@@ -150,6 +156,7 @@ fn reference_streams(
                         if e.error.is_some() {
                             return Err("failed reference terminal".into());
                         }
+                        controls.join(&key, &row.outcome, &serde_json::from_slice(&buf)?)?;
                         break;
                     }
                 }
