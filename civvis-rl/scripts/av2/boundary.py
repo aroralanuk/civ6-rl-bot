@@ -16,6 +16,7 @@ from . import baseline, causes, custody
 from .causes import compact, decode, read, require, same, sha
 
 EVENTS = "becc3c0111d6fedab131bfb861241306cea896f44f1c66584091901e869aecf1"
+PAIRS = "577ef7fa24df2489790cbef96e400f3d944af21f134907fa84794038d49f0a74"
 SCHEDULE = "f42f5cab741318744bee9ca53931e0177444a433d8809a12508417d12065c859"
 SPLIT = "b27ea41f81635dc7efaed82a86c68cacec6029724af9918773729c7bd318aa75"
 MEMORY = {"remembered_cities", "remembered_tiles", "turn_units", "turn_visible"}
@@ -27,14 +28,49 @@ def batches(targets):
     return [[t["key"]["seed"], t["key"]["seat"], t["turn"]] for t in targets]
 
 
+def subsequent_split(row, events):
+    """Verify the second, distinct observation in the blocked version 1 traces.
+
+    A reconstructed gap explains the missing log entry only. The original
+    sequence and the blocking decision about its earlier batch stay intact.
+    """
+    batch = [e for e in events if e["status"] == "first_board_difference"]
+    differences = [e for e in events if e["status"] == "first_log_difference"]
+    require(len(batch) == len(differences) == 1, "expected two distinct breaks")
+    earlier, split = batch[0], differences[0]
+    left, right = causes.fields(earlier)["state"]
+    n = row["ttm_detail"]["counters"]["aligned_orders"]
+    seat = row["key"]["seat"]
+    suffix = events[events.index(earlier)+1:]
+    gap = causes.break_witness(row, suffix)
+    require(earlier["source"] == "boundary" and earlier["origin"] == "observed"
+            and left["log_len"] == right["log_len"] <= n and left["log"] == right["log"]
+            and gap is not None and gap["status"] == "unlisted"
+            and gap["source"] == "proposal" and gap["origin"] == "reconstructed"
+            and split["source"] == "learner_attempt" and split["origin"] == "observed"
+            and earlier["seat"] == gap["seat"] == split["seat"] == seat
+            and earlier["sequence"] < gap["sequence"] < split["sequence"]
+            and earlier["turn"] < gap["turn"] <= split["turn"], "unmatched later omission")
+    fields = causes.fields(split)
+    proposed, actual = fields["log_entry"]
+    reason, blocked = causes.reference_break(row, suffix)
+    require(not blocked and reason in ("executable_unlisted", "view_unavailable")
+            and fields["common_prefix"] == (n,n)
+            and same(proposed, [seat, gap["action"]]) and same(actual, [seat, split["action"]])
+            and not same(proposed, actual), "unexplained first log split")
+    return dict(turn=split["turn"], prefix=n, kind=gap["action"]["type"],
+                mechanism=reason, gap=gap["sequence"], split=split["sequence"])
+
+
 def targets(first):
     """Deduplicate only identical pre-log-break endpoints, retaining all arm joins."""
     require(sha(first) == EVENTS, "expected archived Task 26 first.jsonl")
-    groups, joined = {}, {}
-    for e in causes.lines(first):
-        groups.setdefault((*causes.case(e["key"]), e["arm"]), []).append(e)
-    require(len(groups) == 1800, "incomplete reference")
-    for (seed, seat, _, arm), events in groups.items():
+    pairs = first.with_name("pairs.jsonl")
+    require(sha(pairs) == PAIRS, "expected archived Task 26 pairs.jsonl")
+    joined = {}
+    for pair, events in causes.groups(causes.lines(first), causes.lines(pairs)):
+        arm = pair["variant"]
+        seed, seat, _ = causes.case(pair["key"])
         for e in events:
             if e["status"] != "first_board_difference":
                 continue
@@ -46,10 +82,11 @@ def targets(first):
                     and left["fog_memory"] != right["fog_memory"], "unsupported batch")
             row = dict(key=key, turn=e["turn"], native=left, scalar=right,
                        terminal=causes.fields(events[-1])["state"][0])
-            prior = joined.setdefault((seed, seat), dict(**row, arms=[]))
-            require(arm not in prior["arms"] and same(prior, dict(**row, arms=prior["arms"])),
+            prior = joined.setdefault((seed, seat), dict(**row, arms=[], later={}))
+            require(arm not in prior["arms"] and same(prior, dict(**row, arms=prior["arms"], later=prior["later"])),
                     "conflicting archive witnesses")
             prior["arms"].append(arm)
+            prior["later"][arm] = subsequent_split(pair, events)
     out = [joined[k] for k in sorted(joined)]
     require(sum(len(t["arms"]) for t in out) == 62 and causes.digest(batches(out)) == SCHEDULE,
             "unexpected batch roster")
@@ -164,11 +201,12 @@ def verify(root, rows):
             read(folder / "execution.json"), dict(exit=0, binary=build["binary"],
                 stderr=sha(folder / "stderr"), proof=sha(folder / "proof.json"))), "constructor evidence")
         out = proof(folder / "proof.json")
-        results.append(dict(seed=seed, seat=seat, turn=turn, arms=row["arms"], reason=compare(row, out),
+        results.append(dict(seed=seed, seat=seat, turn=turn, arms=row["arms"], later=row["later"],
+                            reason=compare(row, out),
                             orders=len(out["actions"]), fallback=out["fallback"], memory=out["memory"],
                             gameplay=out["gameplay"], native_only=out["native_only"],
                             proof=sha(folder / "proof.json")))
-    return dict(schema="av2.boundary/1", events=EVENTS, build=sha(root / "build.json"),
+    return dict(schema="av2.boundary/1", events=EVENTS, pairs=PAIRS, build=sha(root / "build.json"),
                 ledger=sha(root / "ledger.jsonl"), starts=len(rows), confirmation="HOLD",
                 batches=Counter(r["reason"] for r in results),
                 comparisons=Counter(r["reason"] for r in results for _ in r["arms"]), results=results)

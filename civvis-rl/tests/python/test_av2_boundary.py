@@ -130,3 +130,70 @@ def test_order_wire_preserves_serde_struct_order_and_rejects_shadow_fields(tmp_p
         path.write_bytes(b.compact(item))
         with pytest.raises(ValueError):
             b.proof(path)
+
+
+def separate_breaks():
+    proposed = {"type":"fortify", "unit":17}
+    actual = {"type":"end_turn"}
+    key = {"seat":1}
+    row = dict(variant="E+-exact", key=key, ttm_detail=dict(counters={"aligned_orders":44}))
+    def change(name, a, b):
+        return dict(field=name, before=a, after=b)
+    left = dict(log_len=11, log="identical")
+    matched = dict(status="first_board_difference", turn=5, seat=1, sequence=0,
+                   source="boundary", origin="observed", resources=[change("state",left,dict(left))])
+    probe = dict(error=None, plus_rank=None, movement=None)
+    gap = dict(status="unlisted", turn=8, seat=1, sequence=1, source="proposal",
+               origin="reconstructed", action=proposed, resources=[
+                   change("prefix",dict(aligned=44, next=[1, proposed]), dict(log_len=44)),
+                   change("clone_apply", None, dict(real=probe,view=probe))])
+    mismatch = dict(status="first_log_difference", turn=8, seat=1, sequence=2, action=actual,
+                    source="learner_attempt", origin="observed", resources=[
+                        change("common_prefix",44,44), change("log_entry",[1,proposed],[1,actual])])
+    end = dict(status="terminal", resources=[change("state",{}, {})])
+    return row, [matched, gap, mismatch, end]
+
+
+def test_later_missing_order_cannot_discharge_an_earlier_board_difference():
+    row, events = separate_breaks()
+    before = b.compact(events)
+    assert b.subsequent_split(row,events) == dict(
+        turn=8, prefix=44, kind="fortify", mechanism="executable_unlisted", gap=1, split=2)
+    assert b.causes.reference_break(row, events) == ("unknown_boundary", True)
+    assert b.causes.break_witness(row, events) is events[0]
+    assert b.compact(events) == before
+
+
+@pytest.mark.parametrize("mutation", [
+    "earlier", "next", "prefix", "same", "actor", "action", "order", "origin", "log", "missing",
+    "duplicate", "present"
+])
+def test_unrelated_or_unverified_downstream_omission_cannot_be_used(mutation):
+    row, ev = separate_breaks()
+    batch, gap, split, _ = ev
+    if mutation == "earlier":
+        gap["turn"] = 4
+    if mutation == "next":
+        gap["resources"][0]["before"]["next"] = [1, {"type":"produce"}]
+    if mutation == "prefix":
+        gap["resources"][0]["before"]["aligned"] = 43
+    if mutation == "same":
+        split["resources"][1]["after"] = split["resources"][1]["before"]
+    if mutation == "actor":
+        gap["seat"] = 0
+    if mutation == "action":
+        split["action"] = {"type":"produce"}
+    if mutation == "order":
+        gap["sequence"] = 2
+    if mutation == "origin":
+        split["origin"] = "reconstructed"
+    if mutation == "log":
+        batch["resources"][0]["after"]["log"] = "other"
+    if mutation == "missing":
+        ev.remove(split)
+    if mutation == "duplicate":
+        ev.insert(1,deepcopy(batch))
+    if mutation == "present":
+        gap["resources"][1]["after"]["real"]["plus_rank"] = 9
+    with pytest.raises(ValueError):
+        b.subsequent_split(row,ev)

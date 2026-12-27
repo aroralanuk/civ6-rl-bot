@@ -182,7 +182,7 @@ def test_updated_probe_must_start_from_a_single_decision_view():
 def test_signed_suite_includes_the_reference_audit():
     checks, _ = fast.plan(dict(schema="av2.fast/1", accepted=[26], task=28), False)
     assert [cmd for task, cmd in checks if task == 26] == [
-        fast.rust_test("reference"), fast.python_test("reference")]
+        fast.rust_test("reference"), fast.python_test("reference"), fast.python_test("boundary")]
 
 
 def test_complete_projection_checks_both_streams_and_cell_totals(tmp_path):
