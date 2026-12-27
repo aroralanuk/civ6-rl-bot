@@ -285,7 +285,7 @@ def screen_panel(seeds, assignments, observations):
         return (key["opp"], *_panel_key(key))
 
     expected = {slot(k):k for k in screen_keys(seeds)}
-    assigned, cases = {}, {}
+    assigned, cases, native_paths = {}, {}, {}
     for key, origin, native in assignments:
         i = slot(key)
         require(i not in assigned and same(expected.get(i),key) and isinstance(origin,str)
@@ -301,6 +301,14 @@ def screen_panel(seeds, assignments, observations):
                 and same(variants[name],settings) and row["executor"] == settings.get("mode","U"),
                 "unmatched screen1 treatment")
         require(assigned[i][0] == origin and same(row["native"],assigned[i][1]), "unpaired game or native")
+        native = row.get("native_detail")
+        require(isinstance(native, dict) and native.get("id") == "N"
+                and isinstance(row.get("ttm_detail"), dict) and row["ttm_detail"].get("id") == row["executor"],
+                "wrong screen1 arm evidence")
+        # N is rerun for every treatment. Its intermediate economy and capital
+        # transfers must also match when its terminal summary happens to agree.
+        path = {k:v for k,v in native.items() if k not in ("cpu_ns", "wall_ns")}
+        require(same(native_paths.setdefault(i,path),path), "native path changed between treatments")
         require(row["ttm"] is not None, "missing whole-game outcome")
         gates._validate_arm(row["ttm"],key["seat"],key["max_turns"],"screen1 treatment")
         require(uint(row["coverage"]["decisions"]) and all(uint(row["ttm_detail"][field])

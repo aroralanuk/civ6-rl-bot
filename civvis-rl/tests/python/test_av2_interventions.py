@@ -545,6 +545,20 @@ def test_prior_end_and_past_k_are_not_actor_misses():
     assert melee["ended"] == melee["past_k"] == melee["refused"] == 1
 
 
+def screen_detail(arm, limit, name):
+    turns = min(limit, arm["turn"])
+    capped = arm["turn"] > limit
+    end = dict(alive=[True,True], growth=[3,5], spend=[9000,4000])
+    snapshots = [dict(horizon=h, terminal=h >= turns, at_risk=h <= turns, **end,
+                      score=arm["score"], cities=arm["cities"], power=arm["power"])
+                 for h in (25,50,100,150,250)]
+    return dict(id=name, turns=turns, snapshots=snapshots, **end,
+                end_cause="turn_cap" if capped else "finished",
+                victory_type="draw" if capped else "domination",
+                military_provenance="{}", counters={}, branching=[],
+                caps=0, replans=0, overflows=0, cpu_ns=7, wall_ns=50)
+
+
 def screen_fixture():
     # Fabricated keys within the screen domain, no split or constructor.
     design = iv.contrast_plan()
@@ -559,13 +573,17 @@ def screen_fixture():
             draw = dict(score=[30,40],cities=[1,2],power=[10,9],winner=None,verdict=2,turn=key["max_turns"]+1)
             win = dict(draw, winner=seat, verdict=0, turn=50)
             roster.append((key,before,draw))
+            native_detail = screen_detail(draw, key["max_turns"], "N")
             for variant, settings in design["variants"].items():
                 arm = win if variant == "U-exact-queue" and seed == maps[0] else draw
                 if variant == "M" and opp == "Basic" and seat == 1:
                     arm = dict(draw,winner=0,verdict=1,turn=96)
-                row = dict(schema="av2.outcome/1",key=key,variant=variant,executor=settings.get("mode","U"),
-                           native=draw,ttm=arm,ttm_detail=dict(cpu_ns=0 if variant == "M" else 7,
-                           caps=0,overflows=2,replans=0),coverage=dict(decisions=4))
+                executor = settings.get("mode","U")
+                detail = screen_detail(arm, key["max_turns"], executor)
+                detail.update(cpu_ns=0 if variant == "M" else 7, overflows=2)
+                row = dict(schema="av2.outcome/1",key=key,variant=variant,executor=executor,
+                           native=draw,native_detail=dict(native_detail, wall_ns=len(rows)+1),
+                           ttm=arm,ttm_detail=detail,coverage=dict(decisions=4))
                 rows.append((design["design_sha256"],settings,before,row))
     return maps, roster, rows
 
@@ -601,7 +619,8 @@ def test_screen_is_fully_assigned_paired_and_opponent_stratified():
 
 @pytest.mark.parametrize("fault", ["no_key","duplicate_key","missing","duplicate","collapsed_map","duplicate_seed",
                                    "salt","seat","horizon","origin","native","treatment","design","off_support",
-                                   "cost","executor","fog","variant","scope","stale"])
+                                   "cost","executor","fog","variant","scope","stale",
+                                   "native_path","missing_native","arm_id"])
 def test_screen_refuses_partial_or_unpaired_evidence(fault):
     maps, roster, rows = screen_fixture()
     sha, settings, origin, row = rows[0]
@@ -630,6 +649,13 @@ def test_screen_refuses_partial_or_unpaired_evidence(fault):
         rows[0] = sha, settings, "2"*64, row
     if fault == "native":
         row["native"] = dict(row["native"],power=[11,9])
+    if fault == "native_path":
+        row["native_detail"] = deepcopy(row["native_detail"])
+        row["native_detail"]["snapshots"][0]["power"] = [11,9]
+    if fault == "missing_native":
+        del row["native_detail"]
+    if fault == "arm_id":
+        row["ttm_detail"]["id"] = "N"
     if fault == "treatment":
         rows[0] = sha, dict(settings,queue=True), origin, row
     if fault == "design":
