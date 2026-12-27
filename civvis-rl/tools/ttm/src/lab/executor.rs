@@ -446,6 +446,24 @@ impl Teacher {
     }
 }
 
+/// Run a single frozen proposal through L's actual menu selection loop.
+/// The script replaces planning for this control only. It cannot alter the
+/// menu, submit an arbitrary order or install a checkpoint in a live teacher.
+pub fn legacy_control<T: Table>(table: &mut T, orders: &[Action]) -> Result<Report> {
+    let Some((Action::EndTurn, prefix)) = orders.split_last() else {
+        return Err("expected a complete legacy control turn".into());
+    };
+    if orders.len() > MAX_REQUESTS || prefix.contains(&Action::EndTurn) {
+        return Err("expected a single bounded legacy control turn".into());
+    }
+    let seat = table.offer().ok_or("no control decision")?.view.seat;
+    Teacher::new(seat, true, Settings::legacy())?.drive(table, |_, _, _| Proposal {
+        frame: Frame::ordinary(orders.iter().cloned()),
+        native: None,
+        refreshes: 0,
+    })
+}
+
 fn nanos(start: Instant) -> u64 {
     start.elapsed().as_nanos() as u64
 }

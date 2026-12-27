@@ -182,6 +182,10 @@ pub(super) fn verify(initial: &Game, city: u32, hill: Pos, predicted: u32) {
         },
         Action::EndTurn,
     ];
+    let mut invalid = Market::new(initial, city, Faith::Offered, true);
+    assert!(legacy_control(&mut invalid, &orders[..3]).is_err());
+    assert!(legacy_control(&mut invalid, &[Action::EndTurn, Action::EndTurn]).is_err());
+    assert!(invalid.script.taken.is_empty());
     for faith in [Faith::Offered, Faith::Omitted, Faith::Refused] {
         for allow_gold in [false, true] {
             let mut legacy = Market::new(initial, city, faith, allow_gold);
