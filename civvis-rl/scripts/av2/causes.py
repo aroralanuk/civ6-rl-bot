@@ -12,6 +12,7 @@ import argparse
 from collections import Counter, defaultdict
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
@@ -228,6 +229,9 @@ def check_m(row):
                 and applied + Counter(move_to=c["expansion_arrivals"]) == Counter(cov["covered"])
                 and not (applied["move_to"] or refused["move_to"]), "kind coverage")
         require(c["attack.historical_missing"] + c["attack.overflow_unowned"] == c["attack.absent_unowned"]
+                and all(c["attack."+name] == c["kind.attack."+name]
+                        for name in ("advanced", "missing", "wrong_owner"))
+                and c["attack.unowned"] - c["attack.absent_unowned"] <= refused["attack"]
                 and c["attack.cutoff_unowned"] <= c["attack.advanced"] <= c["attack.absent"]
                 and c["attack.advanced"] + c["attack.absent_unowned"] <= c["attack.absent"]
                 and c["attack.absent"] + refused["attack"] == c["attack.missed"]
@@ -773,13 +777,44 @@ def survival(e, r, data, current):
     return difference, consequence
 
 
+def historical_melee_miss(e, r, flags, actor):
+    """Return Task 24's miss reason or None for a successful menu selection."""
+    size, rank = e.get("prefix_len"), e.get("full_rank")
+    require(uint(size) and size <= 512 and "full_rank" in e and (rank is None or uint(rank)),
+            "missing or invalid melee menu observation")
+    offered = rank is not None and rank < size
+    past_k = rank is not None and not offered
+    require(("advanced" in flags) == (size == 0) and ("overflow" in flags) == past_k
+            and (not past_k or size == 512) and offered == bool(r["choices"])
+            and same(e["index"], rank if offered else None)
+            and same(e["refused"], e["error"] is not None if offered else None)
+            and ("refusal" in flags) == (e["refused"] is True)
+            and r["legacy_covered"] is (offered and not e["refused"]), "inconsistent melee disposition")
+    if offered:
+        return "refused" if e["refused"] else None
+    if size == 0:
+        return "ended"
+    if past_k:
+        return "past_k"
+    if actor is None or actor["owner"] != e["seat"]:
+        return "unit_missing"
+    moves = actor.get("moves_left")
+    require(type(moves) in (int, float) and math.isfinite(moves), "missing melee movement evidence")
+    return "no_moves" if moves <= 0 else "other"
+
+
 def melee_witness(e, r, flags, sampled):
     """Account for the actor at the request boundary, including unplayed tails."""
+    require(isinstance(e.get("units"), list)
+            and all(isinstance(d, dict) and {"field", "before", "after"} <= d.keys() for d in e["units"]),
+            "incomplete melee observations")
     evidence = fields(e, "units")
     require({"actor", "birth", "birth_source"} <= evidence.keys(), "missing melee identities")
     actor = evidence["actor"][0]
-    require(uint(e["action"]["unit"]) and (actor is None or
-            (uint(actor["owner"]) and same(actor["id"], e["action"]["unit"]))), "wrong melee actor")
+    require(uint(e["seat"]) and uint(e["action"].get("unit")) and (actor is None or
+            isinstance(actor, dict) and uint(actor.get("owner")) and same(actor.get("id"), e["action"]["unit"])),
+            "wrong melee actor")
+    reason = historical_melee_miss(e, r, flags, actor)
     advanced = "advanced" in flags
     missing = actor is None
     rival = not missing and actor["owner"] != e["seat"]
@@ -787,8 +822,17 @@ def melee_witness(e, r, flags, sampled):
             and ("wrong_owner" in flags) == (rival and not advanced)
             and ("cutoff_unowned" in flags) == (advanced and (missing or rival)),
             "wrong melee ownership boundary")
+    if reason is None:
+        require(not (missing or rival), "covered melee without an owned actor")
+    else:
+        require(same(actor, evidence["actor"][1]), "missed melee changed the actor")
     planned, live = evidence["birth"]
-    require(not advanced or live is None, "post-advance melee birth")
+    require(live is None or not (advanced or missing), "live melee birth without a current actor")
+    # A failed reconstruction can lose the prefix on this very request.
+    # Only require a collision for differing births when entry was known.
+    collision = not (advanced or missing) and not same(planned, live)
+    if not collision or r["reconstructed"] or r["aligned_prefix"] or r["links"]:
+        require(("id_collision" in flags) == collision, "inconsistent melee identity collision")
     for birth, source in zip((planned, live), evidence["birth_source"], strict=True):
         require((birth is None) == (source is None) and (birth is None or
                 uint(birth["step"]) and 0 < birth["step"] < r["step"]
@@ -800,26 +844,27 @@ def melee_witness(e, r, flags, sampled):
         require(isinstance(origin, str) and origin and
                 ("kind" not in producer or producer["action"]["type"] == origin), "wrong melee source")
     sampled["attack.birth."+origin] += 1
-    if not r["legacy_covered"]:
-        absent = not r["choices"]
+    if reason is not None:
+        absent = reason != "refused"
         unowned = not advanced and (missing or rival)
         sampled["attack.miss_birth."+origin] += 1
         sampled["attack.missed"] += 1
         sampled["attack.absent"] += int(absent)
         sampled["attack.unowned"] += int(unowned)
         sampled["attack.absent_unowned"] += int(absent and unowned)
-        sampled["attack.overflow_unowned"] += int(absent and unowned and "overflow" in flags)
-        sampled["attack.historical_missing"] += int(absent and unowned and "overflow" not in flags)
+        sampled["attack.overflow_unowned"] += int(unowned and reason == "past_k")
+        sampled["attack.historical_missing"] += int(reason == "unit_missing")
         for name in ("missing", "wrong_owner", "id_collision", "advanced", "post_treatment",
                      "refusal", "cutoff_unowned"):
             sampled["attack."+name] += int(name in flags)
-    return evidence["birth_source"]
+    return evidence["birth_source"], reason
 
 
 def check_samples(row, events, counts):
     """A sparse stream may omit producers. Every retained description must agree."""
     retained, descriptions, choices = {}, {}, {}
     sampled, refusals, branching = Counter(), Counter(), Counter()
+    melee = Counter()
     automatic = {}
     invalidated = set()
     first = effect = None
@@ -888,7 +933,11 @@ def check_samples(row, events, counts):
              inputs={k: v and v["step"] for k, v in r["links"].items()})
         if current and difference:
             invalidated.update(source["step"] for source in r["links"].values() if source is not None)
-        births = melee_witness(e, r, flags, sampled) if current and kind == "attack" else ()
+        births = ()
+        if current and kind == "attack":
+            births, reason = melee_witness(e, r, flags, sampled)
+            if reason is not None:
+                melee[reason] += 1
         for source in [r["root"], r["prior_auto"], *r["links"].values(), *r["ancestors"], *births]:
             if source is not None:
                 require(same(descriptions.setdefault(source["step"], source), source),
@@ -915,8 +964,15 @@ def check_samples(row, events, counts):
             sampled[f"production.cross.{prod['family']}.{prod['real']}.{prod['view']}.{primary}"] += 1
             sampled[f"production.changes.{prod['prior_changes']}"] += 1
     if current:
-        require(Counter(totals(sampled, "attack.")) == Counter(totals(counts, "attack."))
-                and sum(totals(sampled, "attack.birth.").values()) == row["coverage"]["requested"].get("attack", 0),
+        # Other kinds are sampled. Rust retains every melee request, including
+        # attempts that were refused and requests after the turn ended.
+        cov = row["coverage"]
+        require(all(Counter(totals(sampled, prefix)) == Counter(totals(counts, prefix))
+                    for prefix in ("attack.", "kind.attack."))
+                and sum(totals(sampled, "attack.birth.").values()) == cov["requested"].get("attack", 0)
+                and sampled["applied_kind.attack"] == counts["applied_kind.attack"] == cov["covered"].get("attack", 0)
+                and sampled["refused_kind.attack"] == counts["refused_kind.attack"]
+                == sum(action["type"] == "attack" for _, action in cov["refusals"]),
                 "missing melee witness or inconsistent attack totals")
         require(len(invalidated) == counts["invalidated_producers"], "missing invalidated producers")
     for step, desc in descriptions.items():
@@ -928,6 +984,7 @@ def check_samples(row, events, counts):
     recorded = Counter(compact(item, sort=True) for item in row["coverage"]["refusals"])
     require(not (refusals - recorded) and not (sampled - counts)
             and not (branching - Counter(dict(row["ttm_detail"]["branching"]))), "sample exceeds totals")
+    return melee
 
 
 def historical_m(path=HISTORICAL_M):
@@ -945,13 +1002,29 @@ def historical_m(path=HISTORICAL_M):
     return controls
 
 
-def historical_difference(row, terminal, control):
+def historical_difference(row, terminal, control, melee=None):
+    """Compare one fog key, normalizing Task 24's sparse reasons to zero."""
     counts, coverage = row["ttm_detail"]["counters"], row["coverage"]
-    expected = {k:control["melee"][k] for k in ("requested","covered","unit_missing","missed")}
+    reasons = ("ended", "past_k", "refused", "unit_missing", "no_moves", "other")
+    baseline = dict(ended=0, past_k=0, refused=0)
+    baseline.update(control["melee"])
+    expected = {k:baseline[k] for k in ("requested", "covered", "missed", *reasons)}
     expected.update(control["M"])
-    observed = {k:coverage[k].get("attack",0) for k in ("requested","covered")}
-    observed.update(unit_missing=counts.get("attack.historical_missing",0), missed=counts.get("attack.missed",0),
-                    game=terminal["game"], log=terminal["log"])
+    observed = {k:coverage[k].get("attack", 0) for k in ("requested", "covered")}
+    observed.update(missed=counts.get("attack.missed", 0), game=terminal["game"], log=terminal["log"])
+    known = dict(ended=counts.get("attack.advanced", 0), refused=counts.get("attack.refusal", 0),
+                 unit_missing=counts.get("attack.historical_missing", 0))
+    if melee is None:
+        # The faith report rechecks a verified chain using only its counters.
+        # They identify unowned overflows, but cannot classify any remaining
+        # owned misses. Only accept this projection when it exhausts all misses.
+        melee = dict(known, past_k=counts.get("attack.overflow_unowned", 0))
+    require(melee.keys() <= set(reasons) and all(uint(n) for n in melee.values())
+            and sum(melee.values()) == observed["missed"]
+            and all(melee.get(k, 0) == n for k, n in known.items())
+            and melee.get("past_k", 0) >= counts.get("attack.overflow_unowned", 0),
+            "missing or inconsistent historical melee observations")
+    observed.update({k:melee.get(k, 0) for k in reasons})
     return {k:dict(expected=v, observed=observed[k]) for k,v in expected.items() if not same(v,observed[k])}
 
 
@@ -1254,7 +1327,7 @@ def inspect_m(row, events, *, legacy=False):
             and bool(first) == bool(sum(totals(counts, "first_game.").values()))
             and bool(effect) == bool(sum(totals(counts, "consequential_game.").values())),
             "detached first witness")
-    check_samples(row, events, counts)
+    melee = check_samples(row, events, counts)
     e = switches[0]
     data = fields(e)
     require(data["state"][0] == fields(events[-1])["state"][1], "detached counterfactual terminal")
@@ -1264,7 +1337,7 @@ def inspect_m(row, events, *, legacy=False):
         require(e["before"] == e["after"] and e["parent"] is None and set(data) == {"state"}
                 and same(*data["state"]), "unperturbed replay drift")
         gate = "unknown"
-    return dict(first=first, consequential=effect, gate=gate, step=e["parent"],
+    return dict(first=first, consequential=effect, gate=gate, step=e["parent"], melee=melee,
                 **compare_branch(data, gate != "unknown", legacy=legacy),
                 native_order_prefix=prefix, native_first=next((location(x) for x in events if x["status"].startswith("native_")), None))
 
@@ -1484,8 +1557,9 @@ def report(root, witness=None):
                 require(same(row["ttm_detail"]["counters"].get("attribution_diagnostics"), 2),
                         "stale M evidence")
                 result = inspect_m(row, events)
+                melee = result.pop("melee")
                 if key["fog_honest"]:
-                    diff = historical_difference(row, events[-1]["after"], historical.pop(k))
+                    diff = historical_difference(row, events[-1]["after"], historical.pop(k), melee)
                     if diff:
                         matrix["historical_blockers"].append(dict(key=key, differences=diff))
                 cov = row["coverage"]

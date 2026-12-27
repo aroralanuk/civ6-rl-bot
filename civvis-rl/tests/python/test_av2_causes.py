@@ -41,6 +41,8 @@ def test_denominators_keep_substitutes_separate_and_count_tails():
     {"applied_kind.attack": 0, "applied_kind.move_to": 1},
     {"attack.miss_birth.buy": 1, "attack.miss_birth.trained": 1},
     {"attack.cutoff_unowned": 1}, {"attack.overflow_unowned": 1},
+    {"attack.missing": 1, "attack.wrong_owner": 1},
+    {"attack.absent_unowned": 1, "attack.historical_missing": 1},
     {"attack.historical_missing": 1}, {"production.same_front": 1},
     {"attack.absent": 1}, {"attribution_diagnostics": 3},
 ])
@@ -572,6 +574,19 @@ def test_historical_numerator_excludes_ended_past_k_and_refused_melee():
     assert c.hypothesis(fog)["matches"]
 
 
+def test_historical_difference_cannot_replace_other_with_an_ended_turn():
+    control = c.historical_m()[10016, 0, "fog"]
+    assert control["melee"] == dict(requested=10, covered=9, missed=1, unit_missing=0, no_moves=0, other=1)
+    row = dict(coverage=dict(requested={"attack":10}, covered={"attack":9}),
+               ttm_detail=dict(counters={"attack.missed":1, "attack.advanced":1}))
+    assert c.historical_difference(row, control["M"], control) == {
+        "ended":dict(expected=0, observed=1), "other":dict(expected=1, observed=0)}
+    # Without the retained request, the remaining owned miss has no known reason.
+    del row["ttm_detail"]["counters"]["attack.advanced"]
+    with pytest.raises(ValueError, match="melee"):
+        c.historical_difference(row, control["M"], control)
+
+
 def test_frozen_comparison_includes_all_coverage_fields():
     row = dict(native={}, ttm={}, coverage=sample()["coverage"])
     c.frozen_pair(row, deepcopy(row))
@@ -620,7 +635,8 @@ def test_per_case_baseline_is_pinned_and_complete(tmp_path):
         c.historical_m(path)
 
 
-@pytest.mark.parametrize("drift,expected", [("reference",1),("offsets",2),("log",1),("game",1),("none",0)])
+@pytest.mark.parametrize("drift,expected", [("reference",1),("offsets",2),("log",1),("game",1),
+                                            ("ended",1),("past_k",1),("no_moves",1),("refused",1),("none",0)])
 def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeypatch, drift, expected):
     # Stub only the verified input joins. Exercise serialization and publication
     # over the full key shape without access to any game, CLI or campaign.
@@ -632,6 +648,7 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
     (root / c.BINDING).write_bytes(c.compact(binding))
     frozen, refs, endpoints, rows = {}, {}, {}, []
     controls = c.historical_m()
+    reasons = {}
     for key in c.keys():
         k = c.case(key)
         row = sample()
@@ -645,10 +662,16 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
             counts = controls[k]["melee"]
             row["coverage"]["requested"]["attack"] = counts["requested"]
             row["coverage"]["covered"]["attack"] = counts["covered"]
-            n = counts["unit_missing"]
+            observed = reasons[k] = Counter({name:counts[name] for name in ("unit_missing","no_moves","other")})
             if drift == "offsets":
-                n += {(10009,1,"fog"):1,(10011,0,"fog"):-1}.get(k,0)
-            row["ttm_detail"]["counters"].update({"attack.historical_missing":n,"attack.missed":counts["missed"]})
+                delta = {(10009,1,"fog"):1,(10011,0,"fog"):-1}.get(k,0)
+                observed["unit_missing"] += delta
+                observed["other"] -= delta
+            if drift in ("ended","past_k","no_moves","refused") and k == (10016,0,"fog"):
+                observed["other"] -= 1
+                observed[drift] += 1
+            row["ttm_detail"]["counters"].update({"attack.historical_missing":observed["unit_missing"],
+                "attack.advanced":observed["ended"], "attack.refusal":observed["refused"], "attack.missed":counts["missed"]})
             terminal = dict(controls[k]["M"])
             if drift in ("game","log") and k == (10000,0,"fog"):
                 terminal[drift] = "fnv1a64:"+"0"*16
@@ -662,7 +685,8 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
     monkeypatch.setattr(c, "run_spec", lambda *a, **kw: dict(build=build))
     monkeypatch.setattr(c, "shards", lambda path: iter(rows))
     monkeypatch.setattr(c, "common", lambda *a: {})
-    monkeypatch.setattr(c, "inspect_m", lambda *a: dict(gate="unknown", **c.compare_branch({}, False)))
+    monkeypatch.setattr(c, "inspect_m", lambda row, events: dict(
+        gate="unknown", melee=reasons.get(c.case(row["key"]), Counter()), **c.compare_branch({}, False)))
     result = c.report(root)
     assert (result["reference_gate"] == "HOLD") == (drift == "reference")
     assert result["blockers"] == expected
@@ -675,6 +699,10 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
         assert [r["key"]["seed"] for r in matrix["historical_blockers"]] == [10009,10011]
     if drift in ("log","game"):
         assert list(matrix["historical_blockers"][0]["differences"]) == [drift]
+    if drift in ("ended","past_k","no_moves","refused"):
+        blocker, = matrix["historical_blockers"]
+        assert c.case(blocker["key"]) == (10016,0,"fog")
+        assert blocker["differences"] == {drift:dict(expected=0, observed=1), "other":dict(expected=1, observed=0)}
     assert matrix["constructor_receipt"]["starts"] == 600
     for mode in matrix["modes"].values():
         assert mode["next_order_unavailable.unknown"] == 100
@@ -685,6 +713,7 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
     assert matrix["modes"]["fog"]["requested"] == 500
     assert matrix["chains_sha256"] == c.sha(dest / "chains.jsonl")
     c.check_keys(list(c.lines(dest / "chains.jsonl")), c.keys())
+    assert all("melee" not in chain["comparison"] for chain in c.lines(dest / "chains.jsonl"))
     assert ("unknown_boundary" in (dest / "report.md").read_text()) == (drift == "reference")
     with pytest.raises(ValueError):
         c.report(root)
@@ -797,7 +826,7 @@ def two_attacks():
         r.update(step=step+1,kind="attack",primary="missing",links={"birth":producer},
                  root=producer, ancestors=[producer], flags=["missing","declined","post_treatment",
                  "prior_divergence","unknown_consequence"])
-        attack.update(order_offset=step,action=act,parent=step,units=[
+        attack.update(order_offset=step,action=act,parent=step,prefix_len=3,units=[
             dict(field="actor",before=None,after=None),
             dict(field="birth",before=dict(step=step,owner=0,kind="warrior",pos=[3,5]),after=None),
             dict(field="birth_source",before=producer,after=None)])
@@ -807,12 +836,27 @@ def two_attacks():
 
 def test_each_melee_order_and_each_distinct_invalidated_producer_has_a_witness():
     row, events, counts = two_attacks()
-    c.check_samples(row, events, counts)
+    assert c.check_samples(row, events, counts) == Counter(unit_missing=2)
     for offset in (3,4):
         with pytest.raises(ValueError,match="missing melee"):
             c.check_samples(row, events[:offset]+events[offset+1:], counts)
     with pytest.raises(ValueError,match="invalidated producers"):
         c.check_samples(row, events, counts + Counter(invalidated_producers=1))
+
+
+@pytest.mark.parametrize("name", ["kind.attack.missing", "applied_kind.attack", "refused_kind.attack"])
+def test_retained_melee_dispositions_are_exact_not_sample_lower_bounds(name):
+    row, events, counts = two_attacks()
+    counts[name] += 1
+    with pytest.raises(ValueError, match="melee"):
+        c.check_samples(row, events, counts)
+
+
+def test_no_unobserved_melee_refusals_in_coverage():
+    row, events, counts = two_attacks()
+    row["coverage"]["refusals"].append([1, events[3]["action"]])
+    with pytest.raises(ValueError, match="melee"):
+        c.check_samples(row, events, counts)
 
 
 @pytest.mark.parametrize("field",["actor","step","ownership","cutoff","detached","birth_count"])
@@ -840,17 +884,144 @@ def test_melee_witness_does_not_trust_ownership_or_birth_labels(field):
 def test_only_the_actor_at_cutoff_contributes_to_advanced_attack_diagnostics():
     row, events, _ = two_attacks()
     e = events[3]
+    e["prefix_len"] = 0
     r = c.fields(e)["request"][1]
     for actor in (None, {"id":42,"owner":1}, {"id":42,"owner":0}):
-        e["units"][0]["before"] = actor
+        e["units"][0].update(before=actor, after=actor)
         unowned = actor is None or actor["owner"] != 0
-        flags = {"advanced", "cutoff_unowned"} if unowned else {"advanced"}
+        flags = {"advanced", "declined"}
+        if unowned:
+            flags.add("cutoff_unowned")
         tally = Counter()
-        c.melee_witness(e, r, flags, tally)
+        assert c.melee_witness(e, r, flags, tally)[1] == "ended"
         assert tally["attack.advanced"] == tally["attack.missed"] == 1
         assert tally["attack.cutoff_unowned"] == int(unowned)
         assert tally["attack.unowned"] == tally["attack.historical_missing"] == 0
     assert row["key"]["seat"] == e["seat"] == 0
+
+
+def melee_request(owner, moves=None, *, rank=None, refuse=False):
+    action = dict(type="attack", unit=42, target=[5,10])
+    actor = None if owner is None else dict(id=42, owner=owner, moves_left=moves)
+    attempted = rank is not None and rank < 512
+    error = "rejected" if refuse else None
+    flags = set()
+    if owner != 0:
+        flags.add("missing" if owner is None else "wrong_owner")
+    if not attempted:
+        flags.add("declined")
+        if rank is not None:
+            flags.add("overflow")
+    elif refuse:
+        flags.add("refusal")
+    else:
+        flags.add("exact")
+    e = dict(seat=0, action=action, prefix_len=512, full_rank=rank, index=rank if attempted else None,
+             refused=refuse if attempted else None, error=error, units=[
+                 dict(field="actor", before=actor, after=actor),
+                 dict(field="birth", before=None, after=None),
+                 dict(field="birth_source", before=None, after=None)])
+    r = dict(step=1, reconstructed=True, legacy_covered=attempted and not refuse,
+             choices=[[rank, action, error]] if attempted else [])
+    return e, r, flags
+
+
+@pytest.mark.parametrize("owner,moves,rank,refuse,reason", [
+    (0, 1, 511, False, None), (None, None, 0, True, "refused"), (1, None, 0, True, "refused"),
+    (None, None, 512, False, "past_k"), (0, 0, 700, False, "past_k"),
+    (None, None, None, False, "unit_missing"), (1, 0, None, False, "unit_missing"),
+    (0, 0.0, None, False, "no_moves"), (0, -0.5, None, False, "no_moves"),
+    (0, 0.25, None, False, "other"),
+])
+def test_melee_witness_uses_task24_precedence(owner, moves, rank, refuse, reason):
+    e, r, flags = melee_request(owner, moves, rank=rank, refuse=refuse)
+    tally = Counter()
+    assert c.melee_witness(e, r, flags, tally)[1] == reason
+    assert tally["attack.missed"] == int(reason is not None)
+    assert tally["attack.historical_missing"] == int(reason == "unit_missing")
+    assert tally["attack.unowned"] == int(owner != 0)
+    assert tally["attack.absent_unowned"] == int(owner != 0 and not refuse)
+    assert tally["attack.overflow_unowned"] == int(owner != 0 and reason == "past_k")
+    assert tally["attack.refusal"] == int(refuse)
+
+
+def test_mixed_melee_history_keeps_overlapping_ownership_diagnostics_separate():
+    cases = [melee_request(1, rank=0, refuse=True), melee_request(None, rank=512),
+             melee_request(0, 1, rank=512), melee_request(1), melee_request(0, 0), melee_request(0, 1)]
+    tail, r, _ = melee_request(None)
+    tail["prefix_len"] = 0
+    cases.append((tail, r, {"advanced", "declined", "cutoff_unowned"}))
+    tally, reasons = Counter(), Counter()
+    for event, request, flags in cases:
+        _, reason = c.melee_witness(event, request, flags, tally)
+        reasons[reason] += 1
+    row = dict(coverage=dict(requested={"attack":7}, covered={}), ttm_detail=dict(counters=tally))
+    terminal = dict(game="g", log="l")
+    control = dict(M=terminal, melee=dict(requested=7, covered=0, missed=7, ended=1, past_k=2,
+                                         refused=1, unit_missing=1, no_moves=1, other=1))
+    assert tally["attack.unowned"] == 3
+    assert tally["attack.absent_unowned"] == 2
+    assert tally["attack.cutoff_unowned"] == 1
+    assert not c.historical_difference(row, terminal, control, reasons)
+    with pytest.raises(ValueError, match="melee"):
+        c.historical_difference(row, terminal, control, reasons + Counter(unit_missing=1))
+
+
+def test_melee_collision_uses_known_births_without_inferring_a_lost_prefix():
+    e, r, flags = melee_request(0, 1)
+    r.update(step=2, aligned_prefix=False, links={})
+    e["units"][1]["after"] = dict(step=1, owner=0, kind="warrior", pos=[3,5])
+    e["units"][2]["after"] = dict(step=1, source="opponent_batch")
+    with pytest.raises(ValueError, match="collision"):
+        c.melee_witness(e, r, flags, Counter())
+    assert c.melee_witness(e, r, flags | {"id_collision"}, Counter())[1] == "other"
+    r["reconstructed"] = False
+    assert c.melee_witness(e, r, flags, Counter())[1] == "other"
+    e["units"][0].update(before=None, after=None)
+    with pytest.raises(ValueError, match="melee"):
+        c.melee_witness(e, r, flags | {"missing"}, Counter())
+
+
+@pytest.mark.parametrize("moves", [None, False, "0", float("nan"), float("inf")])
+def test_owned_residual_needs_observed_movement(moves):
+    e, r, flags = melee_request(0, moves)
+    if moves is None:
+        del e["units"][0]["before"]["moves_left"]
+    with pytest.raises(ValueError, match="melee"):
+        c.melee_witness(e, r, flags, Counter())
+
+
+@pytest.mark.parametrize("damage", ["missing", "wrong_owner", "hidden_rank", "false_overflow",
+                                     "unflagged_overflow", "short_prefix", "no_rank", "bool_rank",
+                                     "no_actor", "false_refusal", "changed_actor", "false_collision"])
+def test_melee_cannot_claim_an_unowned_success_or_change_menu_membership(damage):
+    if damage in ("missing","wrong_owner"):
+        e, r, flags = melee_request(None if damage == "missing" else 1, 1, rank=0)
+    else:
+        e, r, flags = melee_request(0, 1)
+        if damage == "hidden_rank":
+            e["full_rank"] = 511
+        if damage == "false_overflow":
+            flags.add("overflow")
+        if damage == "unflagged_overflow":
+            e["full_rank"] = 512
+        if damage == "short_prefix":
+            e.update(prefix_len=3, full_rank=512)
+            flags.add("overflow")
+        if damage == "no_rank":
+            del e["full_rank"]
+        if damage == "bool_rank":
+            e["full_rank"] = False
+        if damage == "no_actor":
+            del e["units"][0]["before"]
+        if damage == "false_refusal":
+            flags.add("refusal")
+        if damage == "changed_actor":
+            e["units"][0]["after"] = None
+        if damage == "false_collision":
+            flags.add("id_collision")
+    with pytest.raises(ValueError, match="melee"):
+        c.melee_witness(e, r, flags, Counter())
 
 
 def branch_fixture(*, permitted=False):
