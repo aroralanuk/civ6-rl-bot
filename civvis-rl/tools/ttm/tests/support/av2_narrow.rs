@@ -78,6 +78,7 @@ fn one_appended_offer_closes_the_scripted_gap() {
                 );
                 let end = Fingerprint::of(expanded.game(), seat);
                 assert_eq!(format!("{:016x}", end.log), w[branch]["log"]);
+                check_refusal_mask(&original, &buy);
                 purchase_alias::check(&original, &buy, seed, branch);
                 comparisons.push(json!({"branch":branch, "stock_len":n,
                     "before":format!("{:016x}",Fingerprint::of(original.game(),seat).game),
@@ -92,12 +93,35 @@ fn one_appended_offer_closes_the_scripted_gap() {
         assert_eq!(
             result["result"],
             if seed == 100139 && seat == 1 {
+                assert!(result["flats"].as_array().unwrap().is_empty());
+                assert_eq!(result["hills"].as_array().unwrap().len(), 4);
                 "terrain"
             } else {
                 "deployed"
             }
         );
     }
+}
+
+// Hold the view, treasury, available orders and stock prefix fixed. The same
+// public purchase must disappear solely because of the recorded C10 refusal.
+fn check_refusal_mask(original: &Env, buy: &Action) {
+    let menu = Restore(DominationMenu::default());
+    let pending = original.decision().unwrap();
+    let mut refused = pending.turn.clone();
+    assert!(!refused.refused.contains(buy));
+    let mut offers = vec![];
+    assert_eq!(menu.candidates(&pending, &mut offers), MenuOutcome::Ready);
+    assert_eq!(offers.pop().as_ref(), Some(buy));
+    assert_eq!(offers, original.candidates());
+    refused.refused.push(buy.clone());
+    let masked = DecisionCtx {
+        turn: &refused,
+        ..pending
+    };
+    offers.clear();
+    assert_eq!(menu.candidates(&masked, &mut offers), MenuOutcome::Ready);
+    assert_eq!(offers, original.candidates());
 }
 
 fn verify_dependencies(

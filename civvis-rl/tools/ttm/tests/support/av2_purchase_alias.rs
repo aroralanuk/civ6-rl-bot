@@ -128,6 +128,14 @@ pub(super) fn check(stock: &Env, warrior: &Action, seed: u64, branch: &str) {
     assert_ne!(prices[0], prices[1]);
     verify_effect(stock.game(), seat, warrior, prices[0]);
     verify_effect(stock.game(), seat, &scout, prices[1]);
+    // Optional export of the exact seven public tensors for ProbePolicy.
+    // Keep the witness (including map, actor and price) out of those bytes.
+    if std::env::var("AV2_BUY_ROW_BYTES").as_deref() == Ok("1") {
+        eprintln!(
+            "av2_buy_inputs {}",
+            serde_json::to_string(&original).unwrap()
+        );
+    }
     eprintln!(
         "av2_buy_rows {}",
         json!({
