@@ -817,16 +817,19 @@ def two_attacks():
                    "flag.declined":3, "flag.prior_divergence":4, "flag.post_treatment":4,
                    "flag.unknown_consequence":3})
     row["coverage"]["requested"]["attack"] = 2
+    # The first synthetic turn already ended. Both purchases and their
+    # consumers belong to the following teacher plan, starting at step 4.
+    row["coverage"]["turns"] = counts["turns"] = 2
     for actor, step in [(42,4), (43,6)]:
         attack = deepcopy(events[2])
         act = dict(type="attack",unit=actor,target=[5,10])
         producer = dict(step=step,kind="buy",action=dict(type="buy", city=1,unit="warrior",currency="faith"),
-                        parent=None, root=step, turn=1, executed=False)
+                        parent=None, root=step, turn=2, executed=False)
         r = c.fields(attack)["request"][1]
         r.update(step=step+1,kind="attack",primary="missing",links={"birth":producer},
-                 root=producer, ancestors=[producer], flags=["missing","declined","post_treatment",
+                 root=producer, ancestors=[producer], local=4, flags=["missing","declined","post_treatment",
                  "prior_divergence","unknown_consequence"])
-        attack.update(order_offset=step,action=act,parent=step,prefix_len=3,units=[
+        attack.update(plan=1, turn=2, order_offset=step-3,action=act,parent=step,prefix_len=3,units=[
             dict(field="actor",before=None,after=None),
             dict(field="birth",before=dict(step=step,owner=0,kind="warrior",pos=[3,5]),after=None),
             dict(field="birth_source",before=producer,after=None)])
@@ -1326,3 +1329,63 @@ def test_invalidation_needs_broken_order_or_identity(flags, detected):
     assert c.invalidated_consumer(flags, True, True) is detected
     assert not c.invalidated_consumer(flags, False, True)
     assert not c.invalidated_consumer(flags, True, False)
+
+
+def repeated_tail():
+    """A retained fortification and EndTurn after the same automatic end."""
+    row, events = synthetic_case()
+    counts = Counter(row["ttm_detail"]["counters"])
+    last = events[2]
+    first = deepcopy(last)
+    first["action"] = dict(type="fortify", unit=7)
+    a = c.fields(first)["request"][1]
+    a.update(kind="fortify")
+    a["root"].update(action=first["action"], kind="fortify")
+    last["order_offset"] = 3
+    b = c.fields(last)["request"][1]
+    b["step"] = 4
+    b["root"].update(offset=3, step=4, root=4)
+    events.insert(2, first)
+    counts.update(["kind.fortify.advanced", "primary.advanced", *("flag."+f for f in a["flags"])])
+    return row, events, counts
+
+
+@pytest.mark.parametrize("change", ["future", "post", "decision", "producer", "reopen", "reset"])
+def test_all_retained_tail_entries_share_a_single_cutoff(change):
+    row, events, counts = repeated_tail()
+    c.check_samples(row, events, counts)
+    first, last = events[2:4]
+    r = c.fields(last)["request"][1]
+    if change in ("future", "post"):
+        updated = dict(c.fields(last)["state"][0], log_len=99)
+        last["resources"][1]["after"] = updated
+        if change == "future":
+            last["resources"][1]["before"] = updated
+    elif change == "decision":
+        last["decision"] = r["root"]["decision"] = 1
+    elif change == "producer":
+        # The producer is sampled correctly. The observer may not infer
+        # any such edge after advancing to the opponent.
+        source = c.fields(events[1])["request"][1]["root"]
+        r.update(root=source, links={"city":source}, ancestors=[source])
+        last["parent"] = source["step"]
+    elif change == "reopen":
+        f = c.fields(first)["request"][1]
+        f["reconstructed"] = f["root"]["known"] = False
+        f["flags"].append("unknown_prefix")
+        counts["flag.unknown_prefix"] += 1
+    elif change == "reset":
+        first, last = events[1:3]
+        events[1:3] = last, first
+    with pytest.raises(ValueError):
+        c.check_samples(row, events, counts)
+
+
+def test_lost_projection_stays_unknown_through_advanced_tail():
+    row, events, counts = repeated_tail()
+    for e in events[2:4]:
+        r = c.fields(e)["request"][1]
+        r["reconstructed"] = r["root"]["known"] = False
+        r["flags"].append("unknown_prefix")
+        counts["flag.unknown_prefix"] += 1
+    c.check_samples(row, events, counts)

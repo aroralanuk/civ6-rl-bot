@@ -874,6 +874,7 @@ def check_samples(row, events, counts):
     melee = Counter()
     automatic = {}
     invalidated = set()
+    cutoffs, lost = {}, set()
     first = effect = None
     local = {}
     current = counts["attribution_diagnostics"] == 2
@@ -909,6 +910,25 @@ def check_samples(row, events, counts):
         r = data["request"][1]
         step, primary, flags, kind = r["step"], r["primary"], set(r["flags"]), r["kind"]
         difference, survived = survival(e, r, data, current)
+        if current:
+            # One fork supplies the entire plan, including entries logged
+            # after M has ended its turn. The producer freezes the last M
+            # state. It never consults a later opponent board for this tail.
+            plan = e["plan"]
+            if plan in lost:
+                require(not r["reconstructed"] and not r["aligned_prefix"] and not r["links"],
+                        "lost projection became available within one plan")
+            if not r["reconstructed"]:
+                lost.add(plan)
+            if "advanced" in flags:
+                before, after = data["state"]
+                frozen = (e["turn"], e["decision"], r["prior_auto"], before)
+                require(not r["links"] and same(before, after)
+                        and (plan not in cutoffs or not r["aligned_prefix"])
+                        and same(cutoffs.setdefault(plan, frozen), frozen),
+                        "changed state, decision or dependency after advancement")
+            else:
+                require(plan not in cutoffs, "resumed a plan after advancement")
         if current and "advanced" in flags and r["prior_auto"] is not None:
             cutoff = r["prior_auto"]["step"]
             if cutoff in automatic:
