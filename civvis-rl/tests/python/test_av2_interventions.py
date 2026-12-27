@@ -1,0 +1,233 @@
+"""Counterfactual checks on invented evidence, with zero game starts."""
+from copy import deepcopy
+from itertools import product
+
+import pytest
+
+from scripts.av2 import interventions as iv
+
+
+def cube():
+    # First key needs both unlock and purchase. Second loses a win on replan.
+    origins = {"a": "origin-a", "b": "origin-b"}
+    rows = [(key, origin, bits, int(bits[0] and bits[1]) if key == "a" else 1 - bits[2])
+            for key, origin in origins.items() for bits in product((0, 1), repeat=3)]
+    return origins, rows
+
+
+def test_signed_differences_retaining_every_assigned_game():
+    origins, rows = cube()
+    result = iv.effects(origins, reversed(rows))
+    assert result["100"] == [0, 0]
+    assert result["010"] == [0, 0]
+    assert result["001"] == [0, -1]
+    assert result["110"] == [1, 0]
+    assert result["111"] == [0, 0]
+    assert iv.effects(origins, [(k, p, cell, 1) for k, p, cell, _ in rows]) == {
+        mask: [0, 0] for mask in result
+    }
+
+
+def test_three_way_interaction():
+    origins, rows = cube()
+    result = iv.effects(origins, [(k, p, cell, int(all(cell))) for k, p, cell, _ in rows])
+    assert result.pop("111") == [1, 1]
+    assert len(result) == 6 and all(v == [0, 0] for v in result.values())
+
+
+@pytest.mark.parametrize("fault", ["missing", "duplicate", "post_selection", "origin", "bool", "unknown"])
+def test_reject_drift_or_conditioning_on_recovery(fault):
+    origins, rows = cube()
+    if fault == "missing":
+        rows.pop()
+    if fault == "duplicate":
+        rows[-1] = rows[0]
+    if fault == "post_selection":
+        rows = [r for r in rows if r[0] != "b"]
+    if fault == "origin":
+        rows[-1] = ("b", "after-treatment", (1, 1, 1), 0)
+    if fault == "bool":
+        rows[-1] = ("b", "origin-b", (1, 1, True), 0)
+    if fault == "unknown":
+        rows[-1] = ("c", "origin-b", (1, 1, 1), 0)
+    with pytest.raises(ValueError):
+        iv.effects(origins, rows)
+
+
+def test_unreachable_is_kept_and_does_not_become_a_loss():
+    origins, rows = cube()
+    rows[-1] = (*rows[-1][:-1], None)
+    result = iv.effects(origins, rows)
+    assert result["111"] == [0, None]
+    assert result["001"] == [0, -1]
+
+
+END = {"type": "end_turn"}
+SCOUT = {"type": "produce", "city": 5, "item": {"unit": "scout"}}
+MOVE = {"type": "move", "unit": 4, "to": [2, 10]}
+
+
+def choice(i, action, source="learner_attempt", plan=1, menu=(END, MOVE, SCOUT)):
+    return dict(decision=i, turn=1, plan=plan, parent=i, before={"game": i, "log": i},
+                after={"game": i+1, "log": i+1}, action=action, index=menu.index(action),
+                prefix_len=len(menu), refused=False, source=source,
+                resources=[dict(field="offered_prefix", before=list(menu), after=None)])
+
+
+def test_matching_prefix_separates_choices_from_offers():
+    corrected = [choice(0, MOVE), choice(1, SCOUT, plan=2)]
+    fallback = [choice(0, MOVE), choice(1, END, source="fallback")]
+    same = [choice(0, MOVE), choice(1, SCOUT)]
+    different = [choice(0, MOVE), choice(1, END, menu=(END, MOVE))]
+    assert iv.compare(corrected, fallback, 1)["relation"] == "different_choice"
+    assert iv.compare(corrected, same, 1)["relation"] == "same_choice"
+    change = iv.compare(corrected, different, 1)
+    assert change["relation"] == "different_menu" and not change["offered_by_control"]
+    different[-1] = choice(1, SCOUT, menu=(END, SCOUT, MOVE))
+    change = iv.compare(corrected, different, 1)
+    assert change["relation"] == "different_menu" and change["offered_by_control"]
+
+
+@pytest.mark.parametrize("fault", ["state", "choice", "previous_offer", "refused", "early_end"])
+def test_no_attribution_from_an_unmatched_history(fault):
+    a = [choice(0, MOVE), choice(1, SCOUT, plan=2)]
+    b = deepcopy(a)
+    if fault == "state":
+        b[1]["before"]["game"] += 1
+    if fault == "choice":
+        b[0] = choice(0, END)
+    if fault == "previous_offer":
+        b[0] = choice(0, MOVE, menu=(END, MOVE))
+    if fault == "refused":
+        b[0]["refused"] = True
+    if fault == "early_end":
+        b.pop()
+    assert iv.compare(a, b, 1)["relation"] == "unmatched"
+
+
+@pytest.mark.parametrize("fault", ["duplicate", "missing", "truncated", "bad_index", "wrong_action",
+                                   "menu_after", "bool", "automatic"])
+def test_reject_inconsistent_menu(fault):
+    e = choice(0, MOVE)
+    if fault == "duplicate":
+        e["resources"] *= 2
+    if fault == "missing":
+        e["resources"].clear()
+    if fault == "truncated":
+        e["resources"][0]["before"].pop()
+    if fault == "bad_index":
+        e["index"] = -1
+    if fault == "wrong_action":
+        e["action"] = SCOUT
+    if fault == "menu_after":
+        e["resources"][0]["after"] = []
+    if fault == "bool":
+        e["index"] = True
+    if fault == "automatic":
+        e["index"] = None
+    with pytest.raises(ValueError):
+        iv.menu(e)
+
+
+def simulated():
+    actions = [choice(0, MOVE), choice(1, SCOUT, plan=2)]
+    for a in actions:
+        a["parent"] = 0
+    report = dict(plans=2, recovered=1,
+                  ledger=[dict(action=MOVE, plan=1, offset=0, status="exact"),
+                          dict(action=END, plan=1, offset=1, status="cancelled"),
+                          dict(action=SCOUT, plan=2, offset=0, status="exact")])
+    return (actions, {1: report})
+
+
+def test_proposals_retained_even_when_offers_are_identical():
+    case = simulated()
+    earlier = deepcopy(case)
+    earlier[1][1]["ledger"][-1].update(action=END)
+    earlier[0][1] = choice(1, END, plan=2)
+    earlier[0][1]["parent"] = 0
+    [item] = iv.frames(case, {"zero": earlier, "legacy": case})
+    assert item["recovered"] and item["proposal"][0]["action"] == SCOUT
+    assert item["zero"]["relation"] == "different_choice"
+    assert item["zero"]["proposal"][0]["action"] == END
+    assert item["legacy"]["relation"] == "same_choice"
+
+
+def test_unrecovered_plan_without_a_submit_remains_in_denominator():
+    actions, reports = simulated()
+    actions.pop()
+    reports[1]["ledger"][-1]["status"] = "unoffered"
+    reports[1]["recovered"] = 0
+    [item] = iv.frames((actions, reports), {"legacy": simulated()})
+    assert not item["recovered"] and item["legacy"]["relation"] == "no_selection"
+
+
+def test_fallback_does_not_count_as_a_recovered_action():
+    actions, reports = simulated()
+    actions[-1] = choice(1, END, source="fallback", plan=2)
+    reports[1]["ledger"][-1]["status"] = "unoffered"
+    reports[1]["recovered"] = 0
+    [item] = iv.frames((actions, reports), {"legacy": simulated()})
+    assert not item["recovered"] and item["selection"]["source"] == "fallback"
+
+
+def test_overclaimed_recovery_rejected():
+    actions, reports = simulated()
+    reports[1]["recovered"] += 1
+    with pytest.raises(ValueError):
+        iv.frames((actions, reports), {"legacy": simulated()})
+
+
+def test_incomplete_case_grid_and_version_fail_closed():
+    with pytest.raises(ValueError, match="grid"):
+        iv.diagnose({})
+    with pytest.raises(ValueError, match="diagnostic"):
+        iv.verify_design({"settings": {"executor_diagnostics": 2}})
+
+
+def test_guard_binds_menu_order_and_even_unselected_actions():
+    data = dict(events=[choice(0, MOVE)], row=dict(wall_ns=37))
+    clone = deepcopy(data)
+    clone["row"]["wall_ns"] = 40
+    assert iv.fingerprint([clone]) == iv.fingerprint([data])
+    clone["events"][0]["resources"][0]["before"] = [SCOUT, MOVE, END]
+    assert iv.fingerprint([clone]) != iv.fingerprint([data])
+
+
+def test_find_late_split_inside_matched_replans():
+    actual, reports = simulated()
+    other = deepcopy((actual, reports))
+    other[0].append(choice(2, END, plan=2))
+    actual.append(choice(2, MOVE, plan=2))
+    result = iv.first_split((actual, reports), other)
+    assert result["decision"] == 2 and result["relation"] == "different_choice"
+    assert result["left"]["action"] == MOVE and result["right"]["action"] == END
+    assert result["left"]["menu"] == result["right"]["menu"]
+    assert iv.first_split(other, other) == {"relation": "matched_choices", "decisions": 3}
+
+
+def test_do_not_skip_an_automatic_transition_or_a_different_outcome():
+    actual, reports = simulated()
+    other = deepcopy((actual, reports))
+    other[0][0]["after"]["game"] = 100
+    change = iv.first_split((actual, reports), other)
+    assert change["decision"] == 0 and change["relation"] == "different_result"
+    other[0][0]["after"]["game"] = 1
+    other[0][0]["automatic_before"] = [{"action": END}]
+    assert iv.first_split((actual, reports), other)["relation"] == "unmatched"
+    assert iv.compare(actual, other[0], 1)["relation"] == "unmatched"
+
+
+def design():
+    return dict(study="engineering", arms=["N", "V"], executor="V", variant="M-V-2-checkpoint",
+                config=dict(k_max=512, max_turns=3),
+                settings=dict(executor_diagnostics=3, teacher=dict(mode="V", extra=2, fresh_per_turn=False)))
+
+
+@pytest.mark.parametrize("field,value", [("mode", "R"), ("extra", 0), ("fresh_per_turn", True)])
+def test_controls_require_the_declared_budget_and_memory(field, value):
+    d = design()
+    iv.verify_design(d)
+    d["settings"]["teacher"][field] = value
+    with pytest.raises(ValueError):
+        iv.verify_design(d)
