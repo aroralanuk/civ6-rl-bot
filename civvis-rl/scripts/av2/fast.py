@@ -74,7 +74,7 @@ CHECKS = {
 def _unique(pairs):
     obj = dict(pairs)
     if len(obj) != len(pairs):
-        raise ValueError("duplicate fast.json field")
+        raise ValueError("duplicate JSON field")
     return obj
 
 
@@ -140,24 +140,134 @@ def passed(kind, result):
     ))
 
 
+def _identity(path):
+    stat = path.lstat()
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
+def _lab_artifacts(result, names, target):
+    """Only use test artifacts reported by this invocation, never scan target/."""
+    records = {}
+    finished = None
+    for line in result.stdout.splitlines():
+        record = json.loads(line, object_pairs_hook=_unique)
+        if finished is not None:
+            raise ValueError("unexpected output after Cargo build-finished")
+        reason = record["reason"]
+        if reason == "compiler-message":
+            message = record["message"]
+            print((message.get("rendered") or message["message"]).rstrip(), file=sys.stderr)
+        elif reason == "build-finished":
+            finished = record["success"] is True
+        elif reason == "compiler-artifact":
+            name = record["target"]["name"]
+            if name in names:
+                if name in records:
+                    raise ValueError(f"duplicate Cargo artifact for {name}")
+                records[name] = record
+    if result.returncode or not finished:
+        raise ValueError(f"unsuccessful or incomplete Cargo build (exit {result.returncode})")
+    missing = set(names) - records.keys()
+    if missing:
+        raise ValueError(f"missing Cargo test artifacts: {sorted(missing)}")
+    # Treat Cargo package IDs as opaque and bind the package to its manifest below.
+    packages = {record["package_id"] for record in records.values()}
+    if len(packages) != 1 or not all(isinstance(p, str) and p for p in packages):
+        raise ValueError("inconsistent Cargo package IDs for lab tests")
+
+    package = ROOT / "tools/ttm"
+    if target.is_symlink():
+        raise ValueError(f"redirected Cargo target directory: {target}")
+    deps = target.resolve() / "release/deps"
+    artifacts = {}
+    seen = set()
+    for name, record in records.items():
+        exe = record["executable"]
+        if (record["manifest_path"] != str(package / "Cargo.toml")
+                or record["target"]["kind"] != ["test"]
+                or record["target"]["src_path"] != str(package / f"tests/{name}.rs")
+                or record["profile"]["test"] is not True or record["features"] != ["v2-lab"]
+                or not isinstance(exe, str) or not isinstance(record["filenames"], list)
+                or exe not in record["filenames"]):
+            raise ValueError(f"invalid Cargo test artifact for {name}")
+        path = Path(exe)
+        if (str(path) != exe or path.parent not in (target / "release/deps", deps)
+                or not re.fullmatch(rf"{re.escape(name)}-[0-9a-f]+", path.name)
+                or path.resolve(strict=True) != deps / path.name
+                or not path.is_file() or not os.access(path, os.X_OK)):
+            raise ValueError(f"invalid Cargo test executable for {name}: {exe!r}")
+        identity = _identity(path)
+        if identity[:2] in seen:
+            raise ValueError(f"shared Cargo test executable for {name}")
+        seen.add(identity[:2])
+        artifacts[name] = (path, identity)
+    return artifacts
+
+
+def _build_lab(command, names, env):
+    if len(set(names)) != len(names):
+        raise ValueError("duplicate lab test target")
+    result = subprocess.run(command, cwd=ROOT, env=env, text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.stderr:
+        print(result.stderr.removesuffix("\n"), file=sys.stderr)
+    try:
+        return _lab_artifacts(result, names, ROOT / env.get("CARGO_TARGET_DIR", "target"))
+    except (KeyError, TypeError, AttributeError) as error:
+        raise ValueError(f"malformed Cargo record: {error}") from error
+
+
 def run(checks):
     report = []
     # A signed target cannot be narrowed by the invoking shell's test filters.
     env = os.environ.copy()
     for name in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS"):
         env.pop(name, None)
+    # Each Cargo invocation refreshes the ttm provenance stamp and relinks.
+    # Share only compilation. Keep every declared command and verdict in order.
+    checks = list(checks)
+    prefix = rust_test("")[:-2]
+    lab = [argv for _, argv in checks
+           if argv[:-1] == [*prefix, "--test"] and argv[-1].startswith("av2_")]
+    artifacts = None
     for task, argv in checks:
         start = time.monotonic()
+        row = {"task": task, "command": argv, "passed": False}
         try:
-            result = subprocess.run(argv, cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT)
-            print(result.stdout, file=sys.stderr, end="")
-            ok = passed(argv[0], result)
-        except OSError as error:
+            command, cwd, child_env = argv, ROOT, env
+            if len(lab) > 1 and argv in lab:
+                if artifacts is None:
+                    artifacts = {}  # A failed build must not be retried or partially executed.
+                    names = [target[-1] for target in lab]
+                    build = [*prefix, "--no-run", "--message-format=json"]
+                    for name in names:
+                        build.extend(["--test", name])
+                    row["build_command"] = build
+                    artifacts = _build_lab(build, names, env)
+                if not artifacts:
+                    raise ValueError("shared lab build failed")
+                path, identity = artifacts[argv[-1]]
+                if _identity(path) != identity:
+                    raise ValueError(f"Cargo test executable changed: {path}")
+                row["executable"] = str(path)
+                command, cwd = [str(path)], ROOT / "tools/ttm"
+                child_env = dict(env, CARGO_MANIFEST_DIR=str(cwd),
+                                 CARGO_MANIFEST_PATH=str(cwd / "Cargo.toml"))
+                print(f"Running {path}", file=sys.stderr)
+            result = subprocess.run(command, cwd=cwd, env=child_env, text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            if result.stdout:
+                print(result.stdout.removesuffix("\n"), file=sys.stderr)
+            row["passed"] = passed(argv[0], result)
+            if "executable" in row and not row["passed"]:
+                reason = (f"exit {result.returncode}" if result.returncode
+                          else "missing, empty or filtered test result")
+                raise ValueError(f"{argv[-1]}: {reason}")
+        except (OSError, ValueError, RuntimeError) as error:
             print(error, file=sys.stderr)
-            ok = False
-        report.append({"task": task, "command": argv, "passed": ok,
-                       "seconds": time.monotonic() - start})
+            row["error"] = str(error)
+        row["seconds"] = time.monotonic() - start
+        report.append(row)
     return report
 
 

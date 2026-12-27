@@ -17,6 +17,7 @@ def roster(accepted=None, task=21):
 
 
 def test_signed_list_includes_current_task_and_marks_future_pending(tmp_path, monkeypatch):
+    monkeypatch.delenv("AV2_FAST_SIGNERS", raising=False)
     doc = roster([20])
     body = json.dumps(doc).encode()
     (tmp_path / "fast.json").write_bytes(body)
@@ -163,3 +164,220 @@ def test_dispatch_runs_every_declared_check_from_any_cwd(tmp_path, monkeypatch):
     assert calls == [argv for _, argv in checks]
     assert [r["passed"] for r in report] == [False, True, True, True]
     assert all(r["seconds"] >= 0 for r in report)
+
+
+OK = "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"
+FINISHED = {"reason": "build-finished", "success": True}
+DIAGNOSTIC = {"reason": "compiler-message", "message": {"rendered": "compiler diagnostic\n"}}
+
+
+@pytest.fixture
+def lab(tmp_path, monkeypatch):
+    root = tmp_path.resolve() / "workspace"
+    package = root / "tools/ttm"
+    package.mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(fast, "ROOT", root)
+    monkeypatch.delenv("CARGO_TARGET_DIR", raising=False)
+    checks, _ = fast.plan(roster([21, 23], 43), False)
+
+    def artifact(name):
+        path = root / "target/release/deps" / f"{name}-a123456789abcdef"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch(mode=0o700)
+        return {
+            "reason": "compiler-artifact", "manifest_path": str(package / "Cargo.toml"),
+            "package_id": f"path+{package.as_uri()}#civvis-ttm@0.1.0",
+            "target": {"kind": ["test"], "name": name,
+                       "src_path": str(package / f"tests/{name}.rs")},
+            "profile": {"test": True}, "features": ["v2-lab"], "fresh": False,
+            "filenames": [str(path)], "executable": str(path),
+        }
+
+    return checks, artifact("av2_protocol"), artifact("av2_isolation")
+
+
+def stub_suite(monkeypatch, records, *, build_code=0, binary=None):
+    calls = []
+
+    def execute(argv, **kwargs):
+        calls.append((argv, kwargs["cwd"], kwargs["env"]))
+        assert not kwargs.get("shell")
+        if "--no-run" in argv:
+            assert kwargs["stderr"] != fast.subprocess.STDOUT
+            if records is None:
+                raise FileNotFoundError("cargo")
+            output = "\n".join(r if isinstance(r, str) else json.dumps(r) for r in records)
+            return CompletedProcess(argv, build_code, output, "cargo progress\n")
+        if argv[0] == "cargo":
+            return CompletedProcess(argv, 0, OK)
+        if argv[0] == fast.sys.executable:
+            return CompletedProcess(argv, 0, "1 passed in 0.1s\n")
+        return binary(argv) if binary else CompletedProcess(argv, 0, OK)
+
+    monkeypatch.setattr(fast.subprocess, "run", execute)
+    return calls
+
+
+def test_lab_build_once_and_run_exact_binaries_in_signed_order(lab, monkeypatch, capsys):
+    checks, first, last = lab
+    target = fast.ROOT.parent / "separate target"
+    (fast.ROOT / "target").rename(target)
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(target))
+    monkeypatch.setenv("CARGO_MANIFEST_DIR", "caller")
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-k hidden")
+    monkeypatch.setenv("PYTEST_PLUGINS", "filter_cases")
+    monkeypatch.setenv("AV2_WORKERS", "1")
+    for artifact in (first, last):
+        path = target / "release/deps" / Path(artifact["executable"]).name
+        artifact.update(executable=str(path), filenames=[str(path)])
+    # A stale matching binary on disk must never be considered.
+    (target / "release/deps/av2_protocol-0000000000000000").touch(mode=0o700)
+    library = {"reason": "compiler-artifact", "target": {"kind": ["lib"], "name": "other"}}
+    calls = stub_suite(monkeypatch, [library, last, DIAGNOSTIC, first, FINISHED])
+    report = fast.run(checks)
+
+    build = ["cargo", "test", "--locked", "--release", "-p", "civvis-ttm", "--features", "v2-lab",
+             "--no-run", "--message-format=json", "--test", "av2_protocol",
+             "--test", "av2_isolation"]
+    package = fast.ROOT / "tools/ttm"
+    assert [(cmd, cwd) for cmd, cwd, _ in calls] == [
+        (build, fast.ROOT), ([first["executable"]], package),
+        (fast.python_test("fast"), fast.ROOT), (fast.CHECKS[23][0], fast.ROOT),
+        (fast.domain("isolation"), fast.ROOT), ([last["executable"]], package),
+        (fast.python_test("isolation"), fast.ROOT),
+    ]
+    for _, cwd, env in calls:
+        assert not {"PYTEST_ADDOPTS", "PYTEST_PLUGINS"} & env.keys()
+        assert env["AV2_WORKERS"] == "1" and env["CARGO_TARGET_DIR"] == str(target)
+        if cwd == package:
+            assert env["CARGO_MANIFEST_DIR"] == str(package)
+            assert env["CARGO_MANIFEST_PATH"] == str(package / "Cargo.toml")
+        else:
+            assert env["CARGO_MANIFEST_DIR"] == "caller"
+    assert [(r["task"], r["command"]) for r in report] == checks
+    assert all(r["passed"] and r["seconds"] >= 0 for r in report)
+    assert report[0]["build_command"] == build
+    assert [r["executable"] for r in report if "executable" in r] == [
+        first["executable"], last["executable"]]
+    stderr = capsys.readouterr().err
+    assert "compiler diagnostic" in stderr and "cargo progress" in stderr
+    assert "compiler-artifact" not in stderr
+
+
+def assert_lab_build_rejected(monkeypatch, checks, records, code=0):
+    calls = stub_suite(monkeypatch, records, build_code=code)
+    report = fast.run(checks)
+    assert [r["passed"] for r in report] == [False, True, True, True, False, True]
+    assert all(r["error"] for r in report if not r["passed"])
+    assert "--no-run" in calls[0][0]
+    assert [cmd for cmd, _, _ in calls[1:]] == [checks[i][1] for i in (1, 2, 3, 5)]
+
+
+def test_cannot_start_lab_build(lab, monkeypatch):
+    checks, _, _ = lab
+    assert_lab_build_rejected(monkeypatch, checks, None)
+
+
+@pytest.mark.parametrize("problem", [
+    "failed", "unfinished", "unsuccessful", "missing", "duplicate", "bad record", "bad JSON",
+])
+def test_bad_lab_build_fails_closed_and_keeps_unrelated_checks(lab, monkeypatch, capsys, problem):
+    checks, first, last = lab
+    records = [DIAGNOSTIC, first, last, FINISHED]
+    if problem == "unfinished":
+        records.pop()
+    elif problem == "unsuccessful":
+        records[-1] = dict(FINISHED, success=False)
+    elif problem == "missing":
+        records.remove(last)  # Its old executable is still present on disk.
+    elif problem == "duplicate":
+        records.insert(1, last)
+    elif problem == "bad record":
+        records.insert(1, {"reason": "compiler-artifact", "target": None})
+    elif problem == "bad JSON":
+        records.insert(1, "{")
+    assert_lab_build_rejected(monkeypatch, checks, records, 101 if problem == "failed" else 0)
+    assert "compiler diagnostic" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("override", [
+    {"manifest_path": "/other/Cargo.toml"}, {"package_id": "other"},
+    {"profile": {"test": False}}, {"features": []}, {"filenames": []}, {"executable": None},
+    {"target": {"kind": ["bin"]}}, {"target": {"src_path": "/other/av2_isolation.rs"}},
+], ids=["manifest", "package", "profile", "features", "filenames", "null", "kind", "source"])
+def test_lab_artifact_must_match_signed_target(lab, monkeypatch, override):
+    checks, first, last = lab
+    if "target" in override:
+        last["target"].update(override["target"])
+    else:
+        last.update(override)
+    assert_lab_build_rejected(monkeypatch, checks, [first, last, FINISHED])
+
+
+@pytest.mark.parametrize("problem", [
+    "relative", "external", "wrong name", "symlink", "redirected target",
+    "collision", "missing file", "not executable",
+])
+def test_lab_executable_must_be_distinct_and_under_target(lab, monkeypatch, problem):
+    checks, first, last = lab
+    path = Path(last["executable"])
+    if problem == "relative":
+        path = path.relative_to(fast.ROOT)
+    elif problem == "external":
+        path = path.rename(fast.ROOT.parent / path.name)
+    elif problem == "wrong name":
+        path = path.rename(path.with_name("av2_other-a123456789abcdef"))
+    elif problem == "symlink":
+        path.symlink_to(path.rename(fast.ROOT.parent / path.name))
+    elif problem == "redirected target":
+        target = fast.ROOT / "target"
+        target.symlink_to(target.rename(fast.ROOT.parent / "other"), target_is_directory=True)
+    elif problem == "collision":
+        path.unlink()
+        path.hardlink_to(first["executable"])
+    elif problem == "missing file":
+        path.unlink()
+    elif problem == "not executable":
+        path.chmod(0o600)
+    last.update(executable=str(path), filenames=[str(path)])
+    assert_lab_build_rejected(monkeypatch, checks, [first, last, FINISHED])
+
+
+@pytest.mark.parametrize("code,output", [
+    (None, ""), (1, OK), (0, ""), (0, "test result: ok. 0 passed; 0 failed"),
+    (0, OK.replace("0 ignored", "1 ignored")), (0, OK.replace("0 filtered", "1 filtered")),
+    (0, "3 passed in 0.1s"),
+], ids=["spawn", "nonzero", "empty", "zero", "ignored", "filtered", "wrong harness"])
+def test_each_lab_binary_must_pass_unfiltered(lab, monkeypatch, capsys, code, output):
+    checks, first, last = lab
+
+    def binary(argv):
+        if argv == [first["executable"]]:
+            if code is None:
+                raise FileNotFoundError(argv[0])
+            return CompletedProcess(argv, code, output)
+        return CompletedProcess(argv, 0, OK)
+
+    calls = stub_suite(monkeypatch, [first, last, FINISHED], binary=binary)
+    report = fast.run(checks)
+    assert [r["passed"] for r in report] == [False, True, True, True, True, True]
+    assert "av2_protocol" in report[0]["error"]
+    assert report[0]["error"] in capsys.readouterr().err.splitlines()
+    assert [cmd for cmd, cwd, _ in calls if cwd != fast.ROOT] == [
+        [first["executable"]], [last["executable"]]]
+
+
+def test_lab_rejects_artifact_replaced_between_checks(lab, monkeypatch):
+    checks, first, last = lab
+
+    def binary(argv):
+        path = Path(last["executable"])
+        path.rename(path.with_suffix(".old"))
+        path.touch(mode=0o700)
+        return CompletedProcess(argv, 0, OK)
+
+    calls = stub_suite(monkeypatch, [first, last, FINISHED], binary=binary)
+    report = fast.run(checks)
+    assert [r["passed"] for r in report] == [True, True, True, True, False, True]
+    assert [last["executable"]] not in [cmd for cmd, _, _ in calls]
