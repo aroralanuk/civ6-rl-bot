@@ -17,6 +17,80 @@ fn select(game: &Game, test: impl Fn(&Action) -> bool) -> Action {
     game.legal_actions(0).into_iter().find(test).unwrap()
 }
 
+// Engineering-only intervention with staged gold. All menu queries for this
+// chain use the current player view. Birth and debit are evaluator checks.
+fn purchase_deployment(game: &Game, city: u32, buy: &Action) {
+    let center = game.cities[&city].pos;
+    let initial = game.player_decision_view(0);
+    let mut blocked = game.clone();
+    assert!(initial.purchase_quote(0, buy).is_none());
+    assert!(!initial.legal_actions(0).contains(buy));
+    assert!(blocked.apply(0, buy).is_err());
+    assert_eq!(Fingerprint::of(&blocked, 0), Fingerprint::of(game, 0));
+
+    let leave = select(&initial, |a| {
+        matches!(a, Action::Move {unit, ..}
+        if initial.units[unit].pos == center && initial.units[unit].kind == "warrior")
+    });
+    let mut proposal = game.clone();
+    proposal.apply(0, &leave).unwrap();
+    let open = proposal.player_decision_view(0);
+    assert!(open.legal_actions(0).contains(buy));
+    let cost = open.purchase_quote(0, buy).unwrap();
+    assert!(cost > 0. && cost <= open.players[0].gold);
+    let funds = proposal.players[0].gold;
+    proposal.apply(0, buy).unwrap();
+    let fresh = proposal.player_decision_view(0);
+    let ids: Vec<_> = fresh
+        .player_unit_ids(0)
+        .into_iter()
+        .filter(|id| !open.units.contains_key(id))
+        .collect();
+    let [unit] = ids[..] else {
+        panic!("expected one visible birth")
+    };
+    assert_eq!(fresh.units[&unit].pos, center);
+    assert_eq!(fresh.units[&unit].kind, "warrior");
+    let deploy = select(&fresh, |a| {
+        matches!(a, Action::Move { unit: id, to }
+        if *id == unit && initial.player_can_see(0, *to) && fresh.wdist(center,*to) == 1
+            && fresh.unit_ids_at(*to).is_empty())
+    });
+    let Action::Move { to, .. } = deploy else {
+        unreachable!()
+    };
+    proposal.apply(0, &deploy).unwrap();
+
+    let mut actual = game.clone();
+    let result = control("U").apply_batch(&mut actual, &proposal, 0).unwrap();
+    assert_eq!(result.history.orders, 3);
+    assert!(result.history.refused.is_empty());
+    assert_eq!(actual.units[&unit].owner, 0);
+    assert_eq!(actual.units[&unit].pos, to);
+    assert_eq!(actual.players[0].gold, funds - cost);
+    assert_eq!(Fingerprint::of(&actual, 0), Fingerprint::of(&proposal, 0));
+
+    let mut omitted = game.clone();
+    let failed = control("U-without-P")
+        .apply_batch(&mut omitted, &proposal, 0)
+        .unwrap();
+    assert_eq!(failed.history.orders, 2);
+    assert_eq!(failed.requests[1].reason, "family");
+    assert_eq!(failed.history.refused, std::slice::from_ref(&deploy));
+    assert!(!omitted.units.contains_key(&unit));
+    assert_eq!(omitted.players[0].gold, funds);
+    assert_eq!(omitted.log.len(), game.log.len() + 1);
+    eprintln!(
+        "av2_replay deployment {}",
+        serde_json::json!({
+            "staged_gold":true, "leave":leave, "purchase":buy, "gold_before":funds,
+            "quote":cost, "gold_after":actual.players[0].gold, "deploy":deploy,
+            "birth":unit, "origin":center, "arrival":actual.units[&unit].pos,
+            "skipped_purchase_refusal":failed.requests[2].attempts[0].error,
+        })
+    );
+}
+
 #[test]
 fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
     let cfg = EnvConfig {
@@ -37,6 +111,7 @@ fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
         formation: 0,
         currency: "gold".into(),
     };
+    purchase_deployment(&game, city, &buy);
 
     // Free the military slot using an actual offered step. The proposal
     // contains a MoveTo to precisely that destination.
