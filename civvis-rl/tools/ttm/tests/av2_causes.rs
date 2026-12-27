@@ -474,6 +474,53 @@ fn legacy_fog_t3_preserves_coverage_counts_tails_and_aligns_a_single_branch() {
             .count(),
         1
     );
+    let branch = sink
+        .0
+        .iter()
+        .find(|e| e["status"] == "counterfactual")
+        .unwrap();
+    let field = |name: &str| {
+        branch["resources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|change| change["field"] == name)
+            .unwrap()
+    };
+    let start = field("switch")["before"]["log_len"].as_u64().unwrap();
+    assert_eq!(
+        field("intervention_result")["after"]["action"],
+        branch["action"]
+    );
+    for side in ["before", "after"] {
+        let result = &field("intervention_result")[side];
+        let order = &field("next_order")[side];
+        assert_eq!(result["decision"], branch["decision"]);
+        if result["status"] == "applied" {
+            assert_eq!(order["action"], result["action"]);
+            assert_eq!(order["state"], result["state"]);
+        } else {
+            assert!(result["status"] == "skipped" || result["status"] == "refused");
+            assert_eq!(result["state"], field("switch")["before"]);
+        }
+        if order.is_null() {
+            assert_eq!(field("state")[side]["log_len"], start);
+        } else {
+            assert_eq!(order["log_index"], start);
+            assert!(!order["action"].is_null());
+            if order["source"] == "ai_log" {
+                assert!(order["state"].is_null());
+            } else {
+                assert_eq!(order["state"]["log_len"], start + 1);
+            }
+        }
+        let turn = &field("next_turn")[side];
+        if turn.is_null() {
+            assert_eq!(field("summary")[side]["turn"], branch["turn"]);
+        } else {
+            assert_eq!(turn["turn"], branch["turn"].as_u64().unwrap() + 1);
+        }
+    }
     for e in &sink.0 {
         eprintln!("av2_causes witness {e}");
     }

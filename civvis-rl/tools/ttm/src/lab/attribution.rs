@@ -1164,10 +1164,84 @@ fn switch_gate(
 
 #[derive(Default)]
 struct Comparison {
+    intervention_result: Option<Value>,
     next_order: Option<Value>,
     next_turn: Option<Value>,
     prefix: Option<Value>,
     activated: bool,
+}
+
+impl Comparison {
+    // The first attempted choice can be a refused order or the first step
+    // of an expansion. A skipped proposal is recorded when execute returns.
+    fn attempt(&mut self, a: &trace::Attempt, teacher: usize, source: &str) {
+        if !self.activated {
+            return;
+        }
+        let index = match a.source {
+            Issuer::Learner { index, .. } => Some(index),
+            _ => None,
+        };
+        let intervention = index.is_some() && self.intervention_result.is_none();
+        let first = self.next_order.is_none() && a.error.is_none();
+        let boundary = self.next_turn.is_none() && a.after.turn > a.before.turn;
+        if !intervention && !first && !boundary {
+            return;
+        }
+        let post = state(&Fingerprint::of(&a.after, teacher));
+        if intervention {
+            self.intervention_result = Some(json!({
+                "status":if a.error.is_some() { "refused" } else { "applied" },
+                "decision":a.decision,"index":index,"action":a.action,"error":a.error,"state":post
+            }));
+        }
+        if first {
+            self.next_order = Some(json!({
+                "source":source,"decision":a.decision,"index":index,"turn":a.before.turn,
+                "seat":a.seat,"log_index":a.before.log.len(),"action":a.action,"state":post
+            }));
+        }
+        if boundary {
+            self.boundary(&a.after, source, Some(post));
+        }
+    }
+
+    fn batch(&mut self, before: &Game, after: &Game, teacher: usize, decision: u64) {
+        if !self.activated {
+            return;
+        }
+        let start = before.log.len();
+        if self.next_order.is_none() {
+            // The successful entry is visible, its individual post-state is not.
+            if let Some((seat, action)) = after.log.since(start).next() {
+                self.next_order = Some(json!({
+                    "source":"ai_log","decision":decision,"index":null,"turn":before.turn,
+                    "seat":seat,"log_index":start,"action":action,"state":null
+                }));
+            }
+        }
+        if self.next_turn.is_none() && after.turn > before.turn {
+            // A batch can witness the wrap only if it ends there. Never
+            // substitute a later learner Advance for an opaque boundary.
+            let end = after
+                .log
+                .since(start)
+                .position(|(_, a)| *a == Action::EndTurn);
+            let observed = end.is_some_and(|i| start + i + 1 == after.log.len());
+            self.boundary(
+                after,
+                "ai_log",
+                observed.then(|| state(&Fingerprint::of(after, teacher))),
+            );
+        }
+    }
+
+    fn boundary(&mut self, after: &Game, source: &str, post: Option<Value>) {
+        self.next_turn = Some(json!({
+            "source":source,"turn":after.turn,"seat":after.current,
+            "terminal":after.is_finished() || after.turn > after.max_turns,"state":post
+        }));
+    }
 }
 
 struct Driver<'a> {
@@ -1336,6 +1410,8 @@ impl Driver<'_> {
         while let Some(event_row) = events.next() {
             match event_row {
                 trace::Event::AiTurn { before, after, .. } => {
+                    self.comparison
+                        .batch(&before, &after, self.key.seat, self.coverage.decisions);
                     let fallback = after.winner.is_none() && after.current == before.current;
                     let end = if fallback {
                         let Some(trace::Event::Attempt(a)) = events.next() else {
@@ -1350,6 +1426,7 @@ impl Driver<'_> {
                         {
                             return Err("invalid AI fallback".into());
                         }
+                        self.comparison.attempt(&a, self.key.seat, "ai_fallback");
                         a.after
                     } else {
                         after
@@ -1391,12 +1468,7 @@ impl Driver<'_> {
                                 .refusals
                                 .push((a.before.turn, a.action.clone()));
                         }
-                        if self.switch.as_ref().is_some_and(|s| s.step == self.step) {
-                            self.comparison.next_order = Some(
-                                json!({"decision":a.decision,"index":index,
-                                "action":a.action,"error":a.error,"state":state(&Fingerprint::of(&a.after,a.seat))}),
-                            );
-                        }
+                        self.comparison.attempt(&a, self.key.seat, "learner");
                         p.steps.push((index, a.action, a.error));
                         p.last = Some(a.after);
                     } else {
@@ -1437,6 +1509,7 @@ impl Driver<'_> {
                             bump(&mut self.counts, "automatic_refused");
                         }
                         self.observe(&a.before, &a.after, self.step)?;
+                        self.comparison.attempt(&a, self.key.seat, label);
                         if !self.alternate && self.seen.insert(label.into()) {
                             let mut e = event(
                                 self.key,
@@ -1460,7 +1533,7 @@ impl Driver<'_> {
                 trace::Event::Advance {
                     decision,
                     cause,
-                    game,
+                    game: _,
                     offer,
                 } => {
                     if played.is_some()
@@ -1472,15 +1545,6 @@ impl Driver<'_> {
                         return Err("inconsistent M advance".into());
                     }
                     self.accounting.end = cause;
-                    if let Some(s) = &self.switch {
-                        if self.comparison.next_turn.is_none()
-                            && (game.turn > s.turn || cause.is_some())
-                        {
-                            self.comparison.next_turn =
-                                Some(json!({"turn":game.turn,"terminal":cause.is_some(),
-                                "state":state(&Fingerprint::of(&game,self.key.seat))}));
-                        }
-                    }
                     return Ok(());
                 }
             }
@@ -1592,7 +1656,7 @@ impl Driver<'_> {
         if self.alternate {
             self.compare_pending(step, a)?;
             self.execute(turn, a)?;
-            self.capture_next_order(step);
+            self.capture_skip(step);
             return Ok(());
         }
         let seat = self.key.seat;
@@ -1684,7 +1748,7 @@ impl Driver<'_> {
         let tensors = self.cache.as_ref().map(|l| l.tensors.clone());
         self.compare_pending(step, a)?;
         let p = self.execute(turn, a)?;
-        self.capture_next_order(step);
+        self.capture_skip(step);
         let after = p.last.as_deref().unwrap_or(&before);
         if prefix > 0 && self.menu(turn).is_empty() {
             plan.stopped = Some(Box::new(after.clone()));
@@ -2115,14 +2179,12 @@ impl Driver<'_> {
         Ok(())
     }
 
-    fn capture_next_order(&mut self, step: u64) {
-        if self.switch.as_ref().is_some_and(|s| s.step == step)
-            && self.comparison.next_order.is_none()
-        {
-            self.comparison.next_order = Some(
-                json!({"state":state(&Fingerprint::of(self.env.game(),self.key.seat)),
-                "decision":self.coverage.decisions,"action":null,"index":null,"terminal":self.status.terminated}),
-            );
+    fn capture_skip(&mut self, step: u64) {
+        if let Some(s) = self.switch.as_ref().filter(|s| s.step == step) {
+            self.comparison.intervention_result.get_or_insert_with(|| {
+                json!({"status":"skipped","decision":self.coverage.decisions,
+                    "index":null,"action":null,"error":null,"state":state(&s.before)})
+            });
         }
     }
 
@@ -2692,11 +2754,10 @@ pub fn evaluate(key: &CaseKey, sink: &mut dyn TraceSink) -> Result<Outcome> {
         if !m.comparison.activated
             || !alt.comparison.activated
             || m.comparison.prefix != alt.comparison.prefix
-            || m.comparison.next_turn.is_none()
-            || alt.comparison.next_turn.is_none()
+            || m.comparison.intervention_result.is_none()
             || alt
                 .comparison
-                .next_order
+                .intervention_result
                 .as_ref()
                 .is_none_or(|v| v["action"] != json!(s.action))
         {
@@ -2721,6 +2782,11 @@ pub fn evaluate(key: &CaseKey, sink: &mut dyn TraceSink) -> Result<Outcome> {
             "switch",
             state(&s.before),
             json!({"gate":s.gate,"pending":s.pending}),
+        ));
+        e.resources.push(change(
+            "intervention_result",
+            json!(m.comparison.intervention_result),
+            json!(alt.comparison.intervention_result),
         ));
         e.resources.push(change(
             "next_order",

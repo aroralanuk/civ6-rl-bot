@@ -688,9 +688,11 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
 
 def test_intervention_reports_log_only_changes_and_absent_comparisons_separately():
     a = dict(game="a", log="a", log_len=1, fog_memory="f", without_notes="v")
-    b = dict(a, log="other", log_len=2, notes="other")
-    data = dict(state=(a, b), summary=({}, {}), next_order=({"state": a}, {"state": b}),
-                next_turn=({"state": a}, {"state": b}))
+    b = dict(a, log="other", notes="other")
+    order = dict(turn=1, seat=0, log_index=0, source="learner", action=dict(type="end_turn"))
+    turn = dict(turn=2, seat=0, terminal=False, source="ai_log")
+    data = dict(state=(a, b), summary=({}, {}), next_order=(dict(order, state=a), dict(order, state=b)),
+                next_turn=(dict(turn, state=a), dict(turn, state=b)))
     diff = c.compare_branch(data, True)
     assert diff["terminal_log_changed"] and diff["next_order_changed"]
     assert not diff["terminal_board_changed"] and not diff["next_turn_board_changed"]
@@ -845,3 +847,154 @@ def test_only_the_actor_at_cutoff_contributes_to_advanced_attack_diagnostics():
         assert tally["attack.cutoff_unowned"] == int(unowned)
         assert tally["attack.unowned"] == tally["attack.historical_missing"] == 0
     assert row["key"]["seat"] == e["seat"] == 0
+
+
+def branch_fixture():
+    """M skips Buy. The toggle refuses it, then auto-ends before the next decision."""
+    def state(n):
+        return dict(game=f"fnv1a64:{n:016x}", log=f"fnv1a64:{n:016x}", log_len=n,
+                    visible="1"*64, notes="2"*64, without_notes="3"*64, fog_memory="4"*64)
+
+    def changes(**pairs):
+        return [dict(field=name, before=a, after=b) for name, (a, b) in pairs.items()]
+
+    purchase, end = dict(type="buy", unit="warrior"), dict(type="end_turn")
+    prefix = dict(step=5, turn=1, orders=0, decision=0, pending="a"*64, tensors="b"*64)
+    switch = dict(gate="family", pending=prefix["pending"])
+    request = dict(step=5, primary="family", kind="buy", flags=["family"], first=True,
+                   consequential=False, aligned_prefix=True, tensor_sha256=prefix["tensors"],
+                   choices=[], decisions=[], links={}, ancestors=[], root=dict(step=5),
+                   prior_auto=None, prior=None, local=None)
+    probe = dict(real=dict(error="refused"), view=dict(error=None))
+    trigger = dict(status="request", seat=0, turn=1, plan=0, order_offset=0, parent=None,
+                   decision=0, prefix_len=2, index=None, action=purchase, resources=changes(
+                       state=(state(10), state(10)), request=(None, request), clone_apply=(None, probe)))
+    skip = dict(status="skipped", action=None, index=None, error=None, decision=0, state=state(10))
+    refusal = dict(skip, status="refused", index=2, action=purchase, error="refused")
+    order = dict(source="learner", turn=1, seat=0, decision=0, index=0, log_index=10,
+                 action=end, state=state(11))
+    boundary = dict(source="ai_log", turn=2, seat=0, terminal=False, state=state(14))
+    summary = dict(turn=3)
+    branch = dict(status="counterfactual", action=purchase, seat=0, turn=1, parent=5,
+                  decision=0, order_offset=0, resources=changes(
+                      aligned_prefix=(prefix, deepcopy(prefix)), switch=(state(10), switch),
+                      intervention_result=(skip, refusal),
+                      next_order=(order, dict(order, source="auto_single", decision=1, index=None)),
+                      next_turn=(boundary, dict(boundary, source="ai_fallback")),
+                      state=(state(22), state(22)), summary=(summary, summary)))
+    terminal = dict(status="terminal", resources=changes(
+        aligned=(None, 22), first=(5, None), state=(state(22), state(22))))
+    counts = {"requested": 2, "four_checks": 2, "skipped_exact": 1, "exact_applied": 1,
+              "effect": 1, "turns": 1, "first_game.family": 1, "first_turn.family": 1,
+              "primary.family": 1, "primary.exact": 1, "flag.family": 1, "flag.exact": 1,
+              "kind.buy.family": 1, "kind.end_turn.exact": 1, "successful_orders": 22,
+              "aligned_orders": 22}
+    row = dict(key=dict(seat=0), ttm=summary, native_detail=dict(counters=dict(successful_orders=22)),
+               ttm_detail=dict(counters=counts, branching=[[2, 1]], replans=0),
+               coverage=dict(requested={"buy": 1, "end_turn": 1}, covered={"end_turn": 1},
+                             produce={}, turns=1, decisions=1, capture_fallbacks=0,
+                             move_to_progress=0, refusals=[]))
+    return row, [trigger, branch, terminal], c.fields(branch)
+
+
+def test_skipped_and_refused_interventions_can_share_the_same_first_success_and_turn():
+    row, events, data = branch_fixture()
+    result = c.inspect_m(row, events)
+    assert result["next_order_changed"] is False and result["next_turn_changed"] is False
+    data["next_turn"][1]["state"] = dict(data["next_turn"][1]["state"], game="fnv1a64:"+"f"*16)
+    assert c.inspect_m(row, events)["next_turn_board_changed"]
+
+
+def test_successful_intervention_is_the_next_order_and_cannot_be_replaced_by_a_later_one():
+    row, events, data = branch_fixture()
+    c.fields(events[0])["clone_apply"][1]["real"]["error"] = None
+    order = data["next_order"][1]
+    order.update(source="learner", index=2, decision=0, action=events[1]["action"])
+    data["intervention_result"][1].update(status="applied", state=order["state"], error=None)
+    assert c.inspect_m(row, events)["next_order_changed"]
+    order["action"] = dict(type="end_turn")
+    with pytest.raises(ValueError):
+        c.inspect_m(row, events)
+
+
+def test_terminal_before_next_turn_and_opaque_order_have_no_aligned_comparison():
+    row, events, data = branch_fixture()
+    branch = {r["field"]: r for r in events[1]["resources"]}
+    branch["next_turn"]["after"] = None
+    branch["summary"]["after"] = dict(turn=1)
+    branch["state"]["after"] = data["next_order"][1]["state"]
+    result = c.inspect_m(row, events)
+    assert result["next_turn_changed"] is result["next_turn_board_changed"] is None
+    assert result["next_order_changed"] is False and result["terminal_changed"]
+    branch["next_order"]["after"] = None
+    branch["state"]["after"] = data["switch"][0]
+    result = c.inspect_m(row, events)
+    assert result["next_order_changed"] is result["next_order_board_changed"] is None
+    branch["next_order"]["after"] = dict(data["next_order"][1], source="ai_log", seat=1, state=None)
+    branch["state"]["after"] = data["next_order"][1]["state"]
+    result = c.inspect_m(row, events)
+    assert result["next_order_changed"] is result["next_order_board_changed"] is None
+
+
+def test_mismatched_turn_seats_are_not_aligned():
+    row, events, data = branch_fixture()
+    data["next_turn"][1]["seat"] = 1
+    result = c.inspect_m(row, events)
+    assert result["next_turn_changed"] is result["next_turn_board_changed"] is None
+
+
+def test_automatic_end_can_be_both_the_first_success_and_terminal_turn_boundary():
+    row, events, data = branch_fixture()
+    branch = {r["field"]: r for r in events[1]["resources"]}
+    post = data["next_order"][1]["state"]
+    branch["state"]["after"] = post
+    branch["summary"]["after"] = dict(turn=2)
+    data["next_turn"][1].update(source="auto_single", terminal=True, state=post)
+    result = c.inspect_m(row, events)
+    assert result["next_order_changed"] is False
+    assert result["next_turn_changed"] and result["next_turn_board_changed"]
+    data["next_turn"][1]["state"] = dict(post, game="fnv1a64:"+"f"*16)
+    with pytest.raises(ValueError):
+        c.inspect_m(row, events)
+
+
+def test_opaque_ai_wrap_does_not_hide_the_independent_order_comparison():
+    row, events, data = branch_fixture()
+    data["next_turn"][0]["state"] = None
+    result = c.inspect_m(row, events)
+    assert result["next_order_changed"] is False
+    assert result["next_turn_changed"] is result["next_turn_board_changed"] is None
+
+
+@pytest.mark.parametrize("field,damage", [
+    ("intervention_result", dict(decision=1)), ("intervention_result", dict(error=None)),
+    ("next_order", dict(log_index=11)), ("next_order", dict(action=None)),
+    ("next_order", dict(decision=0)), ("next_order", dict(state=None)),
+    ("next_order", dict(error="refused")), ("next_turn", dict(turn=3)),
+    ("next_turn", dict(state=None)), ("next_turn", dict(terminal=True)),
+])
+def test_detached_branch_evidence_fails(field, damage):
+    row, events, data = branch_fixture()
+    data[field][1].update(damage)
+    with pytest.raises(ValueError):
+        c.inspect_m(row, events)
+
+
+def test_archived_attempts_are_only_read_in_legacy_mode_and_cannot_prove_alignment():
+    row, events, data = branch_fixture()
+    branch = {r["field"]: r for r in events[1]["resources"]}
+    events[1]["resources"].remove(branch["intervention_result"])
+    skip, refusal = data["intervention_result"]
+    skip.pop("status")
+    skip.pop("error")
+    skip["terminal"] = False
+    refusal.pop("status")
+    branch["next_order"].update(before=skip, after=refusal)
+    for turn in data["next_turn"]:
+        turn.pop("source")
+        turn.pop("seat")
+    with pytest.raises(ValueError):
+        c.inspect_m(row, events)
+    result = c.inspect_m(row, events, legacy=True)
+    assert result["next_order_changed"] is result["next_turn_changed"] is None
+    assert result["terminal_changed"] is False
