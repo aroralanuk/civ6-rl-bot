@@ -1,5 +1,8 @@
 #![cfg(feature = "v2-lab")]
 
+#[path = "support/menu_controls.rs"]
+mod menu_controls;
+
 use std::collections::VecDeque;
 use std::io;
 
@@ -552,6 +555,7 @@ fn check_faith_intervention(game: &Game, city: u32) {
 #[test]
 fn government_buy_attack_rebinds_only_a_verified_birth() {
     let (g, city, enemy) = war(board(A));
+    menu_controls::verify(&g, city);
     check_faith_intervention(&g, city);
     let gov = Action::Government {
         government: Name::new("oligarchy"),
