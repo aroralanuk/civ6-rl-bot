@@ -226,14 +226,30 @@ fn slot_controls(game: &Game, city: u32, buy: &Action, leave: &Action, quote: f6
     use civvis::game::Item;
     let initial = game.player_decision_view(0);
     let research = select(&initial, |a| matches!(a, Action::Research { .. }));
-    let build = select(
-        &initial,
-        |a| matches!(a, Action::Produce { city: id, item: Item::Building { .. } } if *id == city),
-    );
-    let train = select(
-        &initial,
-        |a| matches!(a, Action::Produce { city: id, item: Item::Unit { unit } } if *id == city && *unit == "warrior"),
-    );
+    // Rome starts with the Monument. This opening has no building
+    // alternative. A Builder is a production order in the civilian layer.
+    assert!(initial.cities[&city]
+        .buildings
+        .iter()
+        .any(|n| *n == "monument"));
+    assert!(!initial.legal_actions(0).iter().any(
+        |a| matches!(a, Action::Produce { city: id, item: Item::Building { .. } } if *id == city)
+    ));
+    let production = |kind: &str| {
+        let order = Action::Produce {
+            city,
+            item: Item::Unit {
+                unit: Name::new(kind),
+            },
+        };
+        assert!(
+            initial.legal_actions(0).contains(&order),
+            "missing {kind} production"
+        );
+        order
+    };
+    let build = production("builder");
+    let train = production("warrior");
     let start = Fingerprint::of(game, 0);
     for (blocked_by_queue, production) in [(false, &build), (true, &train)] {
         for (cleared, second) in [(false, &research), (true, leave)] {
