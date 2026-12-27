@@ -84,7 +84,7 @@ def test_complete_demands_every_component_and_a_real_check():
     checks, pending = fast.plan(roster(list(range(20, 49)), 49), True)
     assert not pending
     assert {n for n, _ in checks} == set(range(20, 50))
-    for target in ("av2_trace", "av2_executor", "av2_paths", "av2_isolation", "av2_studies"):
+    for target in ("av2_trace", "av2_executor", "av2_native_paths", "av2_paths", "av2_isolation", "av2_studies"):
         assert any(target in argv for _, argv in checks)
 
 
@@ -404,13 +404,13 @@ def test_reference_slot_covers_the_offline_batch_comparison(doc):
     ]
 
 
-def test_opening_runs_serially_with_all_constructor_markers(monkeypatch):
-    # Both tests allocate games. Rust's default parallel execution could
-    # interleave them. Keep the override local to this signed target.
+@pytest.mark.parametrize(("task", "target"), [(28, "executor"), (28, "native_paths"), (29, "opening")])
+def test_control_runs_serially_with_all_constructor_markers(monkeypatch, task, target):
+    # Keep constructor ordering and diagnostics local to the signed targets.
     monkeypatch.setenv("RUST_TEST_THREADS", "8")
     monkeypatch.setenv("RUST_TEST_NOCAPTURE", "0")
     calls = stub_suite(monkeypatch, [])
-    checks = [(29, fast.rust_test("opening")), (29, fast.python_test("purchase_opening"))]
+    checks = [(task, fast.rust_test(target)), (29, fast.python_test("purchase_opening"))]
     assert all(r["passed"] for r in fast.run(checks))
     assert [(env["RUST_TEST_THREADS"], env["RUST_TEST_NOCAPTURE"])
             for _, _, env in calls] == [("1", "1"), ("8", "0")]

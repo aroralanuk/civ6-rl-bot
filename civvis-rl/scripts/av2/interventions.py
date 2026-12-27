@@ -740,8 +740,8 @@ def check_receipt(audit, ledger, events):
             and build["clean"] is True and build["submodule_clean"] is True
             and build["civvis_commit"] == causes.PIN and build["features"] == causes.FEATURES,
             "missing clean release audit")
-    # Three of the four engineering cases per variant have independent
-    # endpoint controls. The fourth is checked against its matched legacy path.
+    # These are the counts in the original release receipt. check_origins
+    # additionally matches all four paths to direct simulator play.
     n = len(VARIANTS)
     require(report["role"] == "engineering" and same(report["cases"], 4*n)
             and same(report["observed_starts"], 8*n) and same(report["events"], events)
@@ -749,19 +749,49 @@ def check_receipt(audit, ledger, events):
             "incomplete engineering audit")
 
 
+def native_paths():
+    """Frozen engineering controls independently reproduced by av2_native_paths.rs."""
+    data = (causes.ROOT / "tools/ttm/tests/fixtures/av2_native_paths.json").read_bytes()
+    require(baseline.digest(data) == "964772d7e149d8ff59a712f354150b0c164547f4e3a49304b4ed6c5c43d440e3",
+            "changed direct CIVVIS engineering controls")
+    return {(r["seed"], r["seat"]): r for r in causes.decode(data)}
+
+
+def check_native_path(path, key, summary, native):
+    """Match reset, each seat's batch and the distinct turn-limit finalizer."""
+    states = path["states"]
+    require(same(summary, path["summary"]) and len(native) == len(states) - 1 == 7,
+            "wrong native summary or batch count")
+    for i, event in enumerate(native):
+        terminal = i == 6
+        expected = dict(
+            schema="av2.event/1", arm="N", origin="observed", key=key, sequence=i,
+            turn=i // 2 + 1, seat=path["seat"] if terminal else i % 2,
+            source="boundary" if terminal else "ai_log", status="terminal" if terminal else "ai_batch",
+            end_cause="turn_cap" if terminal else None, before=states[i], after=states[i + 1],
+            decision=0, plan=None, frame=None, parent=None, order_offset=0, action=None,
+            prefix_len=0, index=None, full_rank=None, refused=None, error=None,
+            units=[], queues=[], resources=[], captures=[],
+        )
+        require(same(event, expected),
+                f"native boundary {i} differs from direct CIVVIS play")
+
+
 def check_origins(cases):
-    """Match each executor start to N, and N's entire path across treatments."""
+    """Match each executor start to N, and N to direct play and its peers."""
+    paths = native_paths()
     controls = {}
     for (variant, seed, seat), case in cases.items():
         row, events = case["row"], case["events"]
         key = dict(study="engineering", seed=seed, seat=seat, opp="Basic", free_cities="Basic",
                    max_turns=3, fog_honest=True, replicate=0, opponent_seed_salt=0)
         mode = row["executor"]
-        require(variant in VARIANTS and seed in SEEDS and seat in (0, 1)
+        require(variant in VARIANTS and uint(seed) and seed in SEEDS and uint(seat) and seat in (0, 1)
                 and row["variant"] == variant and mode == variant[2] and same(row["key"], key)
                 and {e["arm"] for e in events} == {"N", mode}
                 and all(same(e["key"], key) for e in events), "wrong engineering controls")
         native = [e for e in events if e["arm"] == "N"]
+        check_native_path(paths[seed, seat], key, row["native"], native)
         first = next(e for e in events if e["arm"] == mode)
         require(same(first["sequence"], 0) and same(native[0]["sequence"], 0)
                 and same(native[0]["before"], first["before"]), "executor reset differs from native")

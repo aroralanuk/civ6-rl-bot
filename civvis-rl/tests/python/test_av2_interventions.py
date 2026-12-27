@@ -837,18 +837,81 @@ def test_later_frame_never_recovers_a_shared_prefix_after_history_drift():
                for r in records[2:])
 
 
-def origin_controls():
-    key = dict(study="engineering", seed=100123, seat=0, opp="Basic", free_cities="Basic",
+def origin_controls(seed=100123, seat=0):
+    # Synthetic event envelope around the independently replayable T3 states.
+    key = dict(study="engineering", seed=seed, seat=seat, opp="Basic", free_cities="Basic",
                max_turns=3, fog_honest=True, replicate=0, opponent_seed_salt=0)
-    start = dict(game="fnv1a64:"+"1"*16, log="fnv1a64:"+"2"*16, visible="3"*64)
+    paths = iv.causes.read(iv.causes.ROOT / "tools/ttm/tests/fixtures/av2_native_paths.json")
+    path, = [entry for entry in paths if (entry["seed"], entry["seat"]) == (seed, seat)]
+    states = path["states"]
+
     def case(variant):
         mode = variant[2]
-        row = dict(key=key, native=dict(score=[8,9]), variant=variant, executor=mode,
+        row = dict(key=key, native=path["summary"], variant=variant, executor=mode,
                    coverage=dict(decisions=2), ttm_detail=dict(counters=dict(labels_checked=2)))
-        events = [dict(key=key,arm=arm,sequence=0,before=deepcopy(start),
-                       after=dict(start,log="fnv1a64:"+"4"*16)) for arm in ("N", mode)]
-        return deepcopy(dict(row=row,events=events))
-    return { (variant,100123,0):case(variant) for variant in iv.VARIANTS }
+        events = [dict(schema="av2.event/1", origin="observed", key=key, arm="N",
+                       decision=0, plan=None, frame=None, parent=None, order_offset=0, action=None,
+                       prefix_len=0, index=None, full_rank=None, refused=None, error=None,
+                       units=[], queues=[], resources=[], captures=[],
+                       sequence=i, before=deepcopy(states[i]), after=deepcopy(states[i + 1]),
+                       status="ai_batch" if i < 6 else "terminal", source="ai_log" if i < 6 else "boundary",
+                       turn=i // 2 + 1, seat=i % 2 if i < 6 else seat, end_cause=None if i < 6 else "turn_cap")
+                  for i in range(7)]
+        events.append(dict(key=key, arm=mode, sequence=0, before=deepcopy(states[0]), after=deepcopy(states[1])))
+        return deepcopy(dict(row=row, events=events))
+    return {(variant, seed, seat): case(variant) for variant in iv.VARIANTS}
+
+
+def test_every_engineering_key_has_a_distinct_native_path():
+    for seed, seat in product(iv.SEEDS, (0, 1)):
+        iv.check_origins(origin_controls(seed, seat))
+
+
+def test_native_fixture_must_be_the_independently_replayed_one(tmp_path, monkeypatch):
+    cases = origin_controls()
+    path = tmp_path / "tools/ttm/tests/fixtures/av2_native_paths.json"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"[]")
+    monkeypatch.setattr(iv.causes, "ROOT", tmp_path)
+    with pytest.raises(ValueError, match="changed direct CIVVIS"):
+        iv.check_origins(cases)
+
+
+@pytest.mark.parametrize("fault", ["pre_finalizer", "batch", "disconnected", "missing", "extra",
+                                   "wrong_seat", "source", "turn", "score", "reset", "cause", "origin", "choice"])
+def test_a_shared_error_in_all_nine_native_paths_fails_the_direct_control(fault):
+    cases = origin_controls(100139, 1)
+    iv.check_origins(cases)
+    for case in cases.values():
+        trace = case["events"]
+        if fault == "pre_finalizer":
+            trace[6]["after"] = deepcopy(trace[6]["before"])
+        elif fault == "batch":
+            trace[2]["after"]["game"] = trace[3]["before"]["game"] = "fnv1a64:"+"0"*16
+        elif fault == "disconnected":
+            trace[4]["before"]["log"] = "fnv1a64:"+"e"*16
+        elif fault == "missing":
+            del trace[2]
+        elif fault == "extra":
+            trace.insert(5, deepcopy(trace[4]))
+        elif fault == "wrong_seat":
+            trace[1]["seat"] = 0
+        elif fault == "source":
+            trace[2]["source"] = "proposal"
+        elif fault == "turn":
+            trace[3]["turn"] = 1
+        elif fault == "score":
+            case["row"]["native"]["score"][0] += 1
+        elif fault == "reset":
+            trace[0]["before"]["visible"] = trace[-1]["before"]["visible"] = "a"*64
+        elif fault == "cause":
+            trace[6]["end_cause"] = "finished"
+        elif fault == "origin":
+            trace[0]["origin"] = "reconstructed"
+        elif fault == "choice":
+            trace[0].update(action=END, decision=1)
+    with pytest.raises(ValueError):
+        iv.check_origins(cases)
 
 
 @pytest.mark.parametrize("fault", ["reset","both","native","path","salt","unnamed","labels","full"])
@@ -856,7 +919,7 @@ def test_paired_executor_arms_and_sibling_treatments_require_same_origin(fault):
     cases = origin_controls()
     iv.check_origins(cases)
     item = next(iter(cases.values()))
-    native, played = item["events"]
+    native, played = item["events"][0], item["events"][-1]
     if fault in ("reset", "both"):
         played["before"]["visible"] = "5"*64
     if fault == "both":

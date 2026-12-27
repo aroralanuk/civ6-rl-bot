@@ -47,7 +47,9 @@ CHECKS = {
     26: [rust_test("reference"), python_test("reference"), python_test("boundary"),
          python_test("reference_effects")],
     27: [rust_test("causes"), python_test("causes")],
-    28: [rust_test("executor")],
+    # The independent CIVVIS control adds four starts after the executor's
+    # 22, seats 0 and 1 on 100123 followed by the same seats on 100139.
+    28: [rust_test("executor"), rust_test("native_paths")],
     # Task 29 uses 37 engineering starts. Replay uses 100123 once and the
     # menu trial runs N with L, L, V, V, R, R per seat on that map (24).
     # Opening uses seats 0 and 1 on 100123 then 100139 (4), followed by
@@ -263,8 +265,7 @@ def run(checks):
                 child_env = dict(env, CARGO_MANIFEST_DIR=str(cwd),
                                  CARGO_MANIFEST_PATH=str(cwd / "Cargo.toml"))
                 print(f"Running {path}", file=sys.stderr)
-            if argv == rust_test("opening"):
-                # The panel and the paired intervention share one test binary.
+            if argv in (rust_test("executor"), rust_test("native_paths"), rust_test("opening")):
                 # Preserve the order in the reservation and emit start markers.
                 child_env = dict(child_env, RUST_TEST_THREADS="1", RUST_TEST_NOCAPTURE="1")
             result = subprocess.run(command, cwd=cwd, env=child_env, text=True,
