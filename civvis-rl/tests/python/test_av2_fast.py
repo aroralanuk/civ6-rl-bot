@@ -402,3 +402,15 @@ def test_reference_slot_covers_the_offline_batch_comparison(doc):
         fast.rust_test("reference"), fast.python_test("reference"), fast.python_test("boundary"),
         fast.python_test("reference_effects"),
     ]
+
+
+def test_opening_runs_serially_with_all_constructor_markers(monkeypatch):
+    # Both tests allocate games. Rust's default parallel execution could
+    # interleave them. Keep the override local to this signed target.
+    monkeypatch.setenv("RUST_TEST_THREADS", "8")
+    monkeypatch.setenv("RUST_TEST_NOCAPTURE", "0")
+    calls = stub_suite(monkeypatch, [])
+    checks = [(29, fast.rust_test("opening")), (29, fast.python_test("purchase_opening"))]
+    assert all(r["passed"] for r in fast.run(checks))
+    assert [(env["RUST_TEST_THREADS"], env["RUST_TEST_NOCAPTURE"])
+            for _, _, env in calls] == [("1", "1"), ("8", "0")]

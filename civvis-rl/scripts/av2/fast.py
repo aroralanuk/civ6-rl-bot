@@ -263,6 +263,10 @@ def run(checks):
                 child_env = dict(env, CARGO_MANIFEST_DIR=str(cwd),
                                  CARGO_MANIFEST_PATH=str(cwd / "Cargo.toml"))
                 print(f"Running {path}", file=sys.stderr)
+            if argv == rust_test("opening"):
+                # The panel and the paired intervention share one test binary.
+                # Preserve the order in the reservation and emit start markers.
+                child_env = dict(child_env, RUST_TEST_THREADS="1", RUST_TEST_NOCAPTURE="1")
             result = subprocess.run(command, cwd=cwd, env=child_env, text=True,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             if result.stdout:
