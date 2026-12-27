@@ -366,3 +366,47 @@ def test_unreceipted_descriptive_inputs_cannot_promote_to_a_verified_comparison(
     # A caller handling the actual screen must check both, even if the endpoints agree.
     with pytest.raises(ValueError):
         ct.verified_compare(VARIANT, cases())
+
+
+def test_menu_trials_are_engineering_only_and_cannot_replace_the_screen():
+    from scripts.av2 import menu_trials as trials
+
+    for name in trials.PLANNERS:
+        assert set(ct.controls(name).values()) <= set(trials.LABELS)
+    assert len(trials.LABELS) == len(set(trials.LABELS)) == 6
+    assert trials.LABELS[:2] == ("M", "F")
+    for seat in range(2):
+        key = trials.engineering_key(seat)
+        with pytest.raises(ValueError):
+            ct._check_key(key)
+        for label in trials.LABELS:
+            row = dict(key=key, executor=iv.contrast_plan()["variants"][label]["mode"],
+                       variant=label, run_sha256="engineering-fixture", schema="av2.outcome/1")
+            trials.check_identity(row, seat, label)
+            for bad in (dict(row, key=dict(key, study="screen1")), dict(row, key=dict(key, max_turns=250)),
+                        dict(row, key=dict(key, seat=1-seat)), dict(row, key=dict(key, seed=100139)),
+                        dict(row, key=dict(key, seat=bool(seat))), dict(row, executor="U"),
+                        dict(row, run_sha256="c"*64), dict(row, variant="M-L-0-legacy")):
+                with pytest.raises(ValueError):
+                    trials.check_identity(bad, seat, label)
+
+
+def test_menu_trials_need_each_constructor_and_case_in_order():
+    from scripts.av2 import menu_trials as trials
+
+    starts = [f"av2_controls start 100123 {role} seat={seat} fog=true"
+              for seat in (0,1) for role in ("N","L","N","L","N","V","N","V","N","R","N","R")]
+    starts[0] = f"test {trials.TEST} ... " + starts[0]
+    rows = ['av2_menu_trials case {"seq":'+str(i)+'}' for i in range(12)]
+    lines = ["running 1 test", *starts, *rows, "ok",
+             "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.84s"]
+    assert trials.parse("\n".join(lines)) == [dict(seq=i) for i in range(12)]
+    for i, bad in ((3,starts[3]),(24,starts[10]),(25,'av2_menu_trials case {"x":0,"x":1}'),
+                   (36,"unknown"),(-2,"FAILED"),(-1,lines[-1].replace("0 filtered","1 filtered"))):
+        changed = lines.copy()
+        changed[i] = bad
+        with pytest.raises(ValueError):
+            trials.parse("\n".join(changed))
+    for variant in (lines[1:], lines[:-1], lines+lines, lines[:31]+lines[32:]):
+        with pytest.raises(ValueError):
+            trials.parse("\n".join(variant))

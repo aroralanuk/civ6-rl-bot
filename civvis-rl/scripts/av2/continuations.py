@@ -181,10 +181,16 @@ def _compare(variant, cases, read_transcript):
     those aligned choices with identical ordered, non-synthetic actions.
     Outcome equality and final digest equality are reported separately.
     """
-    refs = controls(variant)
-    require(set(cases) == {variant, *refs.values()}, "missing or extra planner continuation")
+    require(variant in cases, "missing selected planner")
     key = cases[variant]["row"]["key"]
     _check_key(key)
+    return _paired(variant, cases, key, read_transcript)
+
+
+def _paired(variant, cases, key, read_transcript):
+    """Both readers supply their own verified study key and permitted treatments."""
+    refs = controls(variant)
+    require(set(cases) == {variant, *refs.values()}, "missing or extra planner continuation")
     selected, actual, native, path = _read(variant, cases[variant], key, read_transcript)
     outcomes = dict(selected=actual, native=native)
     histories, comparisons = {}, {}
