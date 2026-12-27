@@ -462,9 +462,91 @@ fn check_reserve_after_purchase(prediction: &Game, purchased: u32, existing: u32
     }
 }
 
+fn check_faith_intervention(game: &Game, city: u32) {
+    use civvis_ttm::lab::faith::probe;
+    let mut staged = game.clone();
+    // war() put two warriors on adjacent land tiles within city sight.
+    // Clear both locations on this fork only. Give the buyer a unique
+    // hill and at least one equally visible flat alternative.
+    let hill = staged.units[&warrior(&staged, 0)].pos;
+    let flat = staged.units[&warrior(&staged, 1)].pos;
+    let center = staged.cities[&city].pos;
+    staged.units.retain(|_, u| u.kind.as_str() != "warrior");
+    for pos in staged.nbrs(center) {
+        let tile = staged.map.tiles.get_mut(&pos).unwrap();
+        tile.hills = pos == hill;
+        if pos == hill || pos == flat {
+            tile.feature = None;
+        }
+    }
+    let mut staged = staged.player_decision_view(0);
+    let buy = Action::Buy {
+        city,
+        unit: Name::new("pikeman"),
+        currency: "faith".into(),
+        formation: 0,
+    };
+    staged.players[0]
+        .techs
+        .insert(Name::new("military_tactics"));
+    staged.players[0]
+        .civics
+        .insert(Name::new("reformed_church"));
+    staged.players[0].faith = 5_000.;
+    apply(
+        &mut staged,
+        &Action::Government {
+            government: Name::new("oligarchy"),
+        },
+    );
+    let origin = civvis_env::hash::gameplay_hash(&staged);
+    let record = probe(&staged, 0, &buy).unwrap();
+    assert_eq!(civvis_env::hash::gameplay_hash(&staged), origin);
+    assert_eq!(
+        record["control"]["error"],
+        "faith cannot purchase that unit"
+    );
+    assert_eq!(record["adoption"]["first"], true);
+    assert_eq!(record["enabled"]["government"], "theocracy");
+    assert_eq!(record["enabled"]["anarchy"], 0);
+    assert_eq!(record["enabled"]["error"], serde_json::Value::Null);
+    assert_eq!(record["enabled"]["births"].as_array().unwrap().len(), 1);
+    assert_eq!(record["enabled"]["births"][0]["kind"], "pikeman");
+    assert!(record["enabled"]["quote"].as_f64().unwrap() > 0.);
+    assert!(record["enabled"]["paid"].as_f64().unwrap() > 0.);
+    let deployment = &record["deploy"];
+    let birth = &record["enabled"]["births"][0];
+    assert_eq!(birth["pos"], serde_json::json!(center));
+    assert_eq!(deployment["actor"], birth["id"]);
+    assert_eq!(deployment["hills"], serde_json::json!([hill]));
+    assert!(deployment["flat"]
+        .as_array()
+        .unwrap()
+        .contains(&serde_json::json!(flat)));
+    let movement = &deployment["attempt"];
+    assert_eq!(movement["action"]["unit"], birth["id"]);
+    assert_eq!(movement["initially_empty"], true);
+    assert!(movement["error"].is_null());
+    assert_eq!(movement["position"], serde_json::json!(hill));
+    assert_ne!(movement["after"]["log"], deployment["before"]["log"]);
+    let mut prior = staged.clone();
+    prior.players[0].past_governments.insert("theocracy".into());
+    let repeat = probe(&prior, 0, &buy).unwrap();
+    assert_eq!(repeat["adoption"]["first"], false);
+    assert!(repeat["enabled"]["anarchy"].as_u64().unwrap() > 0);
+    assert!(repeat["enabled"]["births"].as_array().unwrap().is_empty());
+    staged.players[0].faith = 0.;
+    let poor = probe(&staged, 0, &buy).unwrap();
+    assert!(poor["enabled"]["error"].is_string());
+    assert_eq!(poor["enabled"]["paid"], 0.0);
+    assert!(poor["deploy"].is_null());
+    assert!(probe(&staged, 0, &Action::EndTurn).is_none());
+}
+
 #[test]
 fn government_buy_attack_rebinds_only_a_verified_birth() {
     let (g, city, enemy) = war(board(A));
+    check_faith_intervention(&g, city);
     let gov = Action::Government {
         government: Name::new("oligarchy"),
     };

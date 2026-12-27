@@ -4,6 +4,7 @@ python -m scripts.av2.interventions --engineering --root /path/to/task28/attempt
 python -m scripts.av2.interventions --historical
 python -m scripts.av2.interventions --contrast-plan
 python -m scripts.av2.interventions --reconcile ../artifacts/action_v2
+python -m scripts.av2.interventions --faith --root /path/to/task27/attempt
 
 This diagnostic never promotes an interface. The trace's authoritative hashes are
 offline alignment checks only. Matching them does not prove observation equivalence.
@@ -19,7 +20,7 @@ import re
 import numpy as np
 
 from scripts import ttm_stats
-from . import baseline, causes, custody, gates
+from . import baseline, causes, custody, faith, gates
 from .causes import require, same, uint
 
 LEGACY = "M-L-0-legacy"
@@ -423,6 +424,7 @@ def reconcile(assets):
         source = reproduced["outputs_sha256"] if "/" not in name else spec["source_sha256"]
         inputs[name] = causes.sha(base / name)
         require(inputs[name] == source[Path(name).name], f"changed baseline input {name}")
+    faith.check_archive(base / "turn137.jsonl")
     endpoints = causes.controls(controls, inputs, manifest, frozen)
     pairs = baseline.index_pairs(list(causes.lines(base / "ttm_basic_t250.jsonl")))
     cases = baseline.index_cases(causes.lines(base / "cases.jsonl"))
@@ -737,12 +739,15 @@ def main():
     action.add_argument("--historical", action="store_true", help="Frozen C controls only.")
     action.add_argument("--contrast-plan", action="store_true", help="Proposed lab comparisons only. No maps or games.")
     action.add_argument("--reconcile", type=Path, metavar="ARCHIVES", help="Compare frozen Task 24 and 25 results.")
+    action.add_argument("--faith", action="store_true", help="Read the two historical local probes from complete M shards.")
     action.add_argument("--engineering", action="store_true",
                         help="Task 28 engineering only. Fresh vs zero also changes planner memory.")
     args = parser.parse_args()
-    if args.engineering != (args.root is not None):
-        parser.error("Supply --root exactly when using --engineering")
-    if args.reconcile is not None:
+    if (args.engineering or args.faith) != (args.root is not None):
+        parser.error("Supply --root exactly when using --engineering or --faith")
+    if args.faith:
+        result = faith.report(args.root)
+    elif args.reconcile is not None:
         result = reconcile(args.reconcile)
     elif args.contrast_plan:
         result = contrast_plan()

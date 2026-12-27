@@ -1910,11 +1910,19 @@ impl Driver<'_> {
             .map(|s| self.seen.insert(format!("link.{s}")))
             .fold(false, |a, b| a | b);
         let selected = self.switch.as_ref().is_some_and(|s| s.step == step);
+        // Retain the two archived buys and their downstream attacks even
+        // when a much earlier turn already supplied the first-kind sample.
+        // This is the baseline pass only. Never change the selected switch.
+        let historical = self.key.study == Study::C
+            && self.key.fog_honest
+            && (self.key.seed, seat, turn) == (10028, 1, 137)
+            && matches!(offset, 16 | 28 | 31 | 35);
         if first_kind
             || first_axis
             || first_flag
             || first_link
             || selected
+            || historical
             || self.first_effect == Some(step)
             || self.first == Some(step)
         {
@@ -1949,6 +1957,20 @@ impl Driver<'_> {
             e.error = p.steps.last().and_then(|s| s.2.clone());
             e.refused = (!p.steps.is_empty()).then_some(e.error.is_some());
             e.resources.extend(changes);
+            if historical && !advanced && matches!(offset, 16 | 31) {
+                let births: Vec<_> = plan
+                    .game
+                    .player_unit_ids(seat)
+                    .into_iter()
+                    .filter(|id| !expected.units.contains_key(id))
+                    .collect();
+                e.resources.push(change(
+                    "faith_probe",
+                    json!({"projected_government":expected.players[seat].government,
+                           "projected_births":births,"reconstructed":reconstructed}),
+                    json!(super::faith::probe(&before, seat, a)),
+                ));
+            }
             let linked: BTreeMap<_, _> = links
                 .iter()
                 .map(|(name, id)| (*name, id.and_then(|id| self.sources.get(&id))))
