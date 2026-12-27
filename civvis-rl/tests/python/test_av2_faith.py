@@ -190,3 +190,59 @@ def test_realized_actions_require_both_state_and_log_change(stage,unchanged):
     if stage == "enabled":
         w["deploy"]["before"] = end
     assert not iv.faith_support(w)["deployed"]
+
+
+def fixture_log(tmp_path, fault=None):
+    import json
+
+    positive = dict(witness(), seat=0, turn=1)
+    positive["enabled"]["births"][0]["owner"] = 0
+    repeat, poor = deepcopy(positive), deepcopy(positive)
+    for negative in repeat, poor:
+        negative.update(deploy=None)
+        negative["enabled"].update(error=iv.REFUSAL, government=None, births=[], quote=None, paid=0.,
+                                   after=stamp(2), visible_offer=False, anarchy=3)
+    repeat["adoption"]["first"] = False
+    poor["control"]["faith"] = 0.
+    poor["enabled"].update(faith=0., quote=340., error="cannot afford", government="theocracy",anarchy=0)
+    if fault=="scope":
+        positive.update(seat=1, turn=137)
+    if fault=="arrival":
+        positive["deploy"]["attempt"]["position"] = [3,8]
+    if fault=="controls":
+        repeat, poor = poor, repeat
+    if fault=="different_city":
+        repeat["buy"]["city"] = 17
+    message = "av2_faith fixture " + json.dumps([positive, repeat, poor]) + "\n"
+    d = tmp_path / "tests"
+    d.mkdir()
+    log = d / "av2_executor.log"
+    log.write_text("av2_executor start 100123 fixture\n" + message * (2 if fault=="duplicate" else 1))
+    receipt = dict(log_sha256=iv.causes.sha(log), exit=1 if fault=="failed" else 0)
+    (d / "av2_executor-actual.json").write_text(json.dumps(receipt))
+    if fault=="modified":
+        log.write_text(log.read_text() + "\n")
+    return positive
+
+
+def test_rust_fixture_exercises_same_reader_without_entering_development(tmp_path, monkeypatch, capsys):
+    import json
+    import sys
+    from scripts.av2 import interventions
+
+    staged = fixture_log(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["interventions", "--faith-fixture", "--root", str(tmp_path)])
+    interventions.main()
+    report = json.loads(capsys.readouterr().out)
+    assert report["scope"] == "engineering" and report["promotion"] == "HOLD"
+    assert report["positive"]["deployed"] and report["positive"]["visible_choices"]
+    assert not report["repeat"]["enabled"] and not report["unfunded"]["enabled"]
+    with pytest.raises(ValueError):
+        iv.faith_support(staged)
+
+
+@pytest.mark.parametrize("fault", ["scope","arrival","controls","different_city","duplicate","failed","modified"])
+def test_fixture_needs_a_single_positive_and_two_matched_negatives(tmp_path, fault):
+    fixture_log(tmp_path, fault)
+    with pytest.raises(ValueError):
+        iv.engineering_fixture(tmp_path)

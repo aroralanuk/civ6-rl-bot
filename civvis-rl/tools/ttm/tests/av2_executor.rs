@@ -541,6 +541,12 @@ fn check_faith_intervention(game: &Game, city: u32) {
     assert_eq!(poor["enabled"]["paid"], 0.0);
     assert!(poor["deploy"].is_null());
     assert!(probe(&staged, 0, &Action::EndTurn).is_none());
+    // The guarded --nocapture run saves this test-only record. Exercise
+    // the real Rust/Python wire format before reserving a development run.
+    eprintln!(
+        "av2_faith fixture {}",
+        serde_json::json!([record, repeat, poor])
+    );
 }
 
 #[test]

@@ -44,9 +44,13 @@ def faith_support(probe):
     player-view offers are distinct from actual learner indices and from
     sufficient population support on future tasks.
     """
+    return _support(probe, seat=1, turn=137)
+
+
+def _support(probe, *, seat, turn):
     before, adoption, buy = (probe[k] for k in ("control","adoption","enabled"))
     request = probe["buy"]
-    require(probe["schema"] == "task29.faith/1" and same([probe["seat"],probe["turn"]],[1,137])
+    require(probe["schema"] == "task29.faith/1" and same([probe["seat"],probe["turn"]],[seat,turn])
             and same(adoption["action"],GOVERNMENT) and uint(request["city"])
             and same(request,dict(type="buy",unit="pikeman",formation=0,currency="faith",city=request["city"])),
             "unmatched faith intervention")
@@ -92,6 +96,32 @@ def faith_support(probe):
     return dict(refused_without_adoption=refusal, first_adoption=government, paid=funded,
                 born=born["id"] if identified else None, enabled=enabled, deployed=deployed,
                 visible_choices=choices, promotion="HOLD")
+
+
+def engineering_fixture(root):
+    """Smoke-test the wire format only. The Task 28 guard owns test custody."""
+    log = root / "tests/av2_executor.log"
+    receipt = causes.read(root / "tests/av2_executor-actual.json")
+    require(same(receipt["exit"], 0) and receipt["log_sha256"] == causes.sha(log),
+            "failed or changed engineering run")
+    marker = "av2_faith fixture "
+    lines = [line.removeprefix(marker) for line in log.read_text().splitlines() if line.startswith(marker)]
+    require(len(lines) == 1, "missing or repeated engineering intervention")
+    records = causes.decode(lines[0])
+    positive, repeat, poor = records
+    success, repeated, unfunded = [_support(p, seat=0, turn=1) for p in records]
+    require(success["deployed"] and success["visible_choices"]
+            and all(same(p["buy"], positive["buy"]) and p["deploy"] is None
+                    and p["enabled"]["births"] == [] and same(p["enabled"]["before"],p["enabled"]["after"])
+                    and _amount(p["enabled"]["paid"]) and p["enabled"]["paid"] == 0
+                    for p in (repeat, poor))
+            and repeat["adoption"]["first"] is False and repeat["enabled"]["anarchy"] > 0
+            and repeat["enabled"]["faith"] == positive["enabled"]["faith"]
+            and poor["enabled"]["error"] == "cannot afford" and poor["enabled"]["faith"] == 0
+            and unfunded["first_adoption"] and not repeated["enabled"] and not unfunded["enabled"],
+            "inconsistent staged purchase controls")
+    return dict(scope="engineering", log_sha256=receipt["log_sha256"], promotion="HOLD",
+                positive=success, repeat=repeated, unfunded=unfunded)
 
 
 def anchors():
