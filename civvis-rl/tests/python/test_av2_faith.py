@@ -213,6 +213,33 @@ def fixture_log(tmp_path, fault=None):
         repeat, poor = poor, repeat
     if fault=="different_city":
         repeat["buy"]["city"] = 17
+    if fault=="repeat_failed":
+        repeat["control"]["anarchy"] = 3
+        repeat["adoption"].update(before=stamp(1),after=stamp(1),error="in anarchy")
+        repeat["enabled"].update(before=stamp(1),after=stamp(1))
+    if fault=="already_anarchy":
+        repeat["control"]["anarchy"] = 1
+    if fault=="wrong_government":
+        repeat["control"]["government"] = "autocracy"
+    if fault=="lost_funding":
+        poor["control"]["faith"] = positive["control"]["faith"]
+    if fault=="extra_funding":
+        repeat["control"]["faith"] = 0.
+    if fault=="repeat_no_tech":
+        repeat["enabled"]["tech"] = False
+    if fault=="repeat_no_civic":
+        repeat["control"]["civic"] = False
+    if fault=="repeat_wrong_refusal":
+        repeat["enabled"]["error"] = "cannot afford"
+    if fault=="unfunded_changed_quote":
+        poor["enabled"]["quote"] += 1.
+    if fault=="unfunded_moved_center":
+        poor["enabled"]["center"] = [3,7]
+    if fault=="repeat_unchanged_log":
+        repeat["adoption"]["after"]["log"] = repeat["adoption"]["before"]["log"]
+        repeat["enabled"].update(before=stamp(2),after=stamp(2))
+        for side in ("before","after"):
+            repeat["enabled"][side]["log"] = repeat["adoption"]["after"]["log"]
     message = "av2_faith fixture " + json.dumps([positive, repeat, poor]) + "\n"
     d = tmp_path / "tests"
     d.mkdir()
@@ -241,8 +268,40 @@ def test_rust_fixture_exercises_same_reader_without_entering_development(tmp_pat
         iv.faith_support(staged)
 
 
-@pytest.mark.parametrize("fault", ["scope","arrival","controls","different_city","duplicate","failed","modified"])
+@pytest.mark.parametrize("fault", ["scope","arrival","controls","different_city","duplicate","failed","modified",
+    "repeat_failed","already_anarchy","wrong_government","lost_funding","extra_funding","repeat_no_tech",
+    "repeat_no_civic","repeat_wrong_refusal","unfunded_changed_quote","unfunded_moved_center","repeat_unchanged_log"])
 def test_fixture_needs_a_single_positive_and_two_matched_negatives(tmp_path, fault):
     fixture_log(tmp_path, fault)
     with pytest.raises(ValueError):
         iv.engineering_fixture(tmp_path)
+
+
+@pytest.mark.parametrize("group,bad", [
+    ("hills",[3,11]), ("flat",[3,11]), ("hills",[4,9]), ("flat",[2,7]),
+    ("hills",[30,8]), ("flat",[-24,8]),
+])
+def test_each_objective_must_be_a_canonical_micro_duel_neighbor(group, bad):
+    w = witness()
+    trial = w["deploy"]
+    trial[group] = [bad]
+    if group == "hills":
+        trial["attempt"]["action"]["to"] = bad
+        trial["attempt"]["position"] = bad
+    with pytest.raises(ValueError, match="objective"):
+        iv.faith_support(w)
+
+
+@pytest.mark.parametrize("origin,objective,flat", [
+    ([-4,8],[23,8],[-3,8]), ([23,8],[-4,8],[22,8]),
+    ([3,8],[4,7],[2,9]), ([3,8],[3,7],[3,9]),
+])
+def test_wire_positions_use_wrapped_axial_coordinates(origin, objective, flat):
+    w = witness()
+    w["control"]["center"] = w["enabled"]["center"] = origin
+    w["enabled"]["births"][0]["pos"] = origin
+    trial = w["deploy"]
+    trial.update(hills=[objective], flat=[flat])
+    trial["from"] = origin
+    trial["attempt"]["action"]["to"] = trial["attempt"]["position"] = objective
+    assert iv.faith_support(w)["deployed"]

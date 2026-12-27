@@ -534,6 +534,12 @@ fn check_faith_intervention(game: &Game, city: u32) {
         .as_array()
         .unwrap()
         .contains(&serde_json::json!(flat)));
+    for group in ["hills", "flat"] {
+        for position in deployment[group].as_array().unwrap() {
+            let pos: civvis::Pos = serde_json::from_value(position.clone()).unwrap();
+            assert!(staged.nbrs(center).contains(&pos));
+        }
+    }
     let movement = &deployment["attempt"];
     assert_eq!(movement["action"]["unit"], birth["id"]);
     assert_eq!(movement["initially_empty"], true);
@@ -545,12 +551,43 @@ fn check_faith_intervention(game: &Game, city: u32) {
     let repeat = probe(&prior, 0, &buy).unwrap();
     assert_eq!(repeat["adoption"]["first"], false);
     assert!(repeat["enabled"]["anarchy"].as_u64().unwrap() > 0);
-    assert!(repeat["enabled"]["births"].as_array().unwrap().is_empty());
+    assert!(repeat["enabled"]["government"].is_null());
+    assert_eq!(repeat["enabled"]["error"], record["control"]["error"]);
+    assert!(repeat["enabled"]["quote"].is_null());
+    assert_eq!(repeat["control"]["faith"], record["control"]["faith"]);
     staged.players[0].faith = 0.;
     let poor = probe(&staged, 0, &buy).unwrap();
-    assert!(poor["enabled"]["error"].is_string());
-    assert_eq!(poor["enabled"]["paid"], 0.0);
-    assert!(poor["deploy"].is_null());
+    assert_eq!(poor["control"]["faith"], 0.0);
+    assert_eq!(poor["adoption"]["first"], true);
+    assert_eq!(poor["enabled"]["anarchy"], 0);
+    assert_eq!(poor["enabled"]["government"], "theocracy");
+    assert_eq!(poor["enabled"]["error"], "cannot afford");
+    assert_eq!(poor["enabled"]["quote"], record["enabled"]["quote"]);
+    for negative in [&repeat, &poor] {
+        let control = &negative["control"];
+        let adoption = &negative["adoption"];
+        let purchase = &negative["enabled"];
+        assert_eq!(control["government"], "oligarchy");
+        assert_eq!(control["anarchy"], 0);
+        assert_eq!(control["error"], record["control"]["error"]);
+        assert_eq!(control["before"], control["after"]);
+        assert_eq!(control["before"], adoption["before"]);
+        assert!(adoption["error"].is_null());
+        assert_eq!(adoption["visible_offer"], true);
+        for field in ["game", "log"] {
+            assert_ne!(adoption["before"][field], adoption["after"][field]);
+        }
+        assert_eq!(adoption["after"], purchase["before"]);
+        for field in ["tech", "civic", "trainable", "center", "queue"] {
+            assert_eq!(control[field], record["control"][field]);
+            assert_eq!(control[field], purchase[field]);
+        }
+        assert_eq!(control["faith"], purchase["faith"]);
+        assert_eq!(purchase["before"], purchase["after"]);
+        assert_eq!(purchase["paid"], 0.0);
+        assert!(purchase["births"].as_array().unwrap().is_empty());
+        assert!(negative["deploy"].is_null());
+    }
     assert!(probe(&staged, 0, &Action::EndTurn).is_none());
     // The guarded --nocapture run saves this test-only record. Exercise
     // the real Rust/Python wire format before reserving a development run.

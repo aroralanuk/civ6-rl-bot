@@ -14,6 +14,9 @@ ARCHIVED = {
 }
 REFUSAL = "faith cannot purchase that unit"
 GOVERNMENT = dict(type="government",government="theocracy")
+# Both the C study and the staged fixture use EnvConfig::micro_duel().
+# These wire positions are CIVVIS axial (q,r), before tensor conversion.
+WIDTH, HEIGHT = 28, 18
 
 
 def _stamp(value):
@@ -33,8 +36,16 @@ def _applied(start, end):
 
 def _tiles(tiles):
     require(isinstance(tiles,list) and all(isinstance(p,list) and len(p)==2
-            and all(type(x) is int for x in p) for p in tiles), "invalid objective position")
+            and all(type(x) is int for x in p)
+            and 0 <= p[1] < HEIGHT and 0 <= p[0] + p[1] // 2 < WIDTH
+            for p in tiles), "invalid objective position")
     return [tuple(p) for p in tiles]
+
+
+def _neighbor(origin, destination):
+    """CIVVIS hex::wdistance on the east-west cylinder."""
+    dq, dr = destination[0] - origin[0], destination[1] - origin[1]
+    return any(max(abs(q), abs(dr), abs(q + dr)) == 1 for q in (dq, dq - WIDTH, dq + WIDTH))
 
 
 def faith_support(probe):
@@ -82,7 +93,7 @@ def _support(probe, *, seat, turn):
         require(_stamp(trial["before"]) == _stamp(buy["after"]), "detached deployment")
         hills, flat, [origin] = _tiles(trial["hills"]), _tiles(trial["flat"]), _tiles([trial["from"]])
         require(hills==sorted(set(hills)) and flat==sorted(set(flat)) and not set(hills).intersection(flat)
-                and origin not in hills+flat,"contradictory objectives")
+                and all(_neighbor(origin,p) for p in hills+flat),"contradictory objectives")
         choices = (adoption["visible_offer"] is True and before["visible_offer"] is False
                    and buy["visible_offer"] is True and bool(hills and flat))
         move = trial["attempt"]
@@ -98,6 +109,20 @@ def _support(probe, *, seat, turn):
                 visible_choices=choices, promotion="HOLD")
 
 
+def _negative(record, positive, faith):
+    """Keep the city and prerequisites fixed through a successful government change."""
+    start, adoption, end = (record[k] for k in ("control", "adoption", "enabled"))
+    fixed = ("tech", "civic", "trainable", "center", "queue", "resource", "stock", "remaining_stock")
+    return (same(record["buy"], positive["buy"]) and record["deploy"] is None
+            and start["government"] == "oligarchy" and same(start["anarchy"], 0)
+            and start["visible_offer"] is False and adoption["visible_offer"] is True
+            and adoption["error"] is None and _applied(adoption["before"], adoption["after"])
+            and all(same(s[k], positive["control"][k]) for s in (start,end) for k in fixed)
+            and all(_amount(s["faith"]) and s["faith"] == faith for s in (start,end))
+            and end["visible_offer"] is False and end["births"] == [] and same(end["before"],end["after"])
+            and _amount(end["paid"]) and end["paid"] == 0)
+
+
 def engineering_fixture(root):
     """Smoke-test the wire format only. The Task 28 guard owns test custody."""
     log = root / "tests/av2_executor.log"
@@ -111,13 +136,13 @@ def engineering_fixture(root):
     positive, repeat, poor = records
     success, repeated, unfunded = [_support(p, seat=0, turn=1) for p in records]
     require(success["deployed"] and success["visible_choices"]
-            and all(same(p["buy"], positive["buy"]) and p["deploy"] is None
-                    and p["enabled"]["births"] == [] and same(p["enabled"]["before"],p["enabled"]["after"])
-                    and _amount(p["enabled"]["paid"]) and p["enabled"]["paid"] == 0
-                    for p in (repeat, poor))
-            and repeat["adoption"]["first"] is False and repeat["enabled"]["anarchy"] > 0
-            and repeat["enabled"]["faith"] == positive["enabled"]["faith"]
-            and poor["enabled"]["error"] == "cannot afford" and poor["enabled"]["faith"] == 0
+            and repeated["refused_without_adoption"] and unfunded["refused_without_adoption"]
+            and _negative(repeat, positive, positive["control"]["faith"]) and _negative(poor, positive, 0)
+            and repeat["adoption"]["first"] is False and uint(repeat["enabled"]["anarchy"])
+            and repeat["enabled"]["anarchy"] > 0 and repeat["enabled"]["government"] is None
+            and repeat["enabled"]["error"] == REFUSAL and repeat["enabled"]["quote"] is None
+            and poor["enabled"]["error"] == "cannot afford"
+            and same(poor["enabled"]["quote"], positive["enabled"]["quote"])
             and unfunded["first_adoption"] and not repeated["enabled"] and not unfunded["enabled"],
             "inconsistent staged purchase controls")
     return dict(scope="engineering", log_sha256=receipt["log_sha256"], promotion="HOLD",
