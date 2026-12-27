@@ -1,4 +1,4 @@
-"""Task 27. These tests use fabricated JSON only and never launch the simulator."""
+"""Task 27 uses synthetic cases and frozen public controls. No simulator starts."""
 import json
 import sys
 from collections import Counter
@@ -609,7 +609,19 @@ def test_shards_require_all_uses_sidecars_no_samples_and_a_complete_stream(tmp_p
         list(c.shards(tmp_path))
 
 
-def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeypatch):
+def test_per_case_baseline_is_pinned_and_complete(tmp_path):
+    controls = c.historical_m()
+    assert list(controls) == [c.case(k) for k in c.keys(fog_only=True)]
+    assert sum(r["melee"]["unit_missing"] for r in controls.values()) == 677
+    assert sum(r["melee"]["missed"] for r in controls.values()) == 687
+    path = tmp_path/"changed.json"
+    path.write_bytes(c.HISTORICAL_M.read_bytes()+b" ")
+    with pytest.raises(ValueError, match="historical M"):
+        c.historical_m(path)
+
+
+@pytest.mark.parametrize("drift,expected", [("reference",1),("offsets",2),("log",1),("game",1),("none",0)])
+def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeypatch, drift, expected):
     # Stub only the verified input joins. Exercise serialization and publication
     # over the full key shape without access to any game, CLI or campaign.
     root = tmp_path / "attempt"
@@ -619,6 +631,7 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
     binding = {"split.json":"a"*64}
     (root / c.BINDING).write_bytes(c.compact(binding))
     frozen, refs, endpoints, rows = {}, {}, {}, []
+    controls = c.historical_m()
     for key in c.keys():
         k = c.case(key)
         row = sample()
@@ -627,8 +640,21 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
         frozen[k] = row
         endpoints[k] = {"N":{}}
         refs[k] = {v:dict(blocking=False, mechanism="identical", first=None) for v in c.VARIANTS}
-        rows.append((row, []))
-    refs[next(iter(refs))]["E0"].update(blocking=True, mechanism="unknown_boundary")
+        terminal = {}
+        if key["fog_honest"]:
+            counts = controls[k]["melee"]
+            row["coverage"]["requested"]["attack"] = counts["requested"]
+            row["coverage"]["covered"]["attack"] = counts["covered"]
+            n = counts["unit_missing"]
+            if drift == "offsets":
+                n += {(10009,1,"fog"):1,(10011,0,"fog"):-1}.get(k,0)
+            row["ttm_detail"]["counters"].update({"attack.historical_missing":n,"attack.missed":counts["missed"]})
+            terminal = dict(controls[k]["M"])
+            if drift in ("game","log") and k == (10000,0,"fog"):
+                terminal[drift] = "fnv1a64:"+"0"*16
+        rows.append((row, [dict(after=terminal, status="terminal")]))
+    if drift == "reference":
+        refs[next(iter(refs))]["E0"].update(blocking=True, mechanism="unknown_boundary")
     monkeypatch.setattr(c, "evidence", lambda root: (binding.copy(), frozen, refs, endpoints))
     build = dict(rules_fingerprint="test",repo_commit="1"*40, binary_sha256="2"*64,
                  cargo_lock_sha256="3"*64,civvis_lock_sha256="4"*64)
@@ -638,15 +664,24 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
     monkeypatch.setattr(c, "common", lambda *a: {})
     monkeypatch.setattr(c, "inspect_m", lambda *a: dict(gate="unknown", **c.compare_branch({}, False)))
     result = c.report(root)
-    assert result["reference_gate"] == "HOLD" and result["blockers"] == 1
+    assert (result["reference_gate"] == "HOLD") == (drift == "reference")
+    assert result["blockers"] == expected
+    assert result["hypothesis"]["aggregate_matches"] is True
+    assert result["hypothesis"]["matches"] == (drift in ("reference","none"))
     matrix = c.read(dest / "matrix.json")
+    assert matrix["historical_controls_sha256"] == c.sha(c.HISTORICAL_M)
+    assert len(matrix["historical_blockers"]) == (0 if drift == "reference" else expected)
+    if drift == "offsets":
+        assert [r["key"]["seed"] for r in matrix["historical_blockers"]] == [10009,10011]
+    if drift in ("log","game"):
+        assert list(matrix["historical_blockers"][0]["differences"]) == [drift]
     assert matrix["constructor_receipt"]["starts"] == 600
     assert matrix["acceptance"] == matrix["confirmation"] == "HOLD"
     assert matrix["integrity"] == "verified" and matrix["diagnostics"] == "complete"
     assert matrix["modes"]["fog"]["requested"] == 500
     assert matrix["chains_sha256"] == c.sha(dest / "chains.jsonl")
     c.check_keys(list(c.lines(dest / "chains.jsonl")), c.keys())
-    assert "unknown_boundary" in (dest / "report.md").read_text()
+    assert ("unknown_boundary" in (dest / "report.md").read_text()) == (drift == "reference")
     with pytest.raises(ValueError):
         c.report(root)
 

@@ -21,6 +21,8 @@ from .custody import BASE, Ledger, PIN
 from .gates import _validate_arm
 
 ROOT = Path(__file__).resolve().parents[2]
+HISTORICAL_M_SHA = "e5fd489a7786e5d7a6b5061a247cb06567a3488c9a6a6cd9b14ffe09680a0747"
+HISTORICAL_M = ROOT / "results/action_v2" / ("reconciliation-" + HISTORICAL_M_SHA[:12]) / "reconciliation.json"
 PANEL = list(range(10000, 10050))
 VARIANTS = ("E0", "E-exact", "E-expanded", "E+-exact", "E+-expanded",
             "F-exact", "F-expanded", "F+-exact", "F+-expanded")
@@ -537,6 +539,11 @@ def evidence(root):
             and binding["split.json"] == manifest["split_sha256"]
             and read(root / "split.json")["confirmation"]["state"] == "HOLD", "campaign identity")
     sources = controls(root, binding, manifest, frozen)
+    # Reader-only cross-check before binding or printing a schedule. This file
+    # never enters the 16 Rust inputs and is never supplied to a teacher.
+    for slot, item in historical_m().items():
+        require(all(sources[slot]["U"][k] == v for k,v in item["U"].items()),
+                f"historical U terminal differs at {slot}")
     caps = read(root / "reference/capabilities.json")
     require(caps["schema"] == "task26.reference-capabilities/1" and caps["pin"] == PIN
             and caps["constructors"] == 3600 and set(caps["variants"]) == set(VARIANTS)
@@ -825,9 +832,36 @@ def check_samples(row, events, counts):
             and not (branching - Counter(dict(row["ttm_detail"]["branching"]))), "sample exceeds totals")
 
 
-def hypothesis(fog):
+def historical_m(path=HISTORICAL_M):
+    data = path.read_bytes()
+    require(hashlib.sha256(data).hexdigest() == HISTORICAL_M_SHA, "changed historical M controls")
+    document = decode(data)
+    require(document["schema"] == "task29.reconciliation/1" and document["pin"] == PIN
+            and document["base"] == BASE and document["history_sha256"] == sha(ROOT / "results/ttm_basic_t250.jsonl"),
+            "wrong historical M evidence")
+    controls = {}
+    for row, key in zip(document["fog"], keys(fog_only=True), strict=True):
+        slot = case(key)
+        require(same([row["seed"],row["seat"]],slot[:2]), "historical M case key")
+        controls[slot] = row
+    return controls
+
+
+def historical_difference(row, terminal, control):
+    counts, coverage = row["ttm_detail"]["counters"], row["coverage"]
+    expected = {k:control["melee"][k] for k in ("requested","covered","unit_missing","missed")}
+    expected.update(control["M"])
+    observed = {k:coverage[k].get("attack",0) for k in ("requested","covered")}
+    observed.update(unit_missing=counts.get("attack.historical_missing",0), missed=counts.get("attack.missed",0),
+                    game=terminal["game"], log=terminal["log"])
+    return {k:dict(expected=v, observed=observed[k]) for k,v in expected.items() if not same(v,observed[k])}
+
+
+def hypothesis(fog, discrepancies=()):
     measured = [fog["attack.historical_missing"], fog["attack.missed"]] if fog["attribution_diagnostics"] else None
-    return dict(historical=[677, 687], observed=measured, matches=None if measured is None else measured == [677, 687],
+    aggregate = None if measured is None else measured == [677,687]
+    return dict(historical=[677, 687], observed=measured, aggregate_matches=aggregate,
+                matches=aggregate and not discrepancies,
                 at_cutoff=[fog["attack.cutoff_unowned"], fog["attack.advanced"]],
                 absent_only=[fog["attack.absent_unowned"], fog["attack.absent"]])
 
@@ -1034,7 +1068,7 @@ def bind(root):
 
 def report_text(matrix):
     fog = matrix["modes"]["fog"]
-    verdict = "matches" if matrix["hypothesis"]["matches"] else "differs from"
+    verdict = "matches" if matrix["hypothesis"]["aggregate_matches"] else "differs from"
     result = [
         "# Task 27 · Basic 250 development audit", "",
         f"Run `{matrix['run_sha256']}` · **{matrix['reference_gate']}** for reference attribution. "
@@ -1045,7 +1079,9 @@ def report_text(matrix):
         "The numerator excludes ended turns, past-K orders and refusals. "
         f"Of {fog['attack.advanced']} attacks after advancement, {fog['attack.cutoff_unowned']} "
         "lacked an owned actor at the cutoff. A matching number can still "
-        "identify a different birth.", "",
+        "identify a different birth. "
+        f"{len(matrix['historical_blockers'])} of 100 fog cases differ from Task 24 in attack counts "
+        "or terminal game and log hashes. The matrix lists these separately from reference breaks.", "",
         "All 200 native and M summaries and Task 16 coverage records matched the frozen pairs. "
         "Legacy coverage includes expansion arrivals measured after advance. Exact effects exclude "
         "substitutions, partial movement and no-ops.", "",
@@ -1134,10 +1170,12 @@ def report(root, witness=None):
     if witness is None:
         require(all(not (dest / name).exists() for name in OUTPUTS), "refusing to overwrite evidence")
     modes = {"full":Counter(), "fog":Counter()}
+    historical = historical_m()
     receipt = constructor_receipt(root, directory, spec["build"])
     matrix = dict(schema="task27.matrix/2", pin=PIN, run_sha256=run, build=spec["build"],
                   constructor_receipt=receipt, upstream_clearance="unverified", acceptance="HOLD",
                   inputs_sha256=binding, modes=modes, reference=Counter(), blockers=[],
+                  historical_controls_sha256=HISTORICAL_M_SHA, historical_blockers=[],
                   priority=PRIORITY, confirmation="HOLD", private_ai_attempts="unknown",
                   historical_sha256=sha(ROOT / "results/ttm_basic_t250.jsonl"))
     chosen = None
@@ -1152,6 +1190,10 @@ def report(root, witness=None):
                 require(same(row["ttm_detail"]["counters"].get("attribution_diagnostics"), 2),
                         "stale M evidence")
                 result = inspect_m(row, events)
+                if key["fog_honest"]:
+                    diff = historical_difference(row, events[-1]["after"], historical.pop(k))
+                    if diff:
+                        matrix["historical_blockers"].append(dict(key=key, differences=diff))
                 cov = row["coverage"]
                 arm = row["ttm_detail"]
                 c = modes[mode(key)]
@@ -1176,14 +1218,14 @@ def report(root, witness=None):
                 if witness == k:
                     chosen = chain
                 chains.write(compact(chain, sort=True) + b"\n")
-        require(all(c["cases"] == 100 for c in modes.values())
+        require(not historical and all(c["cases"] == 100 for c in modes.values())
                 and sum(matrix["reference"].values()) == 1800, "incomplete matrix")
         if witness is not None:
             require(chosen is not None, "witness outside C")
             chosen["reference_events"] = [e for e in lines(root / "reference/first.jsonl") if case(e["key"]) == witness]
             return chosen
         fog = modes["fog"]
-        matrix.update(hypothesis=hypothesis(fog), diagnostics="complete", integrity="verified",
+        matrix.update(hypothesis=hypothesis(fog, matrix["historical_blockers"]), diagnostics="complete", integrity="verified",
                       reference_gate="HOLD" if matrix["blockers"] else "no unexplained reference break",
                       chains_sha256=sha(staging / "chains.jsonl"))
         (staging / "report.md").write_text(report_text(matrix))
@@ -1192,7 +1234,8 @@ def report(root, witness=None):
             (dest / name).hardlink_to(staging / name)
     return {**{k:matrix[k] for k in ("run_sha256", "reference_gate", "hypothesis", "diagnostics",
                                      "integrity", "upstream_clearance", "acceptance", "confirmation",
-                                     "constructor_receipt")}, "blockers":len(matrix["blockers"])}
+                                     "constructor_receipt", "historical_controls_sha256")},
+            "blockers":len(matrix["blockers"]) + len(matrix["historical_blockers"])}
 
 
 def main():
