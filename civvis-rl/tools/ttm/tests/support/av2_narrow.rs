@@ -1,5 +1,6 @@
 //! A single test-only intervention. Retain the stock policy autopilot,
-//! singleton behavior and candidate ordering. No candidate tensor is encoded.
+//! singleton behavior and candidate ordering. Only the separate post-play
+//! diagnostic encodes hypothetical menus. The script never sees its output.
 use super::{
     config, discover_from_reset, order, Action, DominationMenu, Env, Fingerprint, MenuOutcome,
     MenuSource, Offers, Value,
@@ -7,6 +8,9 @@ use super::{
 use civvis_env::plugin::{DecisionCtx, Profile};
 use serde_json::json;
 use std::sync::Arc;
+
+#[path = "av2_purchase_alias.rs"]
+mod purchase_alias;
 
 #[test]
 fn one_appended_offer_closes_the_scripted_gap() {
@@ -74,6 +78,7 @@ fn one_appended_offer_closes_the_scripted_gap() {
                 );
                 let end = Fingerprint::of(expanded.game(), seat);
                 assert_eq!(format!("{:016x}", end.log), w[branch]["log"]);
+                purchase_alias::check(&original, &buy, seed, branch);
                 comparisons.push(json!({"branch":branch, "stock_len":n,
                     "before":format!("{:016x}",Fingerprint::of(original.game(),seat).game),
                     "after":format!("{:016x}",end.game)}));
