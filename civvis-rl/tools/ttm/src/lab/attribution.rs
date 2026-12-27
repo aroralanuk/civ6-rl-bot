@@ -2092,13 +2092,18 @@ impl Driver<'_> {
         } else {
             self.recent_automatic
         };
-        let birth = unit(a).and_then(|id| plan.lineage.units.get(&id).cloned());
+        // A refusal leaves the last reconstructed game in memory. It still
+        // describes the input of that order, but no later projected actor.
+        let projected = plan.known.then_some((&plan.game, &plan.lineage));
+        let birth = projected
+            .and_then(|(_, lineage)| lineage.units.get(&unit(a)?))
+            .cloned();
         let live_birth = unit(a)
             .filter(|_| !advanced)
             .and_then(|id| self.actual.units.get(&id).cloned());
         let partner = partner_evidence(
             a,
-            plan.known.then_some((&plan.game, &plan.lineage)),
+            projected,
             (&before, (!advanced).then_some(&self.actual)),
             step,
             &self.sources,
@@ -2161,7 +2166,8 @@ impl Driver<'_> {
             }
         }
         let expected = plan.game.clone();
-        let reconstructed = plan.known && plan.game.apply(seat, a).is_ok();
+        let known_before = plan.known;
+        let reconstructed = known_before && plan.game.apply(seat, a).is_ok();
         if reconstructed {
             plan.lineage.observe(&expected, &plan.game, seat, step);
             record_choice(&mut plan.state, a, false);
@@ -2432,6 +2438,9 @@ impl Driver<'_> {
             || first_flag
             || first_link
             || new_sources != 0
+            // Preserve each plan's failure boundary even when another
+            // plan has already supplied the first unknown-prefix sample.
+            || (known_before && !reconstructed)
             || melee
             || selected
             || historical
@@ -2539,11 +2548,13 @@ impl Driver<'_> {
                     production_audit::queue(&before, id),
                     production_audit::queue(after, id),
                 ));
-                e.queues.push(change(
-                    "projected",
-                    production_audit::queue(&expected, id),
-                    production_audit::queue(&plan.game, id),
-                ));
+                if reconstructed {
+                    e.queues.push(change(
+                        "projected",
+                        production_audit::queue(&expected, id),
+                        production_audit::queue(&plan.game, id),
+                    ));
+                }
             }
             if let Some(target) = strike_witness(&before, seat, a) {
                 let targets = |g: &Game| strike_witness(g, seat, a).expect("same strike action");

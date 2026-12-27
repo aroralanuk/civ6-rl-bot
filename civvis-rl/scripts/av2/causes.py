@@ -961,7 +961,16 @@ def check_samples(row, events, counts):
             if plan in lost:
                 require(not r["reconstructed"] and not r["aligned_prefix"] and not r["links"],
                         "lost projection became available within one plan")
+                # The order which failed can have a known input. Later
+                # orders retain only the observed half of each operand.
+                require(all(field["before"] is None for field in e.get("units", ())
+                            if field["field"] in ("birth", "birth_source", "partner_inputs")),
+                        "stale projected operand after reconstruction failed")
             if not r["reconstructed"]:
+                require(not {"prerequisites", "projected_effect"}.intersection(data)
+                        and all(field["field"] != "projected" for field in e.get("queues", ()))
+                        and all(field["field"] != "projected_target" for field in e.get("captures", ())),
+                        "projected output without a reconstructed order")
                 lost.add(plan)
             if "advanced" in flags:
                 before, after = data["state"]
