@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 
+from . import reference
 from .controls import check_terminals
 from .custody import BASE, Ledger, PIN
 from .gates import _validate_arm
@@ -32,6 +33,9 @@ REFERENCE_EVENTS = set(GAPS) | {"first_log_difference", "notes_drift", "first_bo
                                 "terminal", "expansion_step", "capture_fallback", "synthetic_end",
                                 "verified_order", "teacher_fallback"}
 FEATURES = ["v2-lab", "civvis-domination/testing", "civvis-env/trace", "civvis/closed-experiments"]
+# Digest of the sorted nine RunSpec IDs from the d9e6289 C calibration.
+# That release dispatched six workers. The new M panel always uses one.
+PARALLEL_REFERENCE = "e83e2c26322930f7cd1d4f55122dfd29e52da4c42cab38b02d0b9441dd31de90"
 # Frozen Rust designs commit the exact ordered vocabulary, profile, caps,
 # controller settings and nine Task 26 variants, independent of build and run.
 DESIGNS = {
@@ -303,7 +307,8 @@ def common(row, events, run, spec):
     return left
 
 
-def inspect_reference(row, events, cell):
+def inspect_reference(row, events, cell, *, legacy=True):
+    reference.check_case(row, events, legacy=legacy)
     c = coverage(row)
     cov, v, arm = row["coverage"], row["variant"], row["ttm_detail"]
     require(not arm["overflows"] and not arm["caps"]
@@ -359,17 +364,35 @@ def inspect_reference(row, events, cell):
     return reference_break(row, events)
 
 
+def reference_version(specs):
+    releases = {(s["build_sha256"], s["protocol_sha256"], s["workers"],
+                 s["design"]["settings"].get("reference_diagnostics", 1)) for s in specs.values()}
+    require(len(specs) == len(VARIANTS) and len(releases) == 1, "mixed Task 26 releases")
+    _, _, workers, version = releases.pop()
+    require(workers == 1 or (workers == 6 and version == 1 and digest(sorted(specs)) == PARALLEL_REFERENCE),
+            "unreviewed parallel reference panel")
+    return version
+
+
 def run_spec(path, run, variant, split, *, inputs=None, protocol=None):
     require(re.fullmatch("[a-f0-9]{64}", run) and sha(path) == run, "RunSpec digest")
     spec = read(path)
     build, d = spec["build"], spec["design"]
-    require(spec["schema"] == "av2.run/1" and spec["workers"] == 1 and spec["seeds"] == PANEL
+    # Verify the original design with only the documented format marker
+    # removed. The run and executor digests below still use the exact bytes.
+    settings = dict(d["settings"])
+    if variant != "M" and "reference_diagnostics" in settings:
+        require(same(settings.pop("reference_diagnostics"), 2), "unknown reference diagnostics")
+    require(digest(dict(d, settings=settings)) == DESIGNS[variant], "unregistered design")
+    workers = spec["workers"]
+    require(spec["schema"] == "av2.run/1" and type(workers) is int
+            and (workers == 1 or (variant != "M" and workers == 6)) and spec["seeds"] == PANEL
             and spec["command"] == ("causes" if variant == "M" else "reference")
             and spec["split_sha256"] == split and spec["inputs_sha256"] == (inputs or {})
             and (protocol is None or spec["protocol_sha256"] == protocol)
             and re.fullmatch("[a-f0-9]{64}", spec["protocol_sha256"])
             and digest(spec) == run and spec["build_sha256"] == digest(build)
-            and spec["design_sha256"] == digest(d) == DESIGNS[variant]
+            and spec["design_sha256"] == digest(d)
             and spec["seed_plan_sha256"] == digest([PANEL, "C", [False, True], d["config"]])
             and spec["executor_sha256"] == digest([build["repo_commit"], d["executor"], d["settings"]]),
             "wrong, stale or mixed run")
@@ -464,8 +487,7 @@ def evidence(root):
                 "capability manifest mismatch")
         binding[name] = run
         specs[run] = spec
-    require(len(specs) == 9 and len({(s["build_sha256"], s["protocol_sha256"]) for s in specs.values()}) == 1,
-            "mixed Task 26 builds or protocols")
+    version = reference_version(specs)
     pairs = list(lines(root / "reference/pairs.jsonl"))
     check_keys(pairs, list(keys()) * len(specs))
     joined = groups(lines(root / "reference/first.jsonl"), pairs)
@@ -483,7 +505,7 @@ def evidence(root):
             if k in sources:
                 require(events[-1]["before"] == sources[k][arm], f"detached {arm} control {k}")
             require(state == endpoints[k].setdefault(arm, state), f"unstable {arm} source {k}")
-            mechanism, blocking = inspect_reference(row, events, totals_by_mode[mode(key)])
+            mechanism, blocking = inspect_reference(row, events, totals_by_mode[mode(key)], legacy=version == 1)
             first = next((e for e in events if e["status"] not in {"verified_order", "teacher_fallback", "terminal"}), None)
             records[k][variant] = dict(run_sha256=run, mechanism=mechanism, blocking=blocking,
                                        aligned_orders=row["ttm_detail"]["counters"]["aligned_orders"],
@@ -504,7 +526,20 @@ def evidence(root):
 def location(e):
     if e is None:
         return None
-    return {k:e[k] for k in ("arm", "sequence", "turn", "seat", "decision", "plan", "order_offset", "action", "status")}
+    result = {k:e[k] for k in ("arm", "sequence", "turn", "seat", "decision", "plan", "order_offset", "action", "status")}
+    if e["source"] == "ai_log" and e["status"] in ("first_log_difference", "native_first_log"):
+        # The frozen Task 26 writer always emitted zero here. The common
+        # prefix identifies an individual entry, but not its isolated effect.
+        result["state_scope"] = "ai_batch"
+        if e["status"] == "first_log_difference":
+            result["order_offset"] = reference.ai_log_offset(e)
+        else:
+            data = fields(e)
+            a, b = data["state"]
+            aligned = data["aligned"][0]
+            require(a["log_len"] <= aligned < b["log_len"]
+                    and e["order_offset"] == aligned - a["log_len"], "invalid native AI log offset")
+    return result
 
 
 def request_join(e, r, data, decisions):
@@ -611,6 +646,7 @@ def inspect_m(row, events):
             request_join(e, r, data, row["coverage"]["decisions"])
             requests[step] = e
         elif e["status"] == "native_first_log":
+            location(e)
             require(data["aligned"][0] == prefix and data["entry"][0] != data["entry"][1]
                     and same(data["entry"][1], [e["seat"], e["action"]]), "false native first difference")
         elif e["status"] in ("counterfactual", "unknown_counterfactual"):
@@ -765,6 +801,8 @@ def report_text(matrix):
     result.extend(["", "## Reading the evidence", "",
                    "Each chains.jsonl record carries a full key, run digests, the first reference event locations, "
                    "request steps, observed choices, producer links and one comparison or an explicit unknown. "
+                   "AI log offsets count successful entries from zero within a batch. Both states bracket "
+                   "the entire batch. Serialized view digests alone cannot verify learner input equality. "
                    "Use the embedded offline command for the corresponding witnesses. "
                    "A fresh simulation requires a new campaign reservation. Counts are descriptive, with both "
                    "seats clustered on 50 development maps. No labels are learner inputs.", ""])

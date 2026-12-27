@@ -1,6 +1,7 @@
 """Task 27. These tests use fabricated JSON only and never launch the simulator."""
 import json
 import sys
+from collections import Counter
 from copy import deepcopy
 from pathlib import Path
 
@@ -65,6 +66,98 @@ def test_strict_key_join_rejects_narrowed_mixed_or_duplicate_cells():
         copy[0]["key"][name] = value
         with pytest.raises(ValueError):
             c.check_keys(copy, keys)
+
+
+def test_workers_are_bound_to_the_reviewed_reference_set_only(monkeypatch):
+    runs = {str(i): dict(workers=1, build_sha256="build", protocol_sha256="protocol",
+                         design=dict(settings={})) for i in range(9)}
+    assert c.reference_version(runs) == 1
+    for r in runs.values():
+        r["workers"] = 6
+    with pytest.raises(ValueError, match="unreviewed"):
+        c.reference_version(runs)
+    monkeypatch.setattr(c, "PARALLEL_REFERENCE", c.digest(sorted(runs)))
+    assert c.reference_version(dict(reversed(runs.items()))) == 1
+    runs["0"]["workers"] = 1
+    with pytest.raises(ValueError, match="mixed"):
+        c.reference_version(runs)
+    for r in runs.values():
+        r["workers"] = 1
+        r["design"]["settings"]["reference_diagnostics"] = 2
+    assert c.reference_version(runs) == 2
+    for key, value in (("build_sha256", "other"), ("protocol_sha256", "other"),
+                       ("design", dict(settings={}))):
+        altered = deepcopy(runs)
+        altered["0"][key] = value
+        with pytest.raises(ValueError, match="mixed"):
+            c.reference_version(altered)
+
+
+def test_only_the_version_marker_may_change_a_frozen_design(tmp_path, monkeypatch):
+    build = dict(repo_commit="b" * 40, clean=True, submodule_clean=True, civvis_commit=c.PIN,
+                 features=c.FEATURES, binary_sha256="1"*64, cargo_lock_sha256="2"*64,
+                 civvis_lock_sha256="3"*64, scripts_config_sha256="4"*64,
+                 rules_fingerprint="fixed", platform="fixture", rustc="fixture")
+    d = dict(variant="E0", executor="script", arms=["U","E0"], config={"order_cap": 100},
+             settings={"starts": ["U","E0"]})
+    monkeypatch.setitem(c.DESIGNS, "E0", c.digest(d))
+    def validate(workers):
+        command = "causes" if d["variant"] == "M" else "reference"
+        s = dict(schema="av2.run/1", workers=workers, seeds=c.PANEL, command=command,
+                 protocol_sha256="0"*64, split_sha256="split", inputs_sha256={},
+                 build=build, build_sha256=c.digest(build), design=d, design_sha256=c.digest(d),
+                 seed_plan_sha256=c.digest([c.PANEL, "C", [False, True], d["config"]]),
+                 executor_sha256=c.digest([build["repo_commit"], d["executor"], d["settings"]]))
+        path = tmp_path / "run.json"
+        path.write_bytes(c.compact(s))
+        c.run_spec(path, c.digest(s), d["variant"], "split")
+    validate(1)
+    validate(6)
+    for invalid in (0, True, 2, 6.0):
+        with pytest.raises(ValueError):
+            validate(invalid)
+    for version in (1, 2.0, True, 3, None):
+        d["settings"]["reference_diagnostics"] = version
+        with pytest.raises(ValueError):
+            validate(1)
+    d["settings"]["reference_diagnostics"] = 2
+    validate(1)
+    d["settings"]["starts"].reverse()
+    d["arms"].reverse()
+    with pytest.raises(ValueError):
+        validate(1)
+    d.update(variant="M", executor="L", arms=["N", "M"],
+             settings=dict(starts=["N", "M", "M-toggle"], primary=list(c.PRIORITY)))
+    monkeypatch.setitem(c.DESIGNS, "M", c.digest(d))
+    validate(1)
+    with pytest.raises(ValueError):
+        validate(6)
+
+
+def test_reference_reader_checks_each_omission_class_before_accounting():
+    key = next(c.keys())
+    r = dict(key=key, variant="F-exact", native_detail=dict(id="N"),
+             ttm_detail=dict(id="F-exact", counters=dict(unlisted=2, unlisted_refused=1,
+                                                          unlisted_executable=1)))
+    events = [dict(arm="F-exact", key=key, schema="av2.event/1", status="terminal", sequence=0)]
+    with pytest.raises(ValueError, match="unlisted witnesses"):
+        c.inspect_reference(r, events, Counter())
+
+
+def test_first_log_location_carries_ai_batch_scope_and_relative_offset():
+    e = dict(status="first_log_difference", source="ai_log", order_offset=0, sequence=1,
+             turn=4, seat=1, arm="F-exact", decision=2, plan=None, action={"type":"move"},
+             resources=[dict(field="state", before={"log_len": 14}, after={"log_len": 18}),
+                        dict(field="common_prefix", before=16, after=16)])
+    found = c.location(e)
+    assert found["order_offset"] == 2 and found["state_scope"] == "ai_batch"
+    assert e["order_offset"] == 0
+    e.update(status="native_first_log", arm="M", order_offset=2)
+    e["resources"][-1].update(field="aligned", after=4)
+    assert c.location(e)["state_scope"] == "ai_batch"
+    e["order_offset"] = 1
+    with pytest.raises(ValueError, match="offset"):
+        c.location(e)
 
 
 def test_event_join_is_per_case_and_arm_and_strictly_ordered():

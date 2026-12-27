@@ -165,6 +165,29 @@ fn reference_streams(
     Ok(())
 }
 
+/// Frozen d9e6289 calibration. The digest covers all nine sorted RunSpec IDs,
+/// including worker count, build and protocol, exactly as in causes.py.
+const PARALLEL_REFERENCE: &str = "e83e2c26322930f7cd1d4f55122dfd29e52da4c42cab38b02d0b9441dd31de90";
+
+/// Version 1 differs from version 2 only by the absent diagnostics marker.
+/// RunSpec::validate checks the submitted digests against the original bytes.
+pub fn reference_version(mut current: Design, submitted: &Design) -> Result<u8> {
+    let marker = "reference_diagnostics";
+    if current.settings.get(marker) != Some(&json!(2)) {
+        return Err("unrecognized current reference design".into());
+    }
+    let version = if submitted.settings.contains_key(marker) {
+        2
+    } else {
+        current.settings.remove(marker);
+        1
+    };
+    if digest(&current)? != digest(submitted)? {
+        return Err("unregistered reference design".into());
+    }
+    Ok(version)
+}
+
 // The reader validates the cross-file joins before creating this receipt.
 // Bind the actual bytes again on every dispatch (including workers/resume).
 fn plans(input: &Inputs) -> Result<Vec<Plan>> {
@@ -222,27 +245,41 @@ fn plans(input: &Inputs) -> Result<Vec<Plan>> {
         let data = read(&path)?;
         let spec: RunSpec = serde_json::from_slice(&data)?;
         spec.validate(&input.split)?;
+        let version = reference_version(plan.design, &spec.design)?;
         if sha256(&data) != id
             || hashes.get(&path).map(String::as_str) != Some(id)
-            || spec.design_sha256 != digest(&plan.design)?
             || spec.command != "reference"
             || !spec.inputs_sha256.is_empty()
             || spec.build.rules_fingerprint != input.protocol.initializer.rules_fingerprint
             || cell["arms"] != json!(spec.design.arms)
             || cell["executor"] != spec.design.executor
             || cell["settings"] != json!(spec.design.settings)
-            || spec.workers != 1
             || spec.seeds != input.split.roles.dev
             || cell["modes"]["fog"]["cases"] != 100
             || cell["modes"]["full"]["cases"] != 100
         {
             return Err("wrong reference run or mode".into());
         }
-        provenance.insert((spec.protocol_sha256.clone(), spec.build_sha256.clone()));
+        provenance.insert((
+            spec.protocol_sha256.clone(),
+            spec.build_sha256.clone(),
+            spec.workers,
+            version,
+        ));
         specs.insert(id.to_owned(), spec);
     }
     if provenance.len() != 1 || specs.len() != 9 {
         return Err("mixed reference provenance".into());
+    }
+    let (_, _, workers, version) = provenance
+        .pop_first()
+        .ok_or("missing reference provenance")?;
+    if workers != 1
+        && !(workers == 6
+            && version == 1
+            && digest(&specs.keys().collect::<Vec<_>>())? == PARALLEL_REFERENCE)
+    {
+        return Err("unreviewed parallel reference panel".into());
     }
     reference_streams(input, &specs, &hashes)?;
     for file in [
@@ -1102,6 +1139,9 @@ impl Driver<'_> {
                     );
                     e.seat = order.0;
                     e.source = if order.0 != self.key.seat {
+                        // Only the offset is entry-specific. State witnesses
+                        // still bracket this entire opponent batch.
+                        e.order_offset = (self.aligned - before.log.len()).try_into()?;
                         Source::AiLog
                     } else if self.recent_automatic == Some(step) {
                         Source::Automatic

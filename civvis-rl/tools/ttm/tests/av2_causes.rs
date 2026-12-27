@@ -6,7 +6,8 @@ use civvis_env::config::{EnvConfig, SeatKind::Basic};
 use civvis_env::plugin::TurnState;
 use civvis_ttm::lab::{
     attribution::{
-        actor_flags, classify, consequential, evaluate, links, Birth, Lineage, PRIORITY,
+        actor_flags, classify, consequential, evaluate, links, reference_version, Birth, Lineage,
+        PRIORITY,
     },
     handler,
     native::Fingerprint,
@@ -318,7 +319,7 @@ fn bad_inputs_fail_closed_before_any_start() {
     build.clean = true;
     let (mut split, _) = civvis_ttm::lab::runner::fixture(build.clone()).unwrap();
     split.roles.dev = (10000..10050).collect();
-    let input = civvis_ttm::lab::runner::Inputs {
+    let mut input = civvis_ttm::lab::runner::Inputs {
         root: Default::default(),
         command: "causes".into(),
         workers: 1,
@@ -326,6 +327,26 @@ fn bad_inputs_fail_closed_before_any_start() {
         protocol: civvis_ttm::lab::runner::Protocol::new(build),
     };
     assert!(handler("causes").unwrap().require().unwrap()(&input).is_err());
+    input.command = "reference".into();
+    let plans = handler("reference").unwrap().require().unwrap()(&input).unwrap();
+    assert_eq!(plans.len(), 9);
+    for plan in plans {
+        let current = plan.design;
+        let mut prior = current.clone();
+        assert_eq!(reference_version(current.clone(), &prior).unwrap(), 2);
+        assert_eq!(
+            prior.settings.remove("reference_diagnostics"),
+            Some(json!(2))
+        );
+        assert_eq!(reference_version(current.clone(), &prior).unwrap(), 1);
+        prior
+            .settings
+            .insert("reference_diagnostics".into(), json!(3));
+        assert!(reference_version(current.clone(), &prior).is_err());
+        prior.settings.remove("reference_diagnostics");
+        prior.config.width += 1;
+        assert!(reference_version(current, &prior).is_err());
+    }
 }
 
 #[test]
