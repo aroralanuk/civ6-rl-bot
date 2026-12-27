@@ -358,16 +358,63 @@ pub fn provenance(facts: &EpisodeFacts) -> String {
 }
 
 #[derive(Default)]
-struct Spending {
+pub(super) struct Economy {
+    snapshots: Vec<Snapshot>,
     gold: [u64; 2],
     faith: [u64; 2],
 }
 
-impl Spending {
+impl Economy {
+    /// The observer feeds one ordered successful batch. A turn boundary
+    /// includes incoming upkeep and all debits realized in that batch.
+    pub(super) fn observe(
+        &mut self,
+        before: &Game,
+        after: &Game,
+        seat: usize,
+        batch: &[(usize, Action)],
+    ) -> Result<()> {
+        self.debits(before, batch)?;
+        if after.turn > before.turn
+            && !after.is_finished()
+            && after.turn <= after.max_turns
+            && HORIZONS.contains(&before.turn)
+        {
+            let live = snapshot(after, seat, self, before.turn, false);
+            self.snapshots.push(live);
+        }
+        Ok(())
+    }
+
+    /// The caller supplies the board after the terminal finalizer.
+    pub(super) fn finish(
+        &self,
+        game: &Game,
+        seat: usize,
+    ) -> (Snapshot, [Snapshot; HORIZONS.len()]) {
+        let end = snapshot(game, seat, self, game.turn, true);
+        let panel = self.horizons(&end, game.max_turns);
+        (end, panel)
+    }
+
+    fn horizons(&self, end: &Snapshot, limit: u32) -> [Snapshot; HORIZONS.len()] {
+        HORIZONS.map(|horizon| {
+            self.snapshots
+                .iter()
+                .find(|s| s.horizon == horizon)
+                .cloned()
+                .unwrap_or_else(|| Snapshot {
+                    horizon,
+                    at_risk: horizon <= end.horizon.min(limit),
+                    ..end.clone()
+                })
+        })
+    }
+
     // AI internals are opaque. Reconstruct only successful prefixes up to
     // the last purchase on a disposable board. Measure actual debits, not
     // BuyPlot's quoted cost or net end-turn income. Store thousandths.
-    fn observe(&mut self, before: &Game, batch: &[(usize, Action)]) -> Result<()> {
+    fn debits(&mut self, before: &Game, batch: &[(usize, Action)]) -> Result<()> {
         let purchase = |action: &Action| {
             matches!(
                 action,
@@ -396,7 +443,7 @@ impl Spending {
     }
 }
 
-fn snapshot(game: &Game, seat: usize, spend: &Spending, horizon: u32, terminal: bool) -> Snapshot {
+fn snapshot(game: &Game, seat: usize, spend: &Economy, horizon: u32, terminal: bool) -> Snapshot {
     let players = [seat, 1 - seat];
     Snapshot {
         horizon,
@@ -421,8 +468,7 @@ struct Observer<'a> {
     case: &'a CaseKey,
     judge: DominationState,
     turns: Vec<Turn>,
-    spend: Spending,
-    snapshots: Vec<Snapshot>,
+    economy: Economy,
     coverage: Coverage,
 }
 
@@ -434,8 +480,7 @@ impl<'a> Observer<'a> {
             case,
             judge,
             turns: vec![],
-            spend: Spending::default(),
-            snapshots: vec![],
+            economy: Economy::default(),
             coverage: Coverage::default(),
         }
     }
@@ -469,7 +514,8 @@ impl<'a> Observer<'a> {
         }
         let batch: Vec<_> = after.log.since(before.log.len()).cloned().collect();
         self.judge.observe(after, &batch);
-        self.spend.observe(before, &batch)?;
+        self.economy
+            .observe(before, after, self.case.seat, &batch)?;
         if turn.proposal.is_some() {
             self.coverage.turns += 1;
             for order in &turn.orders {
@@ -491,21 +537,6 @@ impl<'a> Observer<'a> {
                     _ => (),
                 }
             }
-        }
-        // End of a completed world turn, after the last seat. The terminal
-        // horizon is always taken after the C3 finalizer, then carried.
-        if after.turn > turn.turn
-            && !after.is_finished()
-            && after.turn <= after.max_turns
-            && HORIZONS.contains(&turn.turn)
-        {
-            self.snapshots.push(snapshot(
-                after,
-                self.case.seat,
-                &self.spend,
-                turn.turn,
-                false,
-            ));
         }
         self.turns.push(turn);
         Ok(())
@@ -536,18 +567,7 @@ impl<'a> Observer<'a> {
         {
             return Err("AI log differs from terminal chain".into());
         }
-        let end = snapshot(game, seat, &self.spend, game.turn, true);
-        let snapshots = HORIZONS.map(|horizon| {
-            self.snapshots
-                .iter()
-                .find(|s| s.horizon == horizon)
-                .cloned()
-                .unwrap_or_else(|| Snapshot {
-                    horizon,
-                    at_risk: horizon <= game.turn.min(game.max_turns),
-                    ..end.clone()
-                })
-        });
+        let (end, snapshots) = self.economy.finish(game, seat);
         let mut counters = BTreeMap::from([
             ("ai_turns".into(), self.turns.len() as u64),
             ("judge_batches".into(), self.turns.len() as u64),
@@ -556,10 +576,10 @@ impl<'a> Observer<'a> {
                 self.turns.iter().filter(|t| t.fallback).count() as u64,
             ),
             ("successful_orders".into(), game.log.len() as u64),
-            ("teacher_gold_milli".into(), self.spend.gold[seat]),
-            ("teacher_faith_milli".into(), self.spend.faith[seat]),
-            ("opponent_gold_milli".into(), self.spend.gold[1 - seat]),
-            ("opponent_faith_milli".into(), self.spend.faith[1 - seat]),
+            ("teacher_gold_milli".into(), self.economy.gold[seat]),
+            ("teacher_faith_milli".into(), self.economy.faith[seat]),
+            ("opponent_gold_milli".into(), self.economy.gold[1 - seat]),
+            ("opponent_faith_milli".into(), self.economy.faith[1 - seat]),
         ]);
         if id == "U" {
             let requested: u64 = self
@@ -807,4 +827,52 @@ pub(super) fn env_episode(case: &CaseKey, cfg: EnvConfig) -> Result<Episode> {
         }
     }
     Err("missing AI terminal trace".into())
+}
+
+#[cfg(test)]
+mod economy_tests {
+    use super::*;
+    use crate::lab::protocol::Outcome;
+
+    #[test]
+    fn live_snapshot_is_not_replaced_by_later_capture_or_spending() {
+        let mut live = Outcome::example().native_detail.snapshots[0].clone();
+        live.at_risk = true;
+        live.terminal = false;
+        live.spend = [120_000, 0];
+        let mut end = live.clone();
+        end.horizon = 50;
+        end.terminal = true;
+        end.cities = [2, 0];
+        end.alive = [true, false];
+        end.spend = [200_000, 0];
+        let history = Economy {
+            snapshots: vec![live.clone()],
+            ..Default::default()
+        };
+        let panel = history.horizons(&end, 250);
+        assert_eq!(json!(panel[0]), json!(live));
+        for point in &panel[1..] {
+            assert_eq!(point.at_risk, point.horizon == 50);
+            assert_eq!(
+                json!(point),
+                json!(Snapshot {
+                    horizon: point.horizon,
+                    at_risk: point.horizon == 50,
+                    ..end.clone()
+                })
+            );
+        }
+        // Turn-cap finalization happens at max_turns+1. Keep the final
+        // at-risk observation, and carry the terminal facts beyond it.
+        end.horizon = 101;
+        let capped = history.horizons(&end, 100);
+        assert!(capped[2].terminal && capped[2].at_risk);
+        assert!(capped[3].terminal && !capped[3].at_risk);
+        end.horizon = 4;
+        assert!(Economy::default()
+            .horizons(&end, 3)
+            .iter()
+            .all(|s| s.terminal && !s.at_risk));
+    }
 }

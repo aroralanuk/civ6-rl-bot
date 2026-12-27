@@ -223,6 +223,14 @@ fn legacy_reproduces_the_pair_including_movement_and_end_coverage() {
         .unwrap();
     let mut witness = Witness::new(key(A, 1), "L");
     let actual = (plan.run)(&key(A, 1), &plan.design, &mut witness).unwrap();
+    actual.validate(&key(A, 1), &plan.design).unwrap();
+    for arm in [&actual.native_detail, &actual.ttm_detail] {
+        for observation in &arm.snapshots {
+            assert!(observation.terminal && !observation.at_risk);
+            assert_eq!(observation.spend, arm.spend);
+            assert_eq!(observation.growth, arm.growth);
+        }
+    }
     assert!(witness.next.iter().all(|n| *n > 0));
     assert_eq!(witness.terminal, [true; 2]);
     assert_eq!(witness.decisions, actual.coverage.decisions);

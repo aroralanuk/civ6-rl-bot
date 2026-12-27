@@ -1487,7 +1487,7 @@ struct Audit<'a> {
     decisions: u64,
     counters: BTreeMap<String, u64>,
     histogram: BTreeMap<u32, u64>,
-    spend: [u64; 2],
+    economy: native::Economy,
     caps: u64,
     overflows: u64,
     replans: u64,
@@ -1521,7 +1521,7 @@ impl<'a> Audit<'a> {
             decisions: 0,
             counters: BTreeMap::new(),
             histogram: BTreeMap::new(),
-            spend: [0; 2],
+            economy: native::Economy::default(),
             caps: 0,
             overflows: 0,
             replans: 0,
@@ -1531,36 +1531,6 @@ impl<'a> Audit<'a> {
     fn emit(&mut self, event: Event) -> Result<()> {
         self.sink.event(&event)?;
         self.seq += 1;
-        Ok(())
-    }
-
-    // As in the N control, isolate purchase debits from turn income. Only
-    // already successful prefixes of the current batch are reconstructed.
-    fn spending(&mut self, before: &Game, batch: &[(usize, Action)]) -> Result<()> {
-        let buy = |a: &Action| {
-            matches!(
-                a,
-                Action::Buy { .. }
-                    | Action::BuyBuilding { .. }
-                    | Action::BuyDistrict { .. }
-                    | Action::BuyPlot { .. }
-            )
-        };
-        let Some(last) = batch.iter().rposition(|(_, a)| buy(a)) else {
-            return Ok(());
-        };
-        let mut g = before.clone();
-        for (seat, action) in &batch[..=last] {
-            let p = &g.players[*seat];
-            let (gold, faith) = (p.gold, p.faith);
-            g.apply(*seat, action)?;
-            if *seat < 2 && buy(action) {
-                let q = &g.players[*seat];
-                for debit in [gold - q.gold, faith - q.faith] {
-                    self.spend[*seat] += (debit.max(0.) * 1000.).round() as u64;
-                }
-            }
-        }
         Ok(())
     }
 
@@ -1620,7 +1590,7 @@ impl<'a> Audit<'a> {
             };
             let batch: Vec<_> = b.log.since(a.log.len()).cloned().collect();
             self.judge.observe(b, &batch);
-            self.spending(a, &batch)?;
+            self.economy.observe(a, b, self.key.seat, &batch)?;
             let mut record = boundary(
                 self.key,
                 self.arm,
@@ -1757,38 +1727,17 @@ impl<'a> Audit<'a> {
         {
             return Err("terminal trace differs from Env".into());
         }
-        let players = [seat, 1 - seat];
-        let alive = players.map(|id| g.players[id].alive);
-        let growth = players.map(|id| {
-            g.cities
-                .values()
-                .filter(|c| c.owner == id)
-                .map(|c| i64::from(c.pop))
-                .sum()
-        });
-        let spend = players.map(|id| self.spend[id]);
-        // This handler admits only three-turn fixtures, before HORIZONS[0].
-        let snapshots = HORIZONS.map(|horizon| Snapshot {
-            horizon,
-            at_risk: false,
-            terminal: true,
-            alive,
-            score: summary.score,
-            cities: summary.cities,
-            power: summary.power,
-            growth,
-            spend,
-        });
+        let (end, snapshots) = self.economy.finish(g, seat);
         let end_cause = cause_label(cause)?;
         let arm = Arm {
             id: self.arm.into(),
             end_cause: end_cause.into(),
             victory_type: g.victory_type.clone().ok_or("missing victory type")?,
             military_provenance: native::provenance(facts),
-            alive,
+            alive: end.alive,
             turns: g.turn.min(self.key.max_turns),
-            growth,
-            spend,
+            growth: end.growth,
+            spend: end.spend,
             branching: self.histogram.into_iter().collect(),
             overflows: self.overflows,
             caps: self.caps,
