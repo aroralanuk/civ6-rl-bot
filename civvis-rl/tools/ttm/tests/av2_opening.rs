@@ -6,8 +6,10 @@
 use civvis::game::{Action, Game, Item};
 use civvis::name::Name;
 use civvis::Pos;
+use civvis_domination::menu::DominationMenu;
 use civvis_env::config::{EnvConfig, SeatKind};
 use civvis_env::env::Env;
+use civvis_env::plugin::{MenuOutcome, MenuSource};
 use civvis_ttm::lab::native::Fingerprint;
 use civvis_ttm::lab::protocol::digest;
 use civvis_ttm::lab::supplements::Offers;
@@ -33,22 +35,22 @@ fn earned_gold_can_support_both_center_controls() {
             cases.push((seed, seat, env));
         }
     }
-    let mut successes = 0;
+    let mut panel = vec![];
     for (seed, seat, mut env) in cases {
         let start = Fingerprint::of(env.game(), seat);
         let mut replay = env.fork();
         let evidence = discover(&mut env, seat);
         assert_eq!(Fingerprint::of(replay.game(), seat), start);
         assert_eq!(discover(&mut replay, seat), evidence);
-        eprintln!(
-            "av2_opening case {}",
-            json!({"seed":seed,"seat":seat,"evidence":evidence})
-        );
-        successes += usize::from(evidence["result"] == "deployed");
+        let row = json!({"seed":seed,"seat":seat,"evidence":evidence});
+        eprintln!("av2_opening case {row}");
+        panel.push(row);
     }
-    assert!(
-        successes > 0,
-        "no engineering support for paired hill deployment"
+    // Preserve all three deployed pairs and the no-flat result, including
+    // the exact visible choices, gold, actor bindings and terminal move logs.
+    assert_eq!(
+        digest(&panel).unwrap(),
+        "6c53637cf09cf6e8fdc1a7ff0d1e126b18ee68453b608243e4452db2f557b2b5"
     );
 }
 
@@ -65,7 +67,8 @@ impl<'a> Frame<'a> {
     fn read(env: &'a Env) -> Self {
         let ctx = env.decision().unwrap();
         let all = env.candidates();
-        let menu = &all[..all.len().min(ctx.cfg.k_max)];
+        assert!(all.len() <= ctx.cfg.k_max, "unexpected F overflow");
+        let menu = all;
         assert_eq!(menu.first(), Some(&Action::EndTurn));
         Self {
             board: ctx.view.unwrap(),
@@ -146,8 +149,25 @@ fn order(env: &mut Env, action: &Action) -> usize {
     if !closing {
         assert!(frame.menu.len() >= 2 && frame.orders < 64);
     }
+    // Evaluate the legacy candidate source on this exact F state. This
+    // projection does not rerun V1 automation or imply a matched V1 history.
+    let mut legacy = vec![];
+    let ctx = env.decision().unwrap();
+    assert_eq!(
+        DominationMenu::default().candidates(&ctx, &mut legacy),
+        MenuOutcome::Ready
+    );
+    assert!(legacy.len() <= ctx.cfg.k_max);
+    assert_eq!(
+        legacy.contains(action),
+        !matches!(action, Action::Buy { .. }),
+        "changed V1 availability for {action:?} at seat {seat} turn {turn}"
+    );
     let status = env.step(at).unwrap();
     assert!(!status.refused && !status.truncated, "rejected {action:?}");
+    if let Action::Move { unit, to } = action {
+        assert_eq!(env.game().units[unit].pos, *to);
+    }
     if !closing {
         let next = Frame::read(env);
         assert_eq!(
@@ -266,6 +286,10 @@ fn check_pair(
         currency: "gold".into(),
     };
     assert!(!common.menu.contains(&buy));
+    let mut untouched = env.game().clone();
+    let stamp = Fingerprint::of(&untouched, seat);
+    assert!(untouched.apply(seat, &buy).is_err());
+    assert_eq!(Fingerprint::of(&untouched, seat), stamp);
     let mut open = env.fork();
     let open_index = order(&mut open, leave);
     let ready = Frame::read(&open);
@@ -310,10 +334,20 @@ fn check_pair(
             .collect::<Vec<_>>()
     };
     assert_eq!(buys(&cleared), buys(&ready));
+    // Swap setup order. After both actions the same choices and purchase
+    // economics must be reachable despite the different successful logs.
+    let mut reversed = open.fork();
+    order(&mut reversed, other);
+    let reversed_frame = Frame::read(&reversed);
+    assert_eq!(reversed_frame.menu, cleared.menu);
+    assert_eq!(reversed_frame.orders, cleared.orders);
+    assert_eq!(reversed_frame.board.players[seat].gold, gold);
+    assert_eq!(reversed_frame.board.purchase_quote(seat, &buy), Some(quote));
     let competing = digest(&ready.competing()).unwrap();
     let deploy = |env: &mut Env| {
         let prior = Frame::read(env).board.player_unit_ids(seat);
         let old = env.game().player_unit_ids(seat);
+        let mut no_purchase = env.game().clone();
         let buy_index = order(env, &buy);
         let after = Frame::read(env);
         let fresh: Vec<_> = after
@@ -351,6 +385,13 @@ fn check_pair(
         assert!(common.board.player_can_see(seat, target));
         assert!(env.game().unit_ids_at(target).is_empty());
         assert!(common.board.map.get(target).unwrap().hills);
+        assert!(common.board.unit_ids_at(target).is_empty());
+        assert!(g.map.get(target).unwrap().hills);
+        // The identical deployment must fail without this purchase. The
+        // newborn handle is used for this isolated negative control only.
+        let before = Fingerprint::of(&no_purchase, seat);
+        assert!(no_purchase.apply(seat, &deploy).is_err());
+        assert_eq!(Fingerprint::of(&no_purchase, seat), before);
         let index = order(env, &deploy);
         let arrived = &env.game().units[&newborn];
         assert_eq!((arrived.pos, arrived.owner), (target, seat));
