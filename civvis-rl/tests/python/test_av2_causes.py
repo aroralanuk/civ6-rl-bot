@@ -1442,6 +1442,47 @@ def test_lost_projection_stays_unknown_through_advanced_tail():
     c.check_samples(row, events, counts)
 
 
+@pytest.mark.parametrize("stale", ["birth", "birth_source", "partner_inputs", "queue", "target", "effect"])
+def test_failed_reconstruction_cannot_supply_a_later_actor_or_production_queue(stale):
+    row, events, counts = repeated_tail()
+    failed, later = events[2:4]
+    for event in (failed, later):
+        r = c.fields(event)["request"][1]
+        r["reconstructed"] = r["root"]["known"] = False
+        r["flags"].append("unknown_prefix")
+        counts["flag.unknown_prefix"] += 1
+    # The first failed action still has a known pre-state. The next one
+    # cannot reuse its stale lineage, even if it mentions the same unit.
+    failed["units"] = [dict(field="birth", before=dict(step=1), after=None)]
+    r = c.fields(later)["request"][1]
+    later["action"] = {
+        "queue": dict(type="produce", city=5, item=dict(unit="scout")),
+        "target": dict(type="ranged", unit=7, target=[2, 1]),
+        "partner_inputs": {"type": "link_units", "unit": 7, "with": 8},
+    }.get(stale, dict(type="fortify", unit=7))
+    kind = later["action"]["type"]
+    r["kind"] = kind
+    r["root"].update(kind=kind, action=later["action"])
+    counts["kind.end_turn.advanced"] -= 1
+    counts[f"kind.{kind}.advanced"] += 1
+    if stale == "partner_inputs":
+        partner = dict(id=8, owner=0, birth=None, source=None)
+        later["units"] = [dict(field=stale, before=None, after=partner)]
+    c.check_samples(row, events, counts)
+    if stale == "partner_inputs":
+        later["units"][0]["before"] = partner
+    elif stale == "queue":
+        later["queues"] = [dict(field="projected", before=[], after=[])]
+    elif stale == "target":
+        later["captures"] = [dict(field="projected_target", before={}, after={})]
+    elif stale == "effect":
+        later["resources"].append(dict(field="projected_effect", before={}, after={}))
+    else:
+        later["units"] = [dict(field=stale, before=dict(step=1), after=None)]
+    with pytest.raises(ValueError, match="projected"):
+        c.check_samples(row, events, counts)
+
+
 def partner_request(kind="link_units", field="with"):
     source = {"step": 4, "kind": "buy", "action": {"type": "buy", "unit": "battering_ram"}}
     planned = dict(id=19, owner=0, birth=dict(step=4, owner=0, kind="battering_ram", pos=[3, 5]), source=source)
