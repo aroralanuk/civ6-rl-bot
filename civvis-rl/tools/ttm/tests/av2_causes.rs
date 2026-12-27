@@ -492,6 +492,31 @@ fn legacy_fog_t3_preserves_coverage_counts_tails_and_aligns_a_single_branch() {
         field("intervention_result")["after"]["action"],
         branch["action"]
     );
+    // Seat 1 auto-ends before BasicAI gets its first order on turn 2.
+    // A later learner Advance is still on turn 2 but has the wrong board.
+    let wrap = sink
+        .0
+        .iter()
+        .find(|e| {
+            e["turn"] == branch["turn"]
+                && e["seat"] == 1
+                && e["status"] == "auto_single"
+                && e["action"] == json!({"type": "end_turn"})
+        })
+        .expect("first turn must end through automatic EndTurn");
+    let wrapped = &wrap["resources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|change| change["field"] == "state")
+        .unwrap()["after"];
+    assert_eq!(wrapped["log_len"], 12);
+    assert_eq!(field("next_turn")["before"]["state"], *wrapped);
+    // The toggle substitutes MoveTo for Move. Only the action log changes.
+    let mut alternate = wrapped.clone();
+    alternate["log"] = json!("fnv1a64:a09e424e1f170014");
+    assert_ne!(wrapped["log"], alternate["log"]);
+    assert_eq!(field("next_turn")["after"]["state"], alternate);
     for side in ["before", "after"] {
         let result = &field("intervention_result")[side];
         let order = &field("next_order")[side];
@@ -515,11 +540,10 @@ fn legacy_fog_t3_preserves_coverage_counts_tails_and_aligns_a_single_branch() {
             }
         }
         let turn = &field("next_turn")[side];
-        if turn.is_null() {
-            assert_eq!(field("summary")[side]["turn"], branch["turn"]);
-        } else {
-            assert_eq!(turn["turn"], branch["turn"].as_u64().unwrap() + 1);
-        }
+        assert_eq!(turn["turn"], branch["turn"].as_u64().unwrap() + 1);
+        assert_eq!(turn["seat"], 0);
+        assert_eq!(turn["source"], "auto_single");
+        assert_eq!(turn["terminal"], false);
     }
     for e in &sink.0 {
         eprintln!("av2_causes witness {e}");
