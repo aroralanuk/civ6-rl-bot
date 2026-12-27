@@ -1,6 +1,7 @@
 """Task 29 paired diagnostics. Read audited engineering evidence without starting games.
 
 python -m scripts.av2.interventions --engineering --root /path/to/task28/attempt-01
+python -m scripts.av2.interventions --historical
 
 This diagnostic never promotes an interface. The trace's authoritative hashes are
 offline alignment checks only. Matching them does not prove observation equivalence.
@@ -10,8 +11,12 @@ from collections import Counter
 from itertools import product
 import json
 from pathlib import Path
+import re
 
-from . import baseline, causes
+import numpy as np
+
+from scripts import ttm_stats
+from . import baseline, causes, gates
 from .causes import require, same, uint
 
 LEGACY = "M-L-0-legacy"
@@ -38,8 +43,12 @@ def effects(origins, rows):
         require((key, bits) not in cells, "duplicate trial cell")
         cells[key, bits] = win
     require(len(cells) == len(origins) * 8, "incomplete trial assignment")
+    return _differences(origins, cells, 3)
+
+
+def _differences(origins, cells, width):
     result = {}
-    for mask in product((0, 1), repeat=3):
+    for mask in product((0, 1), repeat=width):
         if not any(mask):
             continue
         # Inclusion-exclusion on the face with all other switches fixed off.
@@ -52,6 +61,116 @@ def effects(origins, rows):
                 values.append(sum((-1) ** (sum(mask) - sum(bits)) * cells[key, bits] for bits in face))
         result["".join(map(str, mask))] = values
     return result
+
+
+def _panel_key(key):
+    require(set(key) == gates.CASE_FIELDS and all(uint(key[k]) for k in
+            ("seed","seat","replicate","opponent_seed_salt","max_turns"))
+            and key["seat"] < 2 and key["max_turns"] > 0 and type(key["fog_honest"]) is bool
+            and isinstance(key["study"], str) and key["study"]
+            and key["opp"] in ("Basic","Random") and key["free_cities"] == "Basic", "invalid panel key")
+    return key["seed"], key["seat"], key["replicate"]
+
+
+def _interval(values, maps, width):
+    # Never condition an effect on the subset where all treatments happened
+    # to be possible. Keep that missingness visible at the original map.
+    clusters = [values[i*width:(i+1)*width] for i in range(len(maps))]
+    sums = [sum(row) if None not in row else None for row in clusters]
+    if None in sums:
+        return dict(delta=None, ci95=None, map_sums=sums)
+    point, lo, hi = ttm_stats.interval(np.asarray(clusters, dtype=np.int64))
+    return dict(delta=float(point), ci95=[float(lo),float(hi)], map_sums=sums)
+
+
+def paired_panel(roster, rows, *, factors, replicates):
+    """Describe one fully assigned development panel. No acceptance decision.
+
+    Roster entries are (CaseKey, pre-treatment digest) fixed independently
+    of outcomes. Rows are (CaseKey, same digest, binary settings, teacher-first
+    summary, unreachable reason). Supply exactly one of summary or reason.
+    Callers must verify the digest's inputs and custody before using this
+    reader. Interactions use the all-off background. Rates are fractions.
+    """
+    require(1 <= len(factors) <= 3 and all(isinstance(x,str) and x.strip() for x in factors)
+            and len(factors) == len(set(factors)) and uint(replicates) and replicates > 0, "invalid design")
+    assigned, settings, rng = {}, set(), set()
+    for key, origin in roster:
+        slot = _panel_key(key)
+        require(slot not in assigned and isinstance(origin, str) and re.fullmatch("[a-f0-9]{64}",origin),
+                "duplicate case or missing origin")
+        assigned[slot] = key, origin
+        settings.add((key["study"],key["opp"],key["max_turns"],key["fog_honest"]))
+        if key["opp"] == "Random":
+            word = key["seed"] ^ key["opponent_seed_salt"] ^ (1-key["seat"])
+            require(word not in rng, "reused RandomAI stream")
+            rng.add(word)
+    maps = sorted({k[0] for k in assigned})
+    require(len(settings) == 1 and maps and len(assigned) == len(maps)*2*replicates,
+            "mixed or unbalanced panel")
+    ordered = list(product(maps, range(2), range(replicates)))
+    require(set(ordered) == assigned.keys(), "missing seat or replicate")
+    cells, missing = {}, {}
+    for key, origin, bits, summary, reason in rows:
+        slot, bits = _panel_key(key), tuple(bits)
+        require(slot in assigned and same(assigned[slot], (key, origin)) and len(bits) == len(factors)
+                and all(uint(bit) and bit < 2 for bit in bits) and (slot,bits) not in cells,
+                "unmatched assignment, origin or setting")
+        if summary is None:
+            require(isinstance(reason,str) and reason.strip(), "undocumented unreachable treatment")
+            missing[slot,bits] = dict(key=key, bits=bits, reason=reason)
+        else:
+            require(reason is None, "conflicting treatment result")
+            gates._validate_arm(summary, key["seat"], key["max_turns"], "intervention")
+        cells[slot,bits] = summary
+    cube = list(product((0,1), repeat=len(factors)))
+    require(len(cells) == len(assigned)*len(cube), "incomplete trial grid")
+    summary, effects_by_mask = {}, {}
+    for bits in cube:
+        values = [cells[k,bits] for k in ordered if cells[k,bits] is not None]
+        summary[bits] = dict(unreachable=len(ordered)-len(values), observed=len(values),
+                             draws=sum(v["verdict"] == 2 for v in values),
+                             military_losses=sum(v["verdict"] == 1 for v in values))
+    for endpoint in ("civvis", "military"):
+        wins = {(k,bits): None if v is None else int(
+            v["winner"] == k[1] if endpoint == "civvis" else v["verdict"] == 0)
+            for (k,bits), v in cells.items()}
+        for bits in cube:
+            pairs = [(k[0],wins[k,cube[0]],wins[k,bits]) for k in ordered]
+            joined = [(seed,x,y) for seed,x,y in pairs if x is not None and y is not None]
+            record = summary[bits]
+            record[endpoint+"_wins"] = sum(wins[k,bits] == 1 for k in ordered)
+            record["comparable"] = len(joined)
+            for name, pattern in (("retained",(1,1)), ("lost",(1,0)), ("gained",(0,1))):
+                record[name+"_"+endpoint] = sum((x,y) == pattern for _,x,y in joined)
+            record["discordant_"+endpoint+"_maps"] = len({s for s,x,y in joined if x != y})
+        for mask, vector in _differences(ordered, wins, len(factors)).items():
+            effects_by_mask.setdefault(mask,{})[endpoint] = _interval(vector, maps, 2*replicates)
+    return dict(scope="diagnostic", promotion="HOLD", maps=maps, pairs=len(ordered),
+                assignment_sha256=causes.digest([causes.compact(assigned[k],sort=True).decode() for k in ordered]),
+                factors=list(factors), replicates=replicates, effects=effects_by_mask,
+                cells={"".join(map(str,k)):v for k,v in summary.items()},
+                unreachable=[missing[k] for k in sorted(missing)])
+
+
+def historical():
+    """Frozen C pairs are descriptive controls. Their backgrounds differ."""
+    manifest, frozen = causes.history()
+    source = manifest["controls"]["comparison"]["historical_sha256"]
+    outputs = {}
+    for mode in ("fog","full"):
+        roster, rows = [], []
+        for key in causes.keys():
+            if causes.mode(key) != mode:
+                continue
+            origin = causes.digest([causes.PIN, "C", key])
+            roster.append((key,origin))
+            pair = frozen[causes.case(key)]
+            for bit, name in enumerate(("native","ttm")):
+                rows.append((key,origin,(bit,),pair[name],None))
+        outputs[mode] = paired_panel(roster,rows,factors=("native_to_legacy",),replicates=1)
+    return dict(schema="task29.historical/1", source_sha256=source, pin=causes.PIN,
+                scope="frozen C, descriptive", promotion="HOLD", modes=outputs)
 
 
 def menu(event):
@@ -276,12 +395,19 @@ def diagnose(cases):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, required=True)
-    parser.add_argument("--engineering", action="store_true", required=True,
+    action = parser.add_mutually_exclusive_group(required=True)
+    parser.add_argument("--root", type=Path)
+    action.add_argument("--historical", action="store_true", help="Frozen C controls only.")
+    action.add_argument("--engineering", action="store_true",
                         help="Task 28 engineering only. Fresh vs zero also changes planner memory.")
     args = parser.parse_args()
-    result = diagnose(audited_cases(args.root))
-    result["audit_sha256"] = causes.sha(args.root / "coordinator-audit.json")
+    if args.engineering != (args.root is not None):
+        parser.error("Supply --root exactly when using --engineering")
+    if args.historical:
+        result = historical()
+    else:
+        result = diagnose(audited_cases(args.root))
+        result["audit_sha256"] = causes.sha(args.root / "coordinator-audit.json")
     print(json.dumps(result, sort_keys=True, allow_nan=False))
 
 

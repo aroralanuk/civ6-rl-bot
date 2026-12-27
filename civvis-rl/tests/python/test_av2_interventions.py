@@ -62,6 +62,107 @@ def test_unreachable_is_kept_and_does_not_become_a_loss():
     assert result["001"] == [0, -1]
 
 
+def panel():
+    roster, rows = [], []
+    for seed, seat, rep in product((111, 107, 150), range(2), range(2)):
+        key = dict(seed=seed,seat=seat,replicate=rep,opp="Random",study="synthetic",free_cities="Basic",
+                   max_turns=100,opponent_seed_salt=seed*4+seat*2+rep,fog_honest=True)
+        origin = iv.causes.digest(["fixed", key])
+        roster.append((key, origin))
+        for bits in product(range(2), repeat=2):
+            win = seed == 107 and all(bits)
+            transfer = seed == 111 and bits[0]
+            arm = dict(score=[2,3],cities=[1,1],power=[4,5],winner=seat if win or transfer else None,
+                       verdict=0 if win else 4 if transfer else 2,turn=90 if win or transfer else 101)
+            rows.append((key.copy(),origin,bits,arm,None))
+    return roster, rows
+
+
+def test_diagnostic_interactions_resample_whole_maps_and_keep_losses():
+    roster, rows = panel()
+    r = iv.paired_panel(roster, reversed(rows), factors=("allow","buy"),replicates=2)
+    assert r == iv.paired_panel(list(reversed(roster)), rows, factors=("allow","buy"),replicates=2)
+    assert r["maps"] == [107,111,150] and r["pairs"] == 12
+    assert r["promotion"] == "HOLD"
+    interaction = r["effects"]["11"]["military"]
+    assert interaction["map_sums"] == [4,0,0]
+    assert interaction["delta"] == pytest.approx(1/3)
+    assert interaction["ci95"] == [0.,1.]  # A seat-level bootstrap cannot reproduce this.
+    assert r["effects"]["10"]["civvis"]["delta"] == pytest.approx(1/3)
+    assert r["effects"]["10"]["military"]["delta"] == 0
+    assert r["cells"]["11"]["gained_civvis"] == 8
+    assert r["cells"]["11"]["gained_military"] == 4
+    assert r["cells"]["11"]["draws"] == 4
+    assert r["cells"]["11"]["discordant_military_maps"] == 1
+    assert r["effects"]["01"]["military"]["ci95"] == [0.,0.]
+
+
+def test_an_unreachable_assignment_blocks_its_interaction_without_deleting_the_map():
+    roster, rows = panel()
+    rows[-1] = (*rows[-1][:3], None, "no reachable unit")
+    r = iv.paired_panel(roster, rows, factors=("enable","buy"),replicates=2)
+    assert r["pairs"] == 12 and r["cells"]["11"]["unreachable"] == 1
+    assert r["effects"]["11"]["military"] == dict(delta=None, ci95=None, map_sums=[4,0,None])
+    assert r["effects"]["10"]["civvis"]["delta"] == pytest.approx(1/3)
+    assert r["unreachable"][0]["reason"] == "no reachable unit"
+
+
+@pytest.mark.parametrize("fault", [
+    "seat", "missing_map_cell", "duplicate", "boolean", "background", "salt", "fog",
+    "unexplained", "nonterminal", "reason_and_result", "asymmetric", "unbalanced", "rng_reuse",
+])
+def test_paired_panel_refuses_misaligned_assignments(fault):
+    roster, rows = panel()
+    if fault == "seat":
+        roster = [r for r in roster if r[0]["seat"] == 0]
+        rows = [r for r in rows if r[0]["seat"] == 0]
+    if fault == "missing_map_cell":
+        rows = rows[:-1]
+    if fault == "duplicate":
+        rows[-1] = rows[0]
+    if fault == "boolean":
+        rows[0] = (*rows[0][:2],(False,0),*rows[0][3:])
+    if fault == "background":
+        rows[0] = (rows[0][0],"f"*64,*rows[0][2:])
+    if fault == "salt":
+        rows[-1][0]["opponent_seed_salt"] += 1
+    if fault == "fog":
+        for k,*_ in roster+rows:
+            if k["seed"] == 111:
+                k["fog_honest"] = False
+    if fault == "unexplained":
+        rows[-1] = (*rows[-1][:3],None,None)
+    if fault == "nonterminal":
+        rows[0][3]["turn"] = 89
+    if fault == "reason_and_result":
+        rows[0] = (*rows[0][:4],"skipped")
+    if fault == "asymmetric":
+        roster.pop()
+        rows = rows[:-4]
+    if fault == "unbalanced":
+        roster = [r for r in roster if r[0]["replicate"] == 0]
+        rows = [r for r in rows if r[0]["replicate"] == 0]
+    if fault == "rng_reuse":
+        for key,*_ in roster+rows:
+            key["opponent_seed_salt"] = 0
+    with pytest.raises(ValueError):
+        iv.paired_panel(roster, rows, factors=("enable","buy"),replicates=2)
+
+
+def test_historical_paired_report_preserves_registered_outcomes_and_retention():
+    report = iv.historical()
+    fog = report["modes"]["fog"]
+    assert fog["pairs"] == 100 and len(fog["maps"]) == 50
+    assert fog["effects"]["1"]["civvis"]["delta"] == -.17
+    assert fog["effects"]["1"]["civvis"]["ci95"] == [-.24,-.10]
+    assert fog["effects"]["1"]["military"]["delta"] == -.13
+    assert fog["effects"]["1"]["military"]["ci95"] == pytest.approx([-.20025,-.06])
+    arm = fog["cells"]["1"]
+    assert (arm["retained_civvis"],arm["lost_civvis"],arm["gained_civvis"]) == (1,17,0)
+    assert (arm["retained_military"],arm["lost_military"],arm["gained_military"]) == (0,14,1)
+    assert arm["discordant_military_maps"] == 14 and arm["discordant_civvis_maps"] == 16
+
+
 END = {"type": "end_turn"}
 SCOUT = {"type": "produce", "city": 5, "item": {"unit": "scout"}}
 MOVE = {"type": "move", "unit": 4, "to": [2, 10]}
