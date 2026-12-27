@@ -1182,7 +1182,7 @@ fn design(s: Settings) -> Design {
         encoder: "DominationEncoder".into(),
         vocabulary: profile.encoder.cand_vocab().to_vec(),
         settings: BTreeMap::from([
-            ("executor_diagnostics".into(), json!(2)),
+            ("executor_diagnostics".into(), json!(3)),
             ("teacher".into(), json!(s)),
             ("starts".into(), json!(["N", mode])),
             (
@@ -1471,6 +1471,9 @@ fn aliases(cfg: &EnvConfig, offer: &trace::Offer) -> Result<Vec<bool>> {
 struct Audit<'a> {
     cfg: &'a EnvConfig,
     aliases: Vec<bool>,
+    // Kept only on this engineering trace. Never reconstruct the menu from
+    // the post-step board or from the planner's requested orders.
+    offered: Vec<Action>,
     key: &'a CaseKey,
     arm: &'a str,
     sink: &'a mut dyn TraceSink,
@@ -1507,6 +1510,7 @@ impl<'a> Audit<'a> {
             sink,
             cfg,
             aliases: vec![],
+            offered: vec![],
             judge,
             cause: None,
             seq: 0,
@@ -1568,7 +1572,11 @@ impl<'a> Audit<'a> {
                 } => {
                     self.cause = *cause;
                     if let Some(offer) = offer {
+                        if !self.offered.is_empty() || u64::from(*decision) != self.decisions {
+                            return Err("unconsumed or misordered executor offer".into());
+                        }
                         self.aliases = aliases(self.cfg, offer)?;
+                        self.offered = offer.menu[..self.aliases.len()].to_vec();
                         *self.counters.entry("ambiguous_menus".into()).or_default() +=
                             u64::from(self.aliases.contains(&true));
                     }
@@ -1633,9 +1641,19 @@ impl<'a> Audit<'a> {
                 .into();
                 if let trace::Source::Learner { index, menu_len } = t.source {
                     let s = choice.ok_or("missing choice diagnostics")?;
-                    if self.aliases.len() != s.prefix_len || index != s.index {
+                    if u64::from(decision) != self.decisions
+                        || self.offered.len() != s.prefix_len
+                        || self.offered.len() != menu_len.min(self.cfg.k_max)
+                        || self.offered.get(index) != Some(&t.action)
+                        || index != s.index
+                    {
                         return Err("diagnostic prefix differs from exposed offer".into());
                     }
+                    record.resources.push(Change {
+                        field: "offered_prefix".into(),
+                        before: serde_json::to_value(std::mem::take(&mut self.offered))?,
+                        after: serde_json::Value::Null,
+                    });
                     *self.counters.entry("labels_checked".into()).or_default() += 1;
                     *self.counters.entry("ambiguous_labels".into()).or_default() +=
                         u64::from(self.aliases[index]);
@@ -1719,6 +1737,9 @@ impl<'a> Audit<'a> {
     }
 
     fn finish(mut self, g: &Game, status: &Status, start: Instant) -> Result<(Summary, Arm)> {
+        if !self.offered.is_empty() {
+            return Err("executor terminated with an unconsumed offer".into());
+        }
         let cause = self.cause.ok_or("missing terminal trace")?;
         self.judge.end(g, cause).ok_or("missing verdict")?;
         let facts = self

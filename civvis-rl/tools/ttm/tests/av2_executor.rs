@@ -46,7 +46,7 @@ fn engineering_schedule_is_pure_and_requires_both_permissions() {
         assert_eq!(spec.design.modes, [true]);
         assert_eq!(spec.design.arms[0], "N");
         assert_eq!(spec.design.config.max_turns, 3);
-        assert_eq!(spec.design.settings["executor_diagnostics"], 2);
+        assert_eq!(spec.design.settings["executor_diagnostics"], 3);
         for seed in [A, B] {
             let keys: Vec<CaseKey> = spec.keys(&input.split, seed).unwrap();
             assert_eq!(keys.len(), 2);
@@ -167,10 +167,17 @@ impl TraceSink for Witness {
             assert!(!self.terminal[arm]);
             self.terminal[arm] = true;
         }
+        let mut menus = e.resources.iter().filter(|r| r.field == "offered_prefix");
         if let Some(index) = e.index {
-            assert!(index < e.prefix_len);
+            let recorded = menus.next().expect("missing pre-choice menu");
+            let menu = recorded.before.as_array().unwrap();
+            assert_eq!(menu.len(), e.prefix_len);
+            assert_eq!(menu[index], serde_json::to_value(&e.action).unwrap());
+            assert!(recorded.after.is_null());
+            assert_eq!(e.decision, self.decisions);
             self.decisions += 1;
         }
+        assert!(menus.next().is_none(), "unexpected or duplicate menu");
         if e.status == "teacher_turn" {
             let data = &e.resources[0].after;
             eprintln!(
