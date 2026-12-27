@@ -1,0 +1,246 @@
+{
+  "partner": {
+    "action": {
+      "type": "link_units",
+      "unit": 2,
+      "with": 6
+    },
+    "seat": 0,
+    "units": [
+      {
+        "after": {
+          "birth": null,
+          "id": 6,
+          "owner": null,
+          "source": null
+        },
+        "before": {
+          "birth": {
+            "kind": "battering_ram",
+            "owner": 0,
+            "pos": [
+              16,
+              5
+            ],
+            "step": 4
+          },
+          "id": 6,
+          "owner": 0,
+          "source": {
+            "action": {
+              "type": "buy",
+              "unit": "battering_ram"
+            },
+            "kind": "buy",
+            "step": 4
+          }
+        },
+        "field": "partner_inputs"
+      }
+    ]
+  },
+  "replay": {
+    "batches": 120,
+    "cases": 40,
+    "changes": [
+      {
+        "attempts": [
+          {
+            "action": {
+              "to": [
+                15,
+                6
+              ],
+              "type": "move",
+              "unit": 1
+            },
+            "error": null
+          }
+        ],
+        "changed_terminal_fields": [
+          "log"
+        ],
+        "decisions": 11,
+        "offset": 2,
+        "reason": "arrived",
+        "request": {
+          "to": [
+            15,
+            6
+          ],
+          "type": "move_to",
+          "unit": 1
+        },
+        "requested": 11,
+        "seat": 0,
+        "skipped": 0,
+        "summary_changed": false,
+        "turn": 1,
+        "variant": "U-no-endpoints"
+      },
+      {
+        "attempts": [],
+        "changed_terminal_fields": [
+          "game",
+          "log",
+          "log_len",
+          "visible",
+          "without_notes"
+        ],
+        "decisions": 10,
+        "offset": 2,
+        "reason": "family",
+        "request": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "requested": 12,
+        "seat": 0,
+        "skipped": 2,
+        "summary_changed": false,
+        "turn": 2,
+        "variant": "U-without-Q"
+      },
+      {
+        "attempts": [
+          {
+            "action": {
+              "to": [
+                5,
+                9
+              ],
+              "type": "move",
+              "unit": 3
+            },
+            "error": null
+          }
+        ],
+        "changed_terminal_fields": [
+          "log"
+        ],
+        "decisions": 11,
+        "offset": 2,
+        "reason": "arrived",
+        "request": {
+          "to": [
+            5,
+            9
+          ],
+          "type": "move_to",
+          "unit": 3
+        },
+        "requested": 11,
+        "seat": 1,
+        "skipped": 0,
+        "summary_changed": false,
+        "turn": 1,
+        "variant": "U-no-endpoints"
+      },
+      {
+        "attempts": [],
+        "changed_terminal_fields": [
+          "game",
+          "log",
+          "log_len",
+          "visible",
+          "without_notes"
+        ],
+        "decisions": 10,
+        "offset": 5,
+        "reason": "family",
+        "request": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "requested": 13,
+        "seat": 1,
+        "skipped": 3,
+        "summary_changed": false,
+        "turn": 1,
+        "variant": "U-without-Q"
+      }
+    ],
+    "gameplay_sha256": "896573389cc4e27d999eeba4d5f396ff3f98b881ddd1689ad65d8852344cbaae",
+    "plan_sha256": "b0c2769685d1609416976e4a2695af36949fe1e499df0a2add2b3427e37a87d3",
+    "promotion": "HOLD",
+    "schema": "task29.replay-comparison/1",
+    "seats": [
+      0,
+      1
+    ],
+    "seed": 100123,
+    "turns": 3
+  },
+  "runs": [
+    {
+      "binary": "f1924b9fa99caf38c61c3738d9a455ed89e62483aa3fc6016c10ed6fe4f79a95",
+      "exit": 101,
+      "ledger": "a7170b963810c722e104bbad68ca475ec2dad771e6861fa1ecaf1d2b9df9bfbb",
+      "name": "causes-07",
+      "source": "d3d5f200b91ba4f35bd8c3b36323bd1003effd8b",
+      "starts": 4,
+      "stdout": "6b0c20b770267ec692946e3bf7065e00b74d26985edf5edd0f99bb5a6b5b7b8d"
+    },
+    {
+      "binary": "22cb074436fc3a5dc875e3fe90f34718bff9abf338818ba0e29135375588f7e7",
+      "exit": 0,
+      "ledger": "a7170b963810c722e104bbad68ca475ec2dad771e6861fa1ecaf1d2b9df9bfbb",
+      "name": "causes-08",
+      "source": "f597adb20732199d2f564d19f40c4d0fc22b3d07",
+      "starts": 4,
+      "stdout": "322e896a6f798fbd628eff59b4813bc2166ad2adadcedbf646b98281e4e214b5"
+    },
+    {
+      "binary": "6a548e32461c4d8a7585b96b4b7bef2e8de09e7ac09d6a6cd5417ab600ab8aeb",
+      "exit": 101,
+      "ledger": "a7170b963810c722e104bbad68ca475ec2dad771e6861fa1ecaf1d2b9df9bfbb",
+      "name": "causes-09",
+      "source": "dd860ed2336fb673776c89a3d07096a447164e03",
+      "starts": 4,
+      "stdout": "681af31a93bf9f72205df6d21ec0783f22ea675c6ffda237b6cc64ff8f365852"
+    },
+    {
+      "binary": "70a029be415c2ad48770f3d091008390f1dd08b6992f5d1b9785c56f9532132a",
+      "exit": 0,
+      "ledger": "a7170b963810c722e104bbad68ca475ec2dad771e6861fa1ecaf1d2b9df9bfbb",
+      "name": "causes-10",
+      "source": "7e451dfd4c66bd0d3ba5fea5c8ead891efae65cc",
+      "starts": 4,
+      "stdout": "70c978b678583b3d8dbe026dc2cb31c417c4748b36ce0928a40f6238b2fc3b11"
+    },
+    {
+      "binary": "f0b6a583c87905bac80d787ec0a026f96b069d0e81200f583484c03603f6a93e",
+      "exit": 0,
+      "ledger": "a7170b963810c722e104bbad68ca475ec2dad771e6861fa1ecaf1d2b9df9bfbb",
+      "name": "causes-11",
+      "source": "dc540a7cc3dd3eeeaa25058e3bc278931f9a5df2",
+      "starts": 4,
+      "stdout": "efa0861a342c656df295b35da998269765a144039ab2f40e2ad3051744b4e968"
+    },
+    {
+      "binary": "0d1946e2a0051dd2b6e355a5ad3175c1cafd28903a7dd8d03f1af4017bdfa15d",
+      "exit": 0,
+      "ledger": "9e832081babc8f8163938f795bf61cd8a27f5af2569c2b63e3e974442ee2ed06",
+      "name": "variants-debug-01",
+      "source": "abb3c570969cf5e1907a5a8ed8420fbee0806a01",
+      "starts": 1,
+      "stdout": "a647606581703e36056e721f8cf47dfa1535fef1f45f9125300ef8e7bf4990a9"
+    },
+    {
+      "binary": "e76327dd0914a519a78f2a1aeb92e4e7bd7a2414d8e8dba65dbee1c1ec27c396",
+      "exit": 0,
+      "ledger": "9e832081babc8f8163938f795bf61cd8a27f5af2569c2b63e3e974442ee2ed06",
+      "name": "variants-release-01",
+      "source": "abb3c570969cf5e1907a5a8ed8420fbee0806a01",
+      "starts": 1,
+      "stdout": "076dcb5dff1257a219a83ddb8a72ae83ad3ee0005ff10d61808ee79124c48946"
+    }
+  ],
+  "starts": 22
+}

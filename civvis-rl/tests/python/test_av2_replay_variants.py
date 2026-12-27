@@ -74,7 +74,12 @@ def log():
 
 
 def test_replay_mechanics_on_both_seats():
-    result = rv.analyze(rv.parse(log()))
+    rows = rv.parse(log())
+    result = rv.analyze(rows)
+    omitted = [[r["requested"]["item"]["unit"] for batch in row["batches"]
+                for r in batch["requests"] if r["reason"] == "family"]
+               for row in rows if row["variant"] == "U-without-Q"]
+    assert omitted == [["scout", "builder"], ["scout", "builder", "scout"]]
     assert result["cases"] == 40 and result["batches"] == 120
     assert [(r["seat"], r["variant"], r["turn"], r["offset"]) for r in result["changes"]] == [
         (0, "U-no-endpoints", 1, 2), (0, "U-without-Q", 2, 2),

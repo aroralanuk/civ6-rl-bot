@@ -1,0 +1,138 @@
+{
+  "batches": 120,
+  "cases": 40,
+  "changes": [
+    {
+      "attempts": [
+        {
+          "action": {
+            "to": [
+              15,
+              6
+            ],
+            "type": "move",
+            "unit": 1
+          },
+          "error": null
+        }
+      ],
+      "changed_terminal_fields": [
+        "log"
+      ],
+      "decisions": 11,
+      "offset": 2,
+      "reason": "arrived",
+      "request": {
+        "to": [
+          15,
+          6
+        ],
+        "type": "move_to",
+        "unit": 1
+      },
+      "requested": 11,
+      "seat": 0,
+      "skipped": 0,
+      "summary_changed": false,
+      "turn": 1,
+      "variant": "U-no-endpoints"
+    },
+    {
+      "attempts": [],
+      "changed_terminal_fields": [
+        "game",
+        "log",
+        "log_len",
+        "visible",
+        "without_notes"
+      ],
+      "decisions": 10,
+      "offset": 2,
+      "reason": "family",
+      "request": {
+        "city": 5,
+        "item": {
+          "unit": "scout"
+        },
+        "type": "produce"
+      },
+      "requested": 12,
+      "seat": 0,
+      "skipped": 2,
+      "summary_changed": false,
+      "turn": 2,
+      "variant": "U-without-Q"
+    },
+    {
+      "attempts": [
+        {
+          "action": {
+            "to": [
+              5,
+              9
+            ],
+            "type": "move",
+            "unit": 3
+          },
+          "error": null
+        }
+      ],
+      "changed_terminal_fields": [
+        "log"
+      ],
+      "decisions": 11,
+      "offset": 2,
+      "reason": "arrived",
+      "request": {
+        "to": [
+          5,
+          9
+        ],
+        "type": "move_to",
+        "unit": 3
+      },
+      "requested": 11,
+      "seat": 1,
+      "skipped": 0,
+      "summary_changed": false,
+      "turn": 1,
+      "variant": "U-no-endpoints"
+    },
+    {
+      "attempts": [],
+      "changed_terminal_fields": [
+        "game",
+        "log",
+        "log_len",
+        "visible",
+        "without_notes"
+      ],
+      "decisions": 10,
+      "offset": 5,
+      "reason": "family",
+      "request": {
+        "city": 5,
+        "item": {
+          "unit": "scout"
+        },
+        "type": "produce"
+      },
+      "requested": 13,
+      "seat": 1,
+      "skipped": 3,
+      "summary_changed": false,
+      "turn": 1,
+      "variant": "U-without-Q"
+    }
+  ],
+  "gameplay_sha256": "896573389cc4e27d999eeba4d5f396ff3f98b881ddd1689ad65d8852344cbaae",
+  "plan_sha256": "b0c2769685d1609416976e4a2695af36949fe1e499df0a2add2b3427e37a87d3",
+  "promotion": "HOLD",
+  "schema": "task29.replay-comparison/1",
+  "seats": [
+    0,
+    1
+  ],
+  "seed": 100123,
+  "turns": 3
+}
