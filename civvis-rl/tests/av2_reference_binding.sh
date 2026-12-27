@@ -44,6 +44,12 @@ check_plan() {
 check_plan > "$tmp/run"
 test "$(wc -l < "$tmp/run")" -eq 1
 grep -Ex '^[a-f0-9]{64}$' "$tmp/run"
+# Check the actual run.json bytes through the reporting reader before any
+# reservation. In particular this binds the M vocabulary, design and binary.
+"$lab" check-causes --root "$root" --workers 1 --format json > "$tmp/preview.json"
+printf '%s  %s\n' "$(cat "$tmp/run")" "$tmp/preview.json" | shasum -a 256 -c -
+python -O -m scripts.av2.causes --root "$root" --check-plan "$tmp/preview.json" "$lab" > "$tmp/checked"
+cmp "$tmp/run" "$tmp/checked"
 check_rejection() {
     local rc=0
     check_plan > "$tmp/out" 2> "$tmp/err" || rc=$?
