@@ -186,6 +186,23 @@ fn same_front_can_still_place_a_foundation() {
     };
     let unit = id("warrior");
     let with = id("settler");
+    // An omitted link does not change Fortify's preconditions or effect.
+    // It still matters for a later movement order involving the partner.
+    let mut linked = game.clone();
+    linked.apply(0, &Action::LinkUnits { unit, with }).unwrap();
+    let mut lineage = Lineage::default();
+    lineage.observe(&game, &linked, 0, 1);
+    let fortify = Action::Fortify { unit };
+    let fortify_inputs = links(&fortify, &linked, &game, &lineage, &Lineage::default(), 0);
+    let mut unlinked = game.clone();
+    for board in [&mut linked, &mut unlinked] {
+        board.apply(0, &fortify).unwrap();
+    }
+    let effect = |g: &civvis::game::Game| {
+        let u = &g.units[&unit];
+        (u.fortified, u.fortify_turns, u.moves_left)
+    };
+    assert_eq!(effect(&linked), effect(&unlinked));
     short.apply(0, &Action::LinkUnits { unit, with }).unwrap();
     short.units.get_mut(&with).unwrap().moves_left = 1.;
     for tile in short.map.tiles.values_mut() {
@@ -303,6 +320,37 @@ fn same_front_can_still_place_a_foundation() {
     assert_eq!(
         links(&buy, &rich, &vacant, &planned, &real, 0)["gold"],
         Some(3)
+    );
+    // A 25-gold gap survives a shared 60-gold debit. Both budgets
+    // start above the quote, only projection still covers it afterward.
+    let mut budgets = [Lineage::default(), Lineage::default()];
+    let mut boards = [vacant.clone(), vacant.clone()];
+    let cost = rich.purchase_quote(0, &buy).unwrap();
+    for g in &mut boards {
+        g.players[0].gold = cost + 35.;
+    }
+    let mut sources = Vec::new();
+    for (step, deltas) in [
+        (1, [25., 0.]),
+        (2, [-60., -60.]),
+        (3, [0., 1.]),
+        (4, [0., 24.]),
+        (5, [0., -10.]),
+    ] {
+        for ((g, ledger), delta) in boards.iter_mut().zip(&mut budgets).zip(deltas) {
+            let from = g.clone();
+            g.players[0].gold += delta;
+            ledger.observe(&from, g, 0, step);
+        }
+        let paired = links(&buy, &boards[0], &boards[1], &budgets[0], &budgets[1], 0);
+        sources.push(paired.get("gold").copied());
+    }
+    assert_eq!(
+        (sources, fortify_inputs.get("movement").copied()),
+        (
+            vec![None, Some(Some(1)), Some(None), None, Some(Some(5))],
+            None
+        )
     );
     let mut funded = rich.clone();
     funded.players[0].gold += 1.;
