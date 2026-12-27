@@ -3,8 +3,8 @@
 
 use civvis_ttm::lab::{
     handler,
-    protocol::{digest, BuildStamp, Split},
-    runner::{dispatch, init, Inputs},
+    protocol::Split,
+    runner::{check_causes, dispatch, init, Inputs},
     Result,
 };
 use std::{env, fs, path::PathBuf, process, thread};
@@ -43,30 +43,15 @@ fn run() -> Result<()> {
         println!("{}", Split::load_campaign(&root)?.commitment()?);
         return Ok(());
     }
-    // Exercise the same frozen inputs and plan factory as the parent and
-    // workers, before any reservation. Never enter dispatch in check mode.
-    if command == "check-causes" {
+    let check = command == "check-causes";
+    let command = if check {
         if worker.is_some() || workers != 1 {
             return Err("check-causes requires a single coordinator".into());
         }
-        let input = Inputs {
-            split: Split::load_campaign(&root)?,
-            protocol: serde_json::from_slice(&fs::read(root.join("protocol.json"))?)?,
-            root,
-            command: "causes".into(),
-            workers,
-        };
-        let build = BuildStamp::current()?;
-        build.validate()?;
-        input.protocol.validate()?;
-        let mut plans = handler(&input.command)?.require()?(&input)?;
-        if plans.len() != 1 {
-            return Err("expected one attribution plan".into());
-        }
-        let spec = input.resolve(build, plans.remove(0))?;
-        println!("{}", digest(&spec)?);
-        return Ok(());
-    }
+        "causes".into()
+    } else {
+        command
+    };
     handler(&command)?.require()?;
     let input = Inputs {
         split: Split::load_campaign(&root)?,
@@ -75,6 +60,10 @@ fn run() -> Result<()> {
         command,
         workers,
     };
+    if check {
+        println!("{}", check_causes(&input)?);
+        return Ok(());
+    }
     dispatch(input, worker)
 }
 
