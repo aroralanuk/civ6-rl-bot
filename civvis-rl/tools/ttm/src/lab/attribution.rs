@@ -1312,9 +1312,23 @@ fn purchase(a: &Action) -> bool {
 
 fn resources(g: &Game, seat: usize) -> Value {
     let p = &g.players[seat];
-    json!({"gold":p.gold,"faith":p.faith,"government":p.government,"cards":p.policies,
+    let mut value = json!({"gold":p.gold,"faith":p.faith,"government":p.government,"cards":p.policies,
         "strategic":p.strategic_resources,"routes":g.routes.len(),"titles":g.governor_titles_available(seat),
-        "war":g.at_war})
+        "war":g.at_war});
+    // Keep the original scalar counters. A reassignment spends no title,
+    // and two routes to different cities can have the same count.
+    if !p.governor_roster.is_empty() || !p.governors.is_empty() {
+        value["governor_roster"] = json!(p.governor_roster);
+        value["established"] = json!(p.governors);
+    }
+    if !g.routes.is_empty() {
+        value["trade_routes"] = json!(g.routes);
+    }
+    if p.anarchy_turns != 0 || p.pending_government.is_some() {
+        value["anarchy_turns"] = json!(p.anarchy_turns);
+        value["pending_government"] = json!(p.pending_government);
+    }
+    value
 }
 
 fn effect_state(g: &Game) -> Value {
