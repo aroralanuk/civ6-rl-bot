@@ -1504,6 +1504,52 @@ pub fn offered_labels(
     }
 }
 
+// Singleton automation changes who submits the forced end. A mandatory
+// capture choice can consume another learner order before that end.
+fn capped_end(source: trace::Source, action: &Action, offset: Option<u32>, limit: u32) -> bool {
+    matches!(
+        source,
+        trace::Source::AutoSingle
+            | trace::Source::Learner {
+                index: 0,
+                menu_len: 1
+            }
+    ) && *action == Action::EndTurn
+        && offset.is_some_and(|orders| orders >= limit)
+}
+
+#[cfg(test)]
+#[test]
+fn order_cap_counts_the_same_for_explicit_and_automatic_singletons() {
+    use trace::Source::{AutoSingle, Automatic, DeadSeat, Learner};
+    let singleton = Learner {
+        index: 0,
+        menu_len: 1,
+    };
+    for source in [AutoSingle, singleton] {
+        assert!(capped_end(source, &Action::EndTurn, Some(64), 64));
+        assert!(capped_end(source, &Action::EndTurn, Some(65), 64));
+        assert!(!capped_end(
+            source,
+            &Action::KeepCity { city: 1 },
+            Some(64),
+            64
+        ));
+        assert!(!capped_end(source, &Action::EndTurn, Some(63), 64));
+        assert!(!capped_end(source, &Action::EndTurn, Some(64), 128));
+    }
+    for source in [
+        Automatic,
+        DeadSeat,
+        Learner {
+            index: 0,
+            menu_len: 2,
+        },
+    ] {
+        assert!(!capped_end(source, &Action::EndTurn, Some(64), 64));
+    }
+}
+
 struct Audit<'a> {
     cfg: &'a EnvConfig,
     design: &'a Design,
@@ -1656,6 +1702,12 @@ impl<'a> Audit<'a> {
                     "applied"
                 }
                 .into();
+                self.caps += u64::from(capped_end(
+                    t.source,
+                    &t.action,
+                    t.order_offset,
+                    self.cfg.order_cap,
+                ));
                 if let trace::Source::Learner { index, menu_len } = t.source {
                     let s = choice.ok_or("missing choice diagnostics")?;
                     if u64::from(decision) != self.decisions
@@ -1705,11 +1757,6 @@ impl<'a> Audit<'a> {
                     self.decisions += 1;
                 } else {
                     record.source = Source::Automatic;
-                    self.caps += u64::from(
-                        t.source == trace::Source::AutoSingle
-                            && t.action == Action::EndTurn
-                            && record.order_offset >= self.cfg.order_cap,
-                    );
                 }
             } else {
                 record.source = Source::AiLog;
