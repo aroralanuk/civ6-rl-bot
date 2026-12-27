@@ -524,20 +524,20 @@ pub(super) fn sighting(before: &View, after: &View) -> bool {
     h.units
         .values()
         .any(|u| u.owner != seat && !g.units.contains_key(&u.id))
-        // The pinned collector can change its destination even when the
-        // original next movement remains legal. Compare the knowledge in
-        // the two player views, never tile changes on the hidden board.
-        || h.barb_camps.keys().any(|pos| !g.barb_camps.contains_key(pos))
-        || h.map.tiles.values().any(|tile| {
-            let prize = matches!(tile.improvement.as_deref(), Some("goody_hut" | "meteor_goody"));
-            (prize || tile.resource.is_some()) && g.map.get(tile.pos).is_none_or(|old| {
-                (prize && old.improvement != tile.improvement) || old.resource != tile.resource
-            })
-        })
         || h.cities.values().any(|c| {
             c.owner != seat
                 && (!g.cities.contains_key(&c.id)
                     || !g.player_visibility(seat).contains(&c.pos)
                         && h.player_visibility(seat).contains(&c.pos))
+        })
+        // The player view lists only live, visible camps. Its map also
+        // remembers objectives charted en route, which the village planner
+        // can pursue even after the unit moves out of sight.
+        || h.barb_camps.keys().any(|pos| !g.barb_camps.contains_key(pos))
+        || h.map.tiles.values().any(|tile| {
+            matches!(
+                tile.improvement.as_deref(),
+                Some("goody_hut" | "meteor_goody" | "barbarian_camp")
+            ) && g.map.get(tile.pos).and_then(|old| old.improvement) != tile.improvement
         })
 }

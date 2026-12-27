@@ -708,7 +708,7 @@ fn empty_duplicate_refused_and_masked_requests_are_bounded() {
 fn a_sighting_or_changed_owner_invalidates_the_suffix_and_replans() {
     let g = board(A);
     let unit = warrior(&g, 0);
-    check_new_objective(g.clone(), unit);
+    check_tile_sightings(g.clone(), unit);
     let a = Action::Fortify { unit };
     let b = Action::Research {
         tech: g.available_techs(0)[0],
@@ -772,61 +772,72 @@ fn a_sighting_or_changed_owner_invalidates_the_suffix_and_replans() {
     }
 }
 
-fn check_new_objective(mut g: Game, unit: u32) {
-    // Use the same board and reveal a reachable tile through real movement.
-    // Its improvement is the sole difference between treatment and control.
-    g.set_fog_memory(true);
-    g.units.get_mut(&unit).unwrap().moves_left = 6.0;
-    for t in g.map.tiles.values_mut() {
-        t.improvement = None;
-        t.resource = None;
-        t.road = 2;
+fn check_tile_sightings(mut g: Game, unit: u32) {
+    // A road leaves the warrior a move after cresting the hill. The hill
+    // hides the next tile, and no other unit or city can reveal it.
+    let (from, hill, site) = ((4, 4), (4, 5), (4, 6));
+    g.units.retain(|id, _| *id == unit);
+    g.units.get_mut(&unit).unwrap().pos = from;
+    let mut g = g.player_decision_view(0); // Rebuild occupancy.
+    g.players[0].remembered_tiles.forget_all();
+    for tile in g.map.tiles.values_mut() {
+        *tile = civvis::world::Tile::new(tile.pos);
+        tile.terrain = Name::new("plains");
+        tile.hills = tile.pos == hill;
+        tile.road = u8::from(tile.pos == from || tile.pos == hill);
     }
-    g.barb_camps.clear();
-    let visible = g.player_visibility(0);
-    let (step, follow, site) = g.legal_actions(0).into_iter().find_map(|step| {
-        if !matches!(step, Action::Move { unit: id, .. } if id == unit) { return None; }
+    g.players[0].explored = g.player_visibility(0).into();
+    let initial = View::observe(&g, 0);
+    assert!(!initial.game().player_can_see(0, site));
+    let climb = Action::Move { unit, to: hill };
+    let fortify = Action::Fortify { unit };
+    let collect = Action::Move { unit, to: site };
+    for kind in [
+        None,
+        Some("goody_hut"),
+        Some("meteor_goody"),
+        Some("barbarian_camp"),
+    ] {
         let mut trial = g.clone();
-        trial.apply(0, &step).ok()?;
-        let now = trial.player_visibility(0);
-        let site = trial.reachable(unit).into_iter().find(|pos|
-            !visible.contains(pos) && now.contains(pos) && trial.unit_ids_at(*pos).is_empty())?;
-        let follow = trial.legal_actions(0).into_iter().find(|a|
-            matches!(a, Action::Move { unit: id, to } if *id == unit && visible.contains(to) && *to != g.units[&unit].pos))?;
-        Some((step, follow, site))
-    }).expect("movement revealing an empty reachable tile");
-    for kind in [None, Some("goody_hut"), Some("meteor_goody")] {
-        let mut game = g.clone();
-        game.map.tiles.get_mut(&site).unwrap().improvement = kind.map(Name::new);
+        trial.map.tiles.get_mut(&site).unwrap().improvement = kind.map(Name::new);
+        if kind == Some("barbarian_camp") {
+            trial.barb_camps.insert(site, 0);
+        }
         let mut s = Script::new(
-            game,
-            vec![vec![step.clone()], vec![follow.clone(), Action::EndTurn]],
+            trial,
+            vec![
+                vec![climb.clone()],
+                vec![fortify.clone(), collect.clone(), Action::EndTurn],
+            ],
         );
-        let mut calls = 0;
-        let r = teacher(1)
-            .observed_turn(&mut s, |_, v| {
-                calls += 1;
-                let seen = v.game().map.get(site).unwrap().improvement;
-                if calls == 1 {
-                    assert!(seen.is_none());
-                    Frame::ordinary([step.clone(), follow.clone(), Action::EndTurn])
-                } else {
-                    assert_eq!(seen.as_deref(), kind);
-                    assert!(v.game().reachable(unit).contains(&site));
-                    Frame::ordinary([Action::EndTurn])
+        assert_eq!(s.offer().unwrap().view.digest(), initial.digest());
+        let report = teacher(1)
+            .observed_turn(&mut s, |_, view| {
+                let v = view.game();
+                if v.units[&unit].pos == from {
+                    return Frame::ordinary([climb.clone(), fortify.clone()]);
                 }
+                assert_eq!(v.units.len(), 1);
+                assert!(v.cities.is_empty());
+                assert_eq!(v.units[&unit].pos, hill);
+                assert!(v.player_can_see(0, site) && v.can_move(unit, site));
+                assert!(v.map.tiles[&site].improvement.is_some());
+                Frame::ordinary([collect.clone()])
             })
             .unwrap();
+        assert!(s.game.players[0].explored.contains(&site));
         if kind.is_some() {
-            assert_eq!(s.taken, [step.clone(), Action::EndTurn], "{r:?}");
-            assert_eq!((calls, r.cancelled, r.ledger[0].status), (2, 2, "sighting"));
+            assert_eq!(report.ledger[0].status, "sighting", "{kind:?} {report:?}");
+            assert_eq!(report.ledger[1].status, "cancelled");
+            assert_eq!((report.plans, report.cancelled), (2, 1));
+            assert_eq!(report.attempts[1].selection.plan, 2);
+            assert_eq!(s.taken, [climb.clone(), collect.clone(), Action::EndTurn]);
         } else {
             assert_eq!(
-                s.taken,
-                [step.clone(), follow.clone(), Action::EndTurn],
-                "{r:?}"
+                (report.plans, report.rollbacks, report.cancelled),
+                (1, 0, 0)
             );
-            assert_eq!(calls, 1);
+            assert_eq!(s.taken, [climb.clone(), fortify.clone(), Action::EndTurn]);
         }
     }
 }
