@@ -1,0 +1,1036 @@
+{
+  "aligned": {
+    "boundaries": [
+      {
+        "first_difference": {
+          "U": {
+            "game": null,
+            "log": 1
+          },
+          "U-no-endpoints": {
+            "game": null,
+            "log": null
+          },
+          "U-without-Q": {
+            "game": 3,
+            "log": 1
+          }
+        },
+        "seat": 0,
+        "variant": "M"
+      },
+      {
+        "first_difference": {
+          "U": {
+            "game": null,
+            "log": 1
+          },
+          "U-no-endpoints": {
+            "game": null,
+            "log": null
+          },
+          "U-without-Q": {
+            "game": 3,
+            "log": 1
+          }
+        },
+        "seat": 0,
+        "variant": "F"
+      },
+      {
+        "first_difference": {
+          "U": {
+            "game": 1,
+            "log": 1
+          },
+          "U-no-endpoints": {
+            "game": 1,
+            "log": 1
+          },
+          "U-without-Q": {
+            "game": 1,
+            "log": 1
+          }
+        },
+        "seat": 0,
+        "variant": "F-V-2-checkpoint"
+      },
+      {
+        "first_difference": {
+          "U": {
+            "game": 1,
+            "log": 1
+          },
+          "U-no-endpoints": {
+            "game": 1,
+            "log": 1
+          },
+          "U-without-Q": {
+            "game": 1,
+            "log": 1
+          }
+        },
+        "seat": 0,
+        "variant": "F-V-0-checkpoint"
+      },
+      {
+        "first_difference": {
+          "U": {
+            "game": 1,
+            "log": 1
+          },
+          "U-no-endpoints": {
+            "game": 1,
+            "log": 1
+          },
+          "U-without-Q": {
+            "game": 1,
+            "log": 1
+          }
+        },
+        "seat": 0,
+        "variant": "F-R-2-checkpoint"
+      },
+      {
+        "first_difference": {
+          "U": {
+            "game": 1,
+            "log": 1
+          },
+          "U-no-endpoints": {
+            "game": 1,
+            "log": 1
+          },
+          "U-without-Q": {
+            "game": 1,
+            "log": 1
+          }
+        },
+        "seat": 0,
+        "variant": "F-R-0-checkpoint"
+      },
+      {
+        "first_difference": {
+          "U": {
+            "game": null,
+            "log": 2
+          },
+          "U-no-endpoints": {
+            "game": null,
+            "log": null
+          },
+          "U-without-Q": {
+            "game": 2,
+            "log": 2
+          }
+        },
+        "seat": 1,
+        "variant": "M"
+      },
+      {
+        "first_difference": {
+          "U": {
+            "game": null,
+            "log": 2
+          },
+          "U-no-endpoints": {
+            "game": null,
+            "log": null
+          },
+          "U-without-Q": {
+            "game": 2,
+            "log": 2
+          }
+        },
+        "seat": 1,
+        "variant": "F"
+      },
+      {
+        "first_difference": {
+          "U": {
+            "game": 6,
+            "log": 2
+          },
+          "U-no-endpoints": {
+            "game": 6,
+            "log": 6
+          },
+          "U-without-Q": {
+            "game": 2,
+            "log": 2
+          }
+        },
+        "seat": 1,
+        "variant": "F-V-2-checkpoint"
+      },
+      {
+        "first_difference": {
+          "U": {
+            "game": 2,
+            "log": 2
+          },
+          "U-no-endpoints": {
+            "game": 2,
+            "log": 2
+          },
+          "U-without-Q": {
+            "game": 2,
+            "log": 2
+          }
+        },
+        "seat": 1,
+        "variant": "F-V-0-checkpoint"
+      },
+      {
+        "first_difference": {
+          "U": {
+            "game": 6,
+            "log": 2
+          },
+          "U-no-endpoints": {
+            "game": 6,
+            "log": 6
+          },
+          "U-without-Q": {
+            "game": 2,
+            "log": 2
+          }
+        },
+        "seat": 1,
+        "variant": "F-R-2-checkpoint"
+      },
+      {
+        "first_difference": {
+          "U": {
+            "game": 2,
+            "log": 2
+          },
+          "U-no-endpoints": {
+            "game": 2,
+            "log": 2
+          },
+          "U-without-Q": {
+            "game": 2,
+            "log": 2
+          }
+        },
+        "seat": 1,
+        "variant": "F-R-0-checkpoint"
+      }
+    ],
+    "native_matches": 36,
+    "residual": [
+      {
+        "decision": 3,
+        "game": "fnv1a64:4a650927b6489061",
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "to": [
+                15,
+                6
+              ],
+              "type": "move_to",
+              "unit": 1
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "arrival"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                6
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                15,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          }
+        ],
+        "legacy": {
+          "to": [
+            16,
+            6
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "legacy_summary": {
+          "cities": [
+            1,
+            1
+          ],
+          "power": [
+            20.0,
+            20.0
+          ],
+          "score": [
+            7,
+            16
+          ],
+          "turn": 4,
+          "verdict": 2,
+          "winner": null
+        },
+        "log": "fnv1a64:b19ad79f15d16ac2",
+        "mechanism": "arrival_replan",
+        "menu_count": 8,
+        "menu_sha256": "d9289ffef7508bd41578677ce37b37afc5c215d193111bf47273be8dc924d861",
+        "observed": {
+          "to": [
+            15,
+            5
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "observed_summary": {
+          "cities": [
+            1,
+            1
+          ],
+          "power": [
+            14.0,
+            20.0
+          ],
+          "score": [
+            7,
+            16
+          ],
+          "turn": 4,
+          "verdict": 2,
+          "winner": null
+        },
+        "seat": 0,
+        "turn": 1
+      },
+      {
+        "decision": 9,
+        "game": "fnv1a64:642c040a62ff5905",
+        "ledger": [
+          {
+            "action": {
+              "to": [
+                3,
+                10
+              ],
+              "type": "move",
+              "unit": 4
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "reversal"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                3,
+                10
+              ],
+              "type": "move",
+              "unit": 4
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 4,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "legacy": {
+          "to": [
+            3,
+            10
+          ],
+          "type": "move",
+          "unit": 4
+        },
+        "legacy_summary": {
+          "cities": [
+            1,
+            1
+          ],
+          "power": [
+            20.0,
+            20.0
+          ],
+          "score": [
+            10,
+            7
+          ],
+          "turn": 4,
+          "verdict": 2,
+          "winner": null
+        },
+        "log": "fnv1a64:bbe93500df1d0aed",
+        "mechanism": "reversal_watch",
+        "menu_count": 12,
+        "menu_sha256": "0a36c7f1acd0ff584d952f8d7ff4dd00ab7f866ed38052bc2f1231f98f35aebf",
+        "observed": {
+          "type": "end_turn"
+        },
+        "observed_summary": {
+          "cities": [
+            1,
+            1
+          ],
+          "power": [
+            20.0,
+            20.0
+          ],
+          "score": [
+            10,
+            7
+          ],
+          "turn": 4,
+          "verdict": 2,
+          "winner": null
+        },
+        "seat": 1,
+        "turn": 3
+      }
+    ]
+  },
+  "fixture_sha256": "d66bcb91898cae68eb55a83e414a271fdf5ef1fd4a63b80dda9519e3f00212ec",
+  "matches": [
+    {
+      "decisions": 13,
+      "seat": 0,
+      "terminal": {
+        "game": "fnv1a64:919481cc275ed10a",
+        "log": "fnv1a64:14c3086b3e0bbe7c",
+        "visible": "afd7e0b5a9fe9d17f9c39e4a2215716ed50d7af5bb044a16c9efd5e2b36814cc"
+      }
+    },
+    {
+      "decisions": 10,
+      "seat": 1,
+      "terminal": {
+        "game": "fnv1a64:e0b590211e1fccae",
+        "log": "fnv1a64:2f64e46e2574792f",
+        "visible": "7f72349f1ca2f53a91a677738d56b1d2cba4abc0128452abcf4e79df48e8a0fd"
+      }
+    }
+  ],
+  "menu_fingerprint": "06b497f541322443655f132f3ecf0aeeec5105a77e2a97d2f6672830bb0091e1",
+  "native_planner": {
+    "commits": [
+      0,
+      0,
+      0
+    ],
+    "decisions": 10,
+    "plans": [
+      2,
+      1,
+      2
+    ],
+    "scout": [
+      1
+    ]
+  },
+  "old": {
+    "commits": [
+      0,
+      1,
+      0
+    ],
+    "decisions": 10,
+    "plans": [
+      2,
+      1,
+      2
+    ],
+    "scout": [
+      2
+    ]
+  },
+  "opening": "ca76308d81b83efd413ded7e3e1e8f1584967c323761f57bab03d568c5b3250c",
+  "probe": [
+    {
+      "V": [
+        {
+          "type": "found_city",
+          "unit": 3
+        },
+        {
+          "to": [
+            3,
+            10
+          ],
+          "type": "move",
+          "unit": 4
+        },
+        {
+          "type": "end_turn"
+        }
+      ],
+      "after": 3,
+      "game": "162d988732cf75c7",
+      "log": "9ac341d3f6f5c556",
+      "native": [
+        {
+          "type": "found_city",
+          "unit": 3
+        },
+        {
+          "to": [
+            3,
+            10
+          ],
+          "type": "move",
+          "unit": 4
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "type": "end_turn"
+        }
+      ],
+      "ordinary": [
+        {
+          "type": "found_city",
+          "unit": 3
+        },
+        {
+          "to": [
+            3,
+            10
+          ],
+          "type": "move",
+          "unit": 4
+        },
+        {
+          "type": "end_turn"
+        }
+      ],
+      "production": [],
+      "view": "a92b614c4a4b9786206c1bf5daf3c7dcebac42ec6ff9d84b12464b824a28ab8c"
+    },
+    {
+      "V": [
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "to": [
+            3,
+            10
+          ],
+          "type": "move",
+          "unit": 4
+        },
+        {
+          "type": "end_turn"
+        }
+      ],
+      "after": 4,
+      "game": "33823956fa199df7",
+      "log": "09c96b94a7643e34",
+      "native": [
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "to": [
+            3,
+            10
+          ],
+          "type": "move",
+          "unit": 4
+        },
+        {
+          "type": "end_turn"
+        }
+      ],
+      "ordinary": [
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "to": [
+            3,
+            10
+          ],
+          "type": "move",
+          "unit": 4
+        },
+        {
+          "type": "end_turn"
+        }
+      ],
+      "production": [
+        {
+          "city": 5,
+          "item": {
+            "unit": "builder"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "slinger"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "warrior"
+          },
+          "type": "produce"
+        }
+      ],
+      "view": "c278add0a224d6844f28402468c2649cea16bf1efbafddbddafa6d07b6cfb0db"
+    },
+    {
+      "V": [
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "type": "end_turn"
+        }
+      ],
+      "after": 5,
+      "game": "c961f45f51319e63",
+      "log": "ddf8cec19a311c44",
+      "native": [
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "type": "end_turn"
+        }
+      ],
+      "ordinary": [
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "type": "end_turn"
+        }
+      ],
+      "production": [
+        {
+          "city": 5,
+          "item": {
+            "unit": "builder"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "slinger"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "warrior"
+          },
+          "type": "produce"
+        }
+      ],
+      "view": "78ad6a8d13b1378d0c69fce9c4b7d390446878a6ccd159358d87e3587df9f8a6"
+    }
+  ],
+  "promotion": "HOLD",
+  "revised": {
+    "commits": [
+      1,
+      1,
+      0
+    ],
+    "decisions": 10,
+    "plans": [
+      3,
+      1,
+      2
+    ],
+    "scout": [
+      1
+    ]
+  },
+  "runs": [
+    {
+      "attempt": "founding-01",
+      "binary": "d4b1a068a8dd0c2c9298abe021ced1e7092877f5da600af70e362770e1a5aeda",
+      "exit": 101,
+      "ledger": "f57c2116802e58bd5f9bce9de30475a27a0084be32f7744cf2ff7ccc105e43d4",
+      "source": "cffab1745442fd7e80e9d4e2ea61fd2670bbe8b3",
+      "starts": 1,
+      "stdout": "461634136a9433356b0163a301293b98a9debb02fef96e2270f52c33bf2d10f6",
+      "test": "av2_replay"
+    },
+    {
+      "attempt": "founding-02",
+      "binary": "179abbcf6ab51fbadbb45e0f49123a662e39447b14747bea61e3175100476f46",
+      "exit": 101,
+      "ledger": "f57c2116802e58bd5f9bce9de30475a27a0084be32f7744cf2ff7ccc105e43d4",
+      "source": "35b2514973726be6cf980b2e4043d0662f75f445",
+      "starts": 1,
+      "stdout": "722c5d28cc945dc2e4dcaaa6e5670be453b0da16beaad3899ce521688ea2b5e9",
+      "test": "av2_replay"
+    },
+    {
+      "attempt": "founding-03",
+      "binary": "a3545ff276eeda70125d5e62e1c6125072b4abd89e8929ae978620719aed8171",
+      "exit": 0,
+      "ledger": "f57c2116802e58bd5f9bce9de30475a27a0084be32f7744cf2ff7ccc105e43d4",
+      "source": "5758d373e10761f85f429d33e51598472d0555ba",
+      "starts": 1,
+      "stdout": "c9bdc85a6b802e45b340f0e0a2f87c07ab2f2a3a55311e1412d740d6e09bfbdc",
+      "test": "av2_replay"
+    },
+    {
+      "attempt": "matched-03",
+      "binary": "5b4fbb3b665027307a8f037030fdb99b8eb4230e223ef09db80a023b5efdb697",
+      "exit": 0,
+      "ledger": "7883700d6c20225565f7073be9f95f8b1486d124d9ef90d6086eed5ecb203274",
+      "source": "5758d373e10761f85f429d33e51598472d0555ba",
+      "starts": 24,
+      "stdout": "d71e989d062616cb741b09ae84a280e5f14f80f6288caa4073371a6193132e58",
+      "test": "av2_menu_trials"
+    },
+    {
+      "attempt": "executor-03",
+      "binary": "4a81a5c5ffbc33e872dfd0af5fd82af321380f05435da969d3e4b3b30dd972e7",
+      "exit": 0,
+      "ledger": "a6192dadb419dc58eb4e3012ee7e2b86079c030d135bbf2bd564d3f29e61dbe6",
+      "source": "792ca56172be540010aa966a4f07fe15a2631a00",
+      "starts": 22,
+      "stdout": "4012647a1d81db847e0c7052c3f5903856a6283886896b957037d48b47050938",
+      "test": "av2_executor"
+    },
+    {
+      "attempt": "founding-release-01",
+      "binary": "6a4607a1374910faf77d760e05f0c1cee545e42e0d609474cfdcfc76a8d38bf0",
+      "exit": 0,
+      "ledger": "f57c2116802e58bd5f9bce9de30475a27a0084be32f7744cf2ff7ccc105e43d4",
+      "source": "792ca56172be540010aa966a4f07fe15a2631a00",
+      "starts": 1,
+      "stdout": "a41988caadea023e14497499ee5971c1b6adf2fdbd40b60918118f1e7bba0255",
+      "test": "av2_replay"
+    },
+    {
+      "attempt": "founding-release-01",
+      "binary": "dfe07d3445977a7dbe08e32dd3474dbcef6348f05a40ee9813c1ac95509b3ef8",
+      "exit": 0,
+      "ledger": "7883700d6c20225565f7073be9f95f8b1486d124d9ef90d6086eed5ecb203274",
+      "source": "792ca56172be540010aa966a4f07fe15a2631a00",
+      "starts": 24,
+      "stdout": "66137befe544e5d77d8b61e76effccf4ad8d809b2e9d50577e75e983ddb97e32",
+      "test": "av2_menu_trials"
+    },
+    {
+      "attempt": "founding-release-01",
+      "binary": "5aa5151f74b13c34f17768a576cb0f0356babbf875ee1237a27dac75a032f3bc",
+      "exit": 0,
+      "ledger": "712a01fe7fc7ccf7f5409684c5d6b4acb06c95e92b996204e11c80f20a1c11a0",
+      "source": "792ca56172be540010aa966a4f07fe15a2631a00",
+      "starts": 12,
+      "stdout": "6201801372c2ee73e36e1169da0a8889b2e91c82eaad990bde3f8e2516e5e32a",
+      "test": "av2_opening"
+    }
+  ],
+  "schema": "av2.founding/1",
+  "scope": "engineering",
+  "split": {
+    "decision": 5,
+    "left": {
+      "action": {
+        "type": "end_turn"
+      },
+      "before": {
+        "game": "fnv1a64:c961f45f51319e63",
+        "log": "fnv1a64:ddf8cec19a311c44",
+        "visible": "47504610eb7f2914fd994d7adb7216c34d893dd2681fc8ae910efe0eac738bd0"
+      },
+      "index": 0,
+      "menu": [
+        {
+          "type": "end_turn"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "builder"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "slinger"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "warrior"
+          },
+          "type": "produce"
+        }
+      ],
+      "plan": 2,
+      "proposal": [
+        {
+          "action": {
+            "type": "found_city",
+            "unit": 3
+          },
+          "offset": 0,
+          "plan": 2,
+          "status": "exact"
+        },
+        {
+          "action": {
+            "to": [
+              3,
+              10
+            ],
+            "type": "move",
+            "unit": 4
+          },
+          "offset": 1,
+          "plan": 2,
+          "status": "exact"
+        },
+        {
+          "action": {
+            "type": "end_turn"
+          },
+          "offset": 2,
+          "plan": 2,
+          "status": "closing_player_changed"
+        }
+      ],
+      "refused": false,
+      "source": "learner_attempt",
+      "turn": 1
+    },
+    "relation": "different_choice",
+    "right": {
+      "action": {
+        "city": 5,
+        "item": {
+          "unit": "scout"
+        },
+        "type": "produce"
+      },
+      "before": {
+        "game": "fnv1a64:c961f45f51319e63",
+        "log": "fnv1a64:ddf8cec19a311c44",
+        "visible": "47504610eb7f2914fd994d7adb7216c34d893dd2681fc8ae910efe0eac738bd0"
+      },
+      "index": 2,
+      "menu": [
+        {
+          "type": "end_turn"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "builder"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "slinger"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "warrior"
+          },
+          "type": "produce"
+        }
+      ],
+      "plan": 3,
+      "proposal": [
+        {
+          "action": {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "offset": 0,
+          "plan": 3,
+          "status": "exact"
+        },
+        {
+          "action": {
+            "type": "end_turn"
+          },
+          "offset": 1,
+          "plan": 3,
+          "status": "exact"
+        }
+      ],
+      "refused": false,
+      "source": "learner_attempt",
+      "turn": 1
+    }
+  },
+  "starts": 86,
+  "terminal_summary": {
+    "cities": [
+      1,
+      1
+    ],
+    "power": [
+      20.0,
+      20.0
+    ],
+    "score": [
+      10,
+      7
+    ],
+    "turn": 4,
+    "verdict": 2,
+    "winner": null
+  },
+  "unchanged_histories": 11,
+  "unchanged_summaries": 12
+}
