@@ -383,6 +383,12 @@ fn resolve_plans(input: &Inputs) -> Result<BTreeMap<String, (RunSpec, Run)>> {
 
 /// Resolve the exact digest a subsequent Task 27 dispatch would publish.
 pub fn check_causes(input: &Inputs) -> Result<String> {
+    digest(&causes_spec(input)?)
+}
+
+/// Return the same manifest the coordinator would publish as run.json.
+/// Keep the callback private and never invoke it during a preview.
+pub fn causes_spec(input: &Inputs) -> Result<RunSpec> {
     if input.command != "causes" || input.workers != 1 {
         return Err("expected single-worker attribution".into());
     }
@@ -390,8 +396,9 @@ pub fn check_causes(input: &Inputs) -> Result<String> {
     if runs.len() != 1 {
         return Err("expected one attribution plan".into());
     }
-    runs.into_keys()
+    runs.into_values()
         .next()
+        .map(|(spec, _)| spec)
         .ok_or_else(|| "missing attribution plan".into())
 }
 

@@ -1453,6 +1453,32 @@ def bind(root):
     return sha(path)
 
 
+def fresh_inputs(root):
+    binding, *_ = evidence(root)
+    require(read(root / BINDING) == binding and not (root / "causes").exists(),
+            "a fresh, bound campaign is required")
+    return binding
+
+
+def bound_run(root, path, run, binding):
+    """Apply identical manifest checks before reservation and after dispatch."""
+    protocol = read(root / "protocol.json")
+    spec = run_spec(path, run, "M", binding["split.json"], inputs=binding, protocol=digest(protocol))
+    require(spec["build"]["rules_fingerprint"] == protocol["initializer"]["rules_fingerprint"],
+            "rules mismatch")
+    return spec
+
+
+def check_plan(root, path, binary):
+    """Read a Rust preview. No reservation, simulated game or release clearance."""
+    binding = fresh_inputs(root)
+    inputs = {**binding, BINDING: sha(root / BINDING)}
+    run = sha(path)
+    spec = bound_run(root, path, run, inputs)
+    require(spec["build"]["binary_sha256"] == sha(binary), "preview belongs to another executable")
+    return run
+
+
 def report_text(matrix):
     fog = matrix["modes"]["fog"]
     verdict = "matches" if matrix["hypothesis"]["aggregate_matches"] else "differs from"
@@ -1557,10 +1583,7 @@ def report(root, witness=None):
     require(len(runs) == 1 and re.fullmatch("[a-f0-9]{64}", runs[0].name), "expected one complete M run")
     directory = runs[0]
     run = directory.name
-    spec = run_spec(directory / "run.json", run, "M", binding["split.json"], inputs=binding,
-                    protocol=digest(read(root / "protocol.json")))
-    require(spec["build"]["rules_fingerprint"] ==
-            read(root / "protocol.json")["initializer"]["rules_fingerprint"], "rules mismatch")
+    spec = bound_run(root, directory / "run.json", run, binding)
     if witness is None:
         require(all(not (dest / name).exists() for name in OUTPUTS), "refusing to overwrite evidence")
     modes = {"full":Counter(), "fog":Counter()}
@@ -1636,6 +1659,8 @@ def main():
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--reference-check", action="store_true", help="list blockers before binding, without writes")
     actions.add_argument("--bind", action="store_true")
+    actions.add_argument("--check-plan", nargs=2, type=Path, metavar=("RUN_JSON", "BINARY"),
+                         help="check the exact v2lab check-causes --format json preview without dispatch")
     actions.add_argument("--witness", nargs=3, metavar=("SEED", "SEAT", "MODE"))
     actions.add_argument("--schedule", action="store_true", help="project a fresh one-worker run only")
     args = parser.parse_args()
@@ -1646,10 +1671,10 @@ def main():
             raise SystemExit(2)
     elif args.bind:
         print(bind(args.root))
+    elif args.check_plan:
+        print(check_plan(args.root, *args.check_plan))
     elif args.schedule:
-        binding, *_ = evidence(args.root)
-        require(read(args.root / BINDING) == binding and not (args.root / "causes").exists(),
-                "a fresh, bound campaign is required")
+        fresh_inputs(args.root)
         for start in schedule():
             print(compact(start).decode())
     else:
