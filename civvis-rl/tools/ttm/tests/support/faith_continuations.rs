@@ -1,4 +1,4 @@
-//! Same public start and scripted V proposal in every cell. Only the table
+//! Same public start and scripted proposal in every cell. Only the table
 //! knows which offer is removed or whether to inject the one refusal.
 //! These are counterfactuals on a staged fixture, never learner samples.
 use super::{
@@ -8,6 +8,7 @@ use civvis::game::{Action, Game};
 use civvis::name::Name;
 use civvis::Pos;
 use civvis_env::plugin::{DecisionCtx, MenuOutcome, TurnState};
+use civvis_ttm::lab::executor::legacy_control;
 use civvis_ttm::lab::supplements::Offers;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -23,6 +24,7 @@ struct Market {
     faith: Faith,
     allow_gold: bool,
     city: u32,
+    decisions: Vec<(String, Vec<Action>, Vec<Action>)>,
 }
 
 fn buy(city: u32, currency: &str) -> Action {
@@ -41,6 +43,28 @@ fn adoption() -> Action {
 }
 
 impl Market {
+    fn new(initial: &Game, city: u32, faith: Faith, allow_gold: bool) -> Self {
+        let mut script = Script::new(initial.clone(), vec![]);
+        if faith == Faith::Refused {
+            script.update = |g, a| {
+                matches!(a, Action::Buy { currency, .. } if currency == "faith") || apply(g, a)
+            };
+        }
+        let mut market = Self {
+            script,
+            faith,
+            allow_gold,
+            city,
+            turn: TurnState {
+                turn: initial.turn,
+                ..Default::default()
+            },
+            decisions: Vec::new(),
+        };
+        market.refresh();
+        market
+    }
+
     fn refresh(&mut self) {
         let Some(pending) = self.script.pending.as_mut() else {
             return;
@@ -85,6 +109,8 @@ impl Table for Market {
         let player = &before.view.game().players[0];
         let (gold, faith) = (player.gold, player.faith);
         let digest = before.view.digest();
+        let decision = (digest.clone(), before.menu.clone(), before.refused.clone());
+        self.decisions.push(decision);
         let feedback = self.script.step(choice)?;
         self.turn.orders += 1;
         if feedback.refused {
@@ -143,31 +169,49 @@ fn plan(view: &View, city: u32, hill: Pos) -> Frame {
     Frame::ordinary(actions)
 }
 
-pub(super) fn verify(initial: &Game, city: u32, hill: Pos) {
+pub(super) fn verify(initial: &Game, city: u32, hill: Pos, predicted: u32) {
+    // As in L, take the predicted birth from the independent successful
+    // order log, even in branches where the purchase will fail. V instead
+    // plans with an opaque handle on its own view and binds an actual birth.
+    let orders = [
+        adoption(),
+        buy(city, "faith"),
+        Action::Move {
+            unit: predicted,
+            to: hill,
+        },
+        Action::EndTurn,
+    ];
     for faith in [Faith::Offered, Faith::Omitted, Faith::Refused] {
         for allow_gold in [false, true] {
+            let mut legacy = Market::new(initial, city, faith, allow_gold);
+            let control = legacy_control(&mut legacy, &orders).unwrap();
+            assert_eq!(control.plans, 1);
+            assert_eq!(control.ledger.len(), orders.len());
+            for (record, order) in control.ledger.iter().zip(&orders) {
+                assert_eq!(&record.action, order);
+            }
+            let missing = faith != Faith::Offered;
+            let movement = control.ledger[2].status;
+            assert_eq!(movement, if missing { "unoffered" } else { "applied" });
             for extra in [0, 1] {
-                let mut script = Script::new(initial.clone(), vec![]);
-                if faith == Faith::Refused {
-                    script.update = |g, a| {
-                        matches!(a, Action::Buy { currency, .. } if currency == "faith")
-                            || apply(g, a)
-                    };
-                }
-                let mut market = Market {
-                    script,
-                    faith,
-                    allow_gold,
-                    city,
-                    turn: TurnState {
-                        turn: initial.turn,
-                        ..Default::default()
-                    },
-                };
-                market.refresh();
+                let mut market = Market::new(initial, city, faith, allow_gold);
                 let report = teacher(extra)
                     .observed_turn(&mut market, |_, v| plan(v, city, hill))
                     .unwrap();
+                // Compare the entire original proposal modulo the projected ID.
+                assert_eq!(report.original_requests, 4);
+                for (i, request) in report.ledger[..4].iter().enumerate() {
+                    if i == 2 {
+                        assert!(matches!(request.action, Action::Move{unit, to}
+                            if unit != predicted && to == hill));
+                        if missing {
+                            assert_eq!(request.status, "cancelled");
+                        }
+                    } else {
+                        assert_eq!(request.action, orders[i]);
+                    }
+                }
                 let mut expected = vec![adoption()];
                 if faith != Faith::Omitted {
                     expected.push(buy(city, "faith"));
@@ -199,6 +243,22 @@ pub(super) fn verify(initial: &Game, city: u32, hill: Pos) {
                 }
                 expected.push(Action::EndTurn);
                 assert_eq!(market.script.taken, expected);
+                // Include the decision at which a gold order replaces L's
+                // EndTurn. Any earlier offer, refusal or view drift would
+                // confound the interpretation of a successful recovery.
+                assert!(market.decisions.starts_with(&legacy.decisions));
+                if recovered {
+                    let split = legacy.decisions.len() - 1;
+                    assert_eq!(legacy.script.taken[..split], expected[..split]);
+                    assert_eq!(legacy.script.taken[split], Action::EndTurn);
+                    assert_eq!(expected[split], buy(city, "gold"));
+                } else {
+                    assert_eq!(legacy.script.taken, expected);
+                    assert_eq!(
+                        civvis_env::hash::gameplay_hash(&legacy.script.game),
+                        civvis_env::hash::gameplay_hash(game)
+                    );
+                }
                 assert_eq!(report.bindings, u64::from(deployed));
                 assert_eq!(report.recovered, u64::from(recovered));
                 assert_eq!(report.plans, 1 + u64::from(retry));
@@ -208,6 +268,7 @@ pub(super) fn verify(initial: &Game, city: u32, hill: Pos) {
                 );
                 eprintln!("av2_faith_continuation {faith:?} gold={allow_gold} extra={extra} decisions={} recovered={} deployed={deployed}",market.turn.orders,report.recovered);
             }
+            eprintln!("av2_faith_legacy {faith:?} gold={allow_gold} decisions={} movement={movement} deployed={}", legacy.turn.orders, !missing);
         }
     }
 }
