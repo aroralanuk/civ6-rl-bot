@@ -13,13 +13,13 @@ use crate::lab::{
     Result,
 };
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub struct Attempt {
     pub action: Action,
     pub error: Option<String>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub struct Request {
     pub requested: Action,
     /// Selection reason or the final stop reason for an expansion.

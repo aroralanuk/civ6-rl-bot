@@ -24,6 +24,24 @@ pub struct Played {
     pub fallback: bool,
 }
 
+impl Played {
+    /// Record the entire proposal and subsequent attempts on the actual
+    /// board. Keep a possible EndTurn fallback outside the proposal and
+    /// exclude elapsed time from deterministic evidence.
+    pub fn receipt(&self, before: &Fingerprint, after: &Fingerprint) -> serde_json::Value {
+        use crate::lab::reference::state;
+        serde_json::json!({
+            "before": state(before),
+            "proposal": state(&self.proposal),
+            "after_ai": state(&self.after_ai),
+            "after": state(after),
+            "fallback": self.fallback,
+            "history": self.batch.history,
+            "requests": self.batch.requests,
+        })
+    }
+}
+
 #[derive(Default)]
 pub struct Totals {
     pub coverage: Coverage,
