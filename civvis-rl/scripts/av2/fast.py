@@ -44,7 +44,7 @@ CHECKS = {
     23: [rust_test("trace", "env", "trace,audit,testing")],
     24: [python_test("baseline")],
     25: [rust_test("controls"), rust_lib(), python_test("controls")],
-    26: [rust_test("reference")],
+    26: [rust_test("reference"), python_test("reference")],
     27: [rust_test("causes"), python_test("causes")],
     28: [rust_test("executor")],
     29: [rust_test("interventions"), python_test("interventions")],
