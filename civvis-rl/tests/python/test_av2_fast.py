@@ -102,6 +102,7 @@ def test_intervention_slot_covers_both_rust_integrations_and_purchase_witnesses(
     assert [argv for task, argv in checks if task == 29] == [
         fast.rust_test("interventions"), fast.rust_test("contrasts"),
         fast.python_test("interventions"), fast.python_test("faith"), fast.python_test("purchase_opening"),
+        fast.python_test("trajectories"),
     ]
 
 

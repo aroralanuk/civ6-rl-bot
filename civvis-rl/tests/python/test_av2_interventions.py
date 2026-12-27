@@ -589,7 +589,7 @@ def screen_fixture():
                     k = settings["k"]
                     detail.update(branching=[[4,2],[k or 1300,2]], overflows=2 if k else 0)
                     labels = "labels_checked" if settings["profile"] == "M" else "unencoded_choices"
-                    detail["counters"] = {labels:4, "original_requests":5, "plans":2}
+                    detail["counters"] = {labels:4, "original_requests":5, "plans":2, "turns_with_1_plans":2}
                 coverage = dict(decisions=4, turns=2, requested={"move":4,"buy":1}, covered={"move":4},
                                 refusals=[], capture_fallbacks=0, move_to_progress=0, produce={})
                 if variant == "U":
@@ -652,7 +652,8 @@ def test_request_coverage_can_differ_from_the_number_of_indexed_choices():
     _, settings, _, row = next(r for r in rows if r[3]["variant"] == "M-V-1-checkpoint")
     d, v = row["ttm_detail"], row["coverage"]
     d.update(replans=1, caps=1)
-    d["counters"].update(plans=3, original_requests=4, replan_requests=1, replan_decisions=2,
+    d["counters"].update(plans=3, turns_with_1_plans=1, turns_with_2_plans=1,
+                         original_requests=4, replan_requests=1, replan_decisions=2,
                          recovered=1, ambiguous_menus=1)
     v.update(covered={"move":3}, refusals=[[1, {"type":"move"}]])
     result = iv.execution.summarize([row], settings)
@@ -979,3 +980,94 @@ def test_unrestricted_baseline_does_not_accept_missing_or_repeated_cases():
         iv.execution.unrestricted([row,deepcopy(row)])
     with pytest.raises(ValueError):
         iv.execution.unrestricted([])
+
+
+def test_verdict_and_winner_partitions_keep_stalls_and_unreachable_separate():
+    roster, rows = panel()
+    targets = [(k, a) for k, _, bits, a, _ in rows if bits == (0, 1)]
+    for (key, arm), verdict in zip(targets, (5, 6, 3, 3, 1)):
+        winner = {3: 1-key["seat"]}.get(verdict)
+        arm.update(verdict=verdict, winner=winner, turn=75)
+    # An eliminated side can receive a military loss without a declared winner.
+    targets[3][1]["winner"] = targets[3][0]["seat"]
+    i = next(i for i, (k, _, bits, _, _) in enumerate(rows) if bits == (0, 1) and k["seed"] == 150)
+    rows[i] = (*rows[i][:3], None, "no matching prefix")
+    result = iv.paired_panel(roster, rows, factors=("a", "b"), replicates=2)["cells"]["01"]
+    assert result["observed"] == 11 and result["unreachable"] == 1
+    assert result["verdicts"] == dict(military_capital_win=0, military_capital_loss=1,
+                                      draw_turn_cap=6, unfounded_capital_end=2, peaceful_transfer_end=0,
+                                      policy_stall=1, opponent_stall=1)
+    assert result["winners"] == dict(teacher=1, opponent=1, none=9)
+
+
+def test_streamed_keys_and_summaries_are_snapshotted_at_validation():
+    roster, rows = panel()
+    expected = iv.paired_panel(roster, rows, factors=("a", "b"), replicates=2)
+
+    def assignments():
+        scratch = {}
+        for key, origin in roster:
+            scratch.update(key)
+            yield scratch, origin
+
+    def observations():
+        scratch = {}
+        for key, origin, bits, arm, reason in rows:
+            scratch.update(arm)
+            yield key, origin, bits, scratch, reason
+
+    for a, r in ((roster, observations()), (assignments(), rows)):
+        assert iv.paired_panel(a, r, factors=("a", "b"), replicates=2) == expected
+
+
+def test_streamed_screen_snapshots_controls_costs_and_trajectories():
+    maps, roster, rows = screen_fixture()
+
+    def assignments():
+        control = {}
+        for key, origin, native in roster:
+            control.update(native)
+            yield key, origin, control
+        control["turn"] = 1
+
+    def outcomes():
+        scratch = {}
+        for design, settings, origin, row in rows:
+            scratch.update(deepcopy(row))
+            yield design, settings, origin, scratch
+            scratch["ttm"]["score"][0] = -1
+            scratch["ttm_detail"]["cpu_ns"] = 1700
+            scratch["native_detail"]["growth"][0] = 100
+
+    result = iv.screen_panel(maps, assignments(), outcomes())
+    for opp, n in (("Basic", 24), ("Random", 48)):
+        variants = result["panels"][opp]["variants"]
+        assert variants["U"]["cpu_ns"] == n * 7
+        assert variants["M"]["cpu_ns"] is None
+        assert variants["U-exact-queue"]["paired"]["military_wins"] == n // 12
+        t = variants["U-exact-queue"]["trajectory"]
+        assert t["pairs"] == n
+        assert t["horizons"][1]["at_risk"] == dict(native=n, ttm=n, both=n)
+        assert t["horizons"][2]["at_risk"] == dict(native=n, ttm=n-n//12, both=n-n//12)
+        assert t["horizons"][-1]["metrics"]["score"]["ttm"] == [30, 40]
+
+
+@pytest.mark.parametrize("invalid", ["zero_budget", "carry", "risk", "spend", "missing_point"])
+def test_screen_rejects_bad_trajectories_and_treatment_budgets(invalid):
+    maps, roster, rows = screen_fixture()
+    row = next(r for _, _, _, r in rows if r["variant"] == "M-R-0-checkpoint")
+    detail = row["ttm_detail"]
+    snapshots = detail["snapshots"]
+    if invalid == "zero_budget":
+        detail["replans"] = 1
+        detail["counters"]["plans"] += 1
+    elif invalid == "carry":
+        snapshots[-1]["power"] = [111, 1]
+    elif invalid == "risk":
+        snapshots[0]["at_risk"] = False
+    elif invalid == "spend":
+        snapshots[1]["spend"] = [0, 4000]
+    elif invalid == "missing_point":
+        snapshots.pop()
+    with pytest.raises(ValueError):
+        iv.screen_panel(maps, roster, rows)

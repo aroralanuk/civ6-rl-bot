@@ -12,6 +12,7 @@ offline alignment checks only. Matching them does not prove observation equivale
 """
 import argparse
 from collections import Counter
+from copy import deepcopy
 import csv
 from functools import lru_cache
 from itertools import islice, product
@@ -22,7 +23,7 @@ import re
 import numpy as np
 
 from scripts import ttm_stats
-from . import baseline, causes, custody, execution, faith, gates
+from . import baseline, causes, custody, execution, faith, gates, trajectories
 from .causes import require, same, uint
 
 LEGACY = "M-L-0-legacy"
@@ -31,6 +32,8 @@ VARIANTS = ({LEGACY} | {f"M-{m}-{n}-checkpoint" for m in "RV" for n in range(3)}
 SEEDS = (100123, 100139)
 CONTRASTS = Path(__file__).with_name("contrasts.json")
 INVENTORY = causes.ROOT / "results/action_v2/families-992b59c6b868/coverage.csv"
+VERDICTS = ("military_capital_win", "military_capital_loss", "draw_turn_cap",
+            "unfounded_capital_end", "peaceful_transfer_end", "policy_stall", "opponent_stall")
 
 
 def contrast_plan(design=None):
@@ -203,7 +206,7 @@ def paired_panel(roster, rows, *, factors, replicates):
         slot = _panel_key(key)
         require(slot not in assigned and isinstance(origin, str) and re.fullmatch("[a-f0-9]{64}",origin),
                 "duplicate case or missing origin")
-        assigned[slot] = key, origin
+        assigned[slot] = key.copy(), origin
         settings.add((key["study"],key["opp"],key["max_turns"],key["fog_honest"]))
         if key["opp"] == "Random":
             word = key["seed"] ^ key["opponent_seed_salt"] ^ (1-key["seat"])
@@ -222,19 +225,30 @@ def paired_panel(roster, rows, *, factors, replicates):
                 "unmatched assignment, origin or setting")
         if summary is None:
             require(isinstance(reason,str) and reason.strip(), "undocumented unreachable treatment")
-            missing[slot,bits] = dict(key=key, bits=bits, reason=reason)
+            missing[slot,bits] = dict(key=assigned[slot][0], bits=bits, reason=reason)
         else:
             require(reason is None, "conflicting treatment result")
             gates._validate_arm(summary, key["seat"], key["max_turns"], "intervention")
-        cells[slot,bits] = summary
+        # Extract the two scalars before a streaming producer can reuse its buffer.
+        cells[slot,bits] = None if summary is None else dict(
+            winner=summary["winner"], verdict=summary["verdict"])
     cube = list(product((0,1), repeat=len(factors)))
     require(len(cells) == len(assigned)*len(cube), "incomplete trial grid")
     summary, effects_by_mask = {}, {}
     for bits in cube:
-        values = [cells[k,bits] for k in ordered if cells[k,bits] is not None]
-        summary[bits] = dict(unreachable=len(ordered)-len(values), observed=len(values),
-                             draws=sum(v["verdict"] == 2 for v in values),
-                             military_losses=sum(v["verdict"] == 1 for v in values))
+        verdicts, winners = Counter(), Counter()
+        for k in ordered:
+            value = cells[k,bits]
+            if value is not None:
+                verdicts[VERDICTS[value["verdict"]]] += 1
+                winner = value["winner"]
+                winners["none" if winner is None else "teacher" if winner == k[1] else "opponent"] += 1
+        observed = sum(verdicts.values())
+        summary[bits] = dict(unreachable=len(ordered)-observed, observed=observed,
+                             draws=verdicts["draw_turn_cap"],
+                             military_losses=verdicts["military_capital_loss"],
+                             verdicts={v:verdicts[v] for v in VERDICTS},
+                             winners={w:winners[w] for w in ("teacher","opponent","none")})
     for endpoint in ("civvis", "military"):
         wins = {(k,bits): None if v is None else int(
             v["winner"] == k[1] if endpoint == "civvis" else v["verdict"] == 0)
@@ -292,9 +306,11 @@ def screen_panel(seeds, assignments, observations):
         require(i not in assigned and same(expected.get(i),key) and isinstance(origin,str)
                 and re.fullmatch("[a-f0-9]{64}",origin), "misaligned screen1 control")
         gates._validate_arm(native,key["seat"],key["max_turns"],"screen1 N")
-        assigned[i] = origin, native
+        assigned[i] = origin, deepcopy(native)
     require(assigned.keys() == expected.keys(), "missing screen1 control")
     for design, settings, origin, row in observations:
+        # Detach nested cost and snapshot buffers before advancing the iterator.
+        row = deepcopy(row)
         key, name = row["key"], row["variant"]
         i = slot(key)
         require(row["schema"] == "av2.outcome/1" and same(expected.get(i),key)
@@ -345,8 +361,10 @@ def screen_panel(seeds, assignments, observations):
                 costs["decisions"] += r["coverage"]["decisions"]
             if any(r["ttm_detail"]["cpu_ns"] == 0 for r in rows):
                 costs["cpu_ns"] = None  # The lab uses zero when CPU was unmeasured.
+            execution_costs = execution.summarize(rows, variants[name])
+            trajectory = trajectories.paired(rows)
             results[name] = {**contrast("N",name,"interface"), **costs,
-                             "execution":execution.summarize(rows,variants[name])}
+                             "execution":execution_costs, "trajectory":trajectory}
         production = compare(("U","U-queue","U-site","U-exact-queue"),("exact_membership","queue_rules"))
         return dict(pairs=len(ids), unrestricted=execution.unrestricted(cases[i,"U"] for i in ids),
                     variants=results, edges=[contrast(**e) for e in plan["edges"]],
@@ -471,6 +489,10 @@ def reconcile(assets):
             require(same(arms[name]["substitutions"],0), "substitution in exact-membership control")
             production.append((key,origin,tuple(map(int,bits)),arms[name]["ttm"],None))
     panel = paired_panel(roster, production, factors=("exact_membership","queue_rules"), replicates=1)
+    # Reproduce the original hash-bound task29.reconciliation/1 projection.
+    # New diagnostic reports retain both complete partitions.
+    for cell in panel["cells"].values():
+        del cell["verdicts"], cell["winners"]
     return dict(schema="task29.reconciliation/1", scope="historical C", promotion="HOLD",
                 base=causes.BASE, pin=causes.PIN, task24=reproduced["run_sha256"], task25=manifest["run_sha256"],
                 history_sha256=baseline.HISTORY_SHA, inputs=inputs, matched_pairs=len(pairs), fog=matched,
