@@ -574,6 +574,10 @@ def screen_fixture():
             win = dict(draw, winner=seat, verdict=0, turn=50)
             roster.append((key,before,draw))
             native_detail = screen_detail(draw, key["max_turns"], "N")
+            native_detail["counters"] = dict(teacher_probe_uses_player_observation=1,
+                                              ai_turns=5, ai_fallbacks=0, successful_orders=6,
+                                              teacher_gold_milli=9000, teacher_faith_milli=0,
+                                              opponent_gold_milli=4000, opponent_faith_milli=0)
             for variant, settings in design["variants"].items():
                 arm = win if variant == "U-exact-queue" and seed == maps[0] else draw
                 if variant == "M" and opp == "Basic" and seat == 1:
@@ -588,6 +592,11 @@ def screen_fixture():
                     detail["counters"] = {labels:4, "original_requests":5, "plans":2}
                 coverage = dict(decisions=4, turns=2, requested={"move":4,"buy":1}, covered={"move":4},
                                 refusals=[], capture_fallbacks=0, move_to_progress=0, produce={})
+                if variant == "U":
+                    coverage.update(requested={"move":4})
+                    detail["counters"] = dict(native_detail["counters"], replay_requested=4, replay_applied=4,
+                                               replay_refusals=0, replay_skips=0,
+                                               teacher_uses_player_observation=1)
                 row = dict(schema="av2.outcome/1",key=key,variant=variant,executor=executor,
                            native=draw,native_detail=dict(native_detail, wall_ns=len(rows)+1),
                            ttm=arm,ttm_detail=detail,coverage=coverage)
@@ -612,6 +621,8 @@ def test_screen_is_fully_assigned_paired_and_opponent_stratified():
         part = result["panels"][opp]
         assert len(part["edges"]) == 69 and len(part["variants"]) == 56
         assert part["pairs"] == 12*width
+        assert part["unrestricted"] == dict(cases=12*width, orders=48*width,
+                                             matched=12*width, discrepancies=[])
         interaction = part["production"]["effects"]["11"]["military"]
         assert interaction["map_sums"] == [width]+[0]*11
         assert interaction["delta"] == pytest.approx(1/12)
@@ -914,3 +925,57 @@ def test_untrusted_event_cannot_choose_its_own_width():
         iv.transcript(original)
     with pytest.raises(ValueError):
         iv.menu(original["events"][0])
+
+
+@pytest.mark.parametrize("fault", [
+    "skips", "applied", "requested", "refusals", "covered", "decisions",
+    "substitution", "fallback", "fog", "native_fog", "missing", "other_arm", "other_variant",
+])
+def test_unrestricted_requires_every_original_request(fault):
+    row = next(r for *_,r in screen_fixture()[-1] if r["variant"] == "U")
+    counters = row["ttm_detail"]["counters"]
+    if fault in ("skips", "applied", "requested", "refusals"):
+        counters["replay_"+fault] += 1
+    if fault == "covered":
+        row["coverage"]["covered"] = {"attack":4}
+    if fault == "decisions":
+        row["coverage"]["decisions"] = 3
+    if fault == "substitution":
+        counters["substitutions"] = 1
+    if fault == "fallback":
+        row["coverage"]["capture_fallbacks"] = 1
+    if fault == "fog":
+        counters["teacher_uses_player_observation"] = False
+    if fault == "missing":
+        del counters["replay_skips"]
+    if fault == "native_fog":
+        row["native_detail"]["counters"]["teacher_probe_uses_player_observation"] = 0
+    if fault == "other_arm":
+        row["executor"] = "M"
+    if fault == "other_variant":
+        row["variant"] = "U-site"
+    with pytest.raises(ValueError):
+        iv.execution.unrestricted([row])
+
+
+def test_matching_summaries_do_not_hide_unrestricted_economy_and_fallback_drift():
+    rows = [deepcopy(r) for *_,r in screen_fixture()[-1] if r["variant"] == "U"]
+    rows[0]["ttm_detail"]["counters"]["ai_fallbacks"] += 1
+    rows[0]["ttm_detail"]["snapshots"][0]["power"] = [11,9]
+    rows[1]["ttm"] = dict(rows[1]["ttm"],score=[45,60])
+    report = iv.execution.unrestricted(rows)
+    assert report["matched"] == 70 and report["orders"] == 288
+    assert report["discrepancies"] == [
+        dict(key=rows[0]["key"], fields=["counters.ai_fallbacks", "snapshots"]),
+        dict(key=rows[1]["key"], fields=["summary.score"]),
+    ]
+
+
+def test_unrestricted_baseline_does_not_accept_missing_or_repeated_cases():
+    row = next(r for *_,r in screen_fixture()[-1] if r["variant"] == "U")
+    row.update(key=dict(row["key"], study="C", seed=10000), variant="controls")
+    assert iv.execution.unrestricted([row])["matched"] == 1
+    with pytest.raises(ValueError):
+        iv.execution.unrestricted([row,deepcopy(row)])
+    with pytest.raises(ValueError):
+        iv.execution.unrestricted([])

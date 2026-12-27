@@ -6,7 +6,53 @@ U has no offered menu, and F's choices have no learner representation.
 """
 from collections import Counter
 
-from .causes import require, uint
+from .causes import compact, require, same, uint
+
+
+def unrestricted(rows):
+    """Check the untreated U arm before interpreting any exclusions.
+
+    A skipped order invalidates this control. Keep actual N/U outcome
+    discrepancies as evidence, including differences hidden by an equal
+    summary. Neither the snapshots nor these counters certify log identity.
+    """
+    seen, discrepancies, orders = set(), [], 0
+    shared = ("ai_turns", "ai_fallbacks", "successful_orders", "teacher_gold_milli",
+              "teacher_faith_milli", "opponent_gold_milli", "opponent_faith_milli")
+    for row in rows:
+        key = row["key"]
+        identity = compact(key, sort=True)
+        native, replay = row["native_detail"], row["ttm_detail"]
+        require(identity not in seen and key["fog_honest"] is True
+                and (key["study"], row["variant"]) in (("screen1","U"), ("C","controls"))
+                and native["id"] == "N" and row["executor"] == replay["id"] == "U",
+                "expected one unmodified N/U pair per case")
+        seen.add(identity)
+        cov, counts = row["coverage"], replay["counters"]
+        requested = cov["requested"]
+        require(all(kind and uint(count) for kind, count in requested.items()), "invalid U request count")
+        n = sum(requested.values())
+        require(same(requested, cov["covered"]) and same(cov["decisions"], n)
+                and same(cov["capture_fallbacks"], 0) and same(cov["refusals"], [])
+                and same(counts.get("replay_requested"), n) and same(counts.get("replay_applied"), n)
+                and same(counts.get("replay_skips"), 0) and same(counts.get("replay_refusals"), 0)
+                and same(counts.get("substitutions", 0), 0)
+                and same(counts.get("teacher_uses_player_observation"), 1)
+                and same(native["counters"].get("teacher_probe_uses_player_observation"), 1),
+                "unrestricted replay lost or changed a request")
+        require(all(uint(arm["counters"].get(k)) for arm in (native,replay) for k in shared)
+                and n <= counts["successful_orders"], "missing native or replay order evidence")
+        orders += n
+        changed = ["summary."+k for k in ("score","cities","power","winner","turn","verdict")
+                   if not same(row["native"][k], row["ttm"][k])]
+        changed.extend(k for k in ("snapshots","alive","turns","growth","spend","end_cause",
+                                    "military_provenance","victory_type") if not same(native[k],replay[k]))
+        changed.extend("counters."+k for k in shared if not same(native["counters"][k], counts[k]))
+        if changed:
+            discrepancies.append(dict(key=key, fields=sorted(changed)))
+    require(seen, "missing unmodified replay controls")
+    return dict(cases=len(seen), orders=orders, matched=len(seen)-len(discrepancies),
+                discrepancies=discrepancies)
 
 
 def _offers(arm, settings, decisions):

@@ -348,7 +348,8 @@ def screen_panel(seeds, assignments, observations):
             results[name] = {**contrast("N",name,"interface"), **costs,
                              "execution":execution.summarize(rows,variants[name])}
         production = compare(("U","U-queue","U-site","U-exact-queue"),("exact_membership","queue_rules"))
-        return dict(pairs=len(ids), variants=results, edges=[contrast(**e) for e in plan["edges"]],
+        return dict(pairs=len(ids), unrestricted=execution.unrestricted(cases[i,"U"] for i in ids),
+                    variants=results, edges=[contrast(**e) for e in plan["edges"]],
                     production=production, native=compare(("N","U"),("interface",))["cells"]["0"])
 
     return dict(schema="task29.screen1/1", design_sha256=plan["design_sha256"], promotion="HOLD",
@@ -447,7 +448,9 @@ def reconcile(assets):
     # SitesOnly checks exact typed membership, including every non-site item.
     # MenuProduction is the joint gate. Neither this nor QueueOnly substitutes.
     cells = {"00":"control", "10":"sites_only", "01":"queue_only", "11":"menu_production"}
-    rows = causes.lines(controls / "controls/pairs.jsonl")
+    rows = list(causes.lines(controls / "controls/pairs.jsonl"))
+    replay = execution.unrestricted(rows)
+    require(not replay["discrepancies"], f"historical N/U drift: {replay['discrepancies'][:1]}")
     for key, row in zip(causes.keys(fog_only=True), rows, strict=True):
         seed, seat = key["seed"], key["seat"]
         arms = {name:cases[name,seed,seat] for name in baseline.ARMS}
