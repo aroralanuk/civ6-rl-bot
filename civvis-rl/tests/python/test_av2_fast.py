@@ -102,6 +102,7 @@ def test_intervention_slot_covers_replay_and_purchase_witnesses(doc):
     assert [argv for task, argv in checks if task == 29] == [
         fast.rust_test("interventions"), fast.rust_test("contrasts"), fast.rust_test("replay"),
         fast.rust_test("menu_trials"), fast.rust_test("opening"), fast.rust_test("replay_variants"),
+        fast.rust_test("replay_pairs"),
         fast.python_test("interventions"), fast.python_test("faith"), fast.python_test("purchase_opening"),
         fast.python_test("trajectories"), fast.python_test("replay_fixture"), fast.python_test("turn_receipts"),
         fast.python_test("execution"), fast.python_test("continuations"), fast.python_test("screen_starts"),

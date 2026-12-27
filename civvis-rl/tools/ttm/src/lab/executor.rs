@@ -1331,13 +1331,12 @@ pub fn menu_fixture(key: &CaseKey, d: &Design, sink: &mut dyn TraceSink) -> Resu
     pair_menu(key, d, sink, (cfg, control.profile(), control.settings()))
 }
 
-fn pair_menu(
+/// Emit the same native boundaries for comparisons with replay and with menus.
+pub(super) fn emit_native(
     key: &CaseKey,
-    d: &Design,
+    n: &native::Episode,
     sink: &mut dyn TraceSink,
-    (cfg, profile, settings): (EnvConfig, Profile, Settings),
-) -> Result<Outcome> {
-    let n = native::native(key)?;
+) -> Result<()> {
     for (sequence, t) in n.turns.iter().enumerate() {
         let mut event = boundary(
             key,
@@ -1365,6 +1364,17 @@ fn pair_menu(
     end.status = "terminal".into();
     end.end_cause = Some(n.detail.end_cause.clone());
     sink.event(&end)?;
+    Ok(())
+}
+
+fn pair_menu(
+    key: &CaseKey,
+    d: &Design,
+    sink: &mut dyn TraceSink,
+    (cfg, profile, settings): (EnvConfig, Profile, Settings),
+) -> Result<Outcome> {
+    let n = native::native(key)?;
+    emit_native(key, &n, sink)?;
     let mut env = Env::try_new(cfg.clone(), profile)?;
     let mut teacher = Teacher::new(key.seat, key.fog_honest, settings)?;
     env.set_trace(true);
@@ -1405,7 +1415,7 @@ fn cause_label(cause: EndCause) -> Result<&'static str> {
     }
 }
 
-fn digests(f: &native::Fingerprint) -> Digests {
+pub(super) fn digests(f: &native::Fingerprint) -> Digests {
     Digests {
         game: format!("fnv1a64:{:016x}", f.game),
         log: format!("fnv1a64:{:016x}", f.log),
@@ -1421,7 +1431,7 @@ fn fingerprint(g: &Game, seat: usize) -> Digests {
     }
 }
 
-fn boundary(
+pub(super) fn boundary(
     key: &CaseKey,
     arm: &str,
     sequence: u64,

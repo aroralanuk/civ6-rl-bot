@@ -50,13 +50,17 @@ CHECKS = {
     # The independent CIVVIS control adds four starts after the executor's
     # 22, seats 0 and 1 on 100123 followed by the same seats on 100139.
     28: [rust_test("executor"), rust_test("native_paths")],
-    # Task 29 uses 38 engineering starts. Replay uses 100123 once and the
+    # Task 29 uses 58 engineering starts. Replay uses 100123 once and the
     # menu trial runs N with L, L, V, V, R, R per seat on that map (24).
     # Opening uses seats 0 and 1 on 100123 then 100139 (4), followed by
     # the same keys with M and the one-offer menu interleaved (8).
-    # All replay treatments share a final fixture on 100123 (1).
+    # All replay filters share one fixture on 100123 (1). Then N and U
+    # reset separately per comparison, on 100123 with seat 0 then 1.
+    # Per seat run Basic (U, no endpoints, no Q), then Random (U, two
+    # replications). This contributes 2 x 5 x 2 = 20 independent starts.
     29: [rust_test("interventions"), rust_test("contrasts"), rust_test("replay"),
          rust_test("menu_trials"), rust_test("opening"), rust_test("replay_variants"),
+         rust_test("replay_pairs"),
          python_test("interventions"), python_test("faith"), python_test("purchase_opening"),
          python_test("trajectories"), python_test("replay_fixture"), python_test("turn_receipts"),
          python_test("execution"), python_test("continuations"), python_test("screen_starts"),

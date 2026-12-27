@@ -84,7 +84,7 @@ fn pair_real_native_and_replay_on_each_opponent_stream() {
         assert!(paired_fixture(&normal, bad, &mut trace).is_err());
     }
     let mut edited = design(Basic, "U").clone();
-    edited.settings["treatment"]["queue"] = json!(true);
+    edited.settings.get_mut("treatment").unwrap()["queue"] = json!(true);
     assert!(paired_fixture(&normal, &edited, &mut trace).is_err());
     assert!(trace.0.is_empty());
 
@@ -105,6 +105,7 @@ fn pair_real_native_and_replay_on_each_opponent_stream() {
         }
     }
     let mut random_logs = std::collections::BTreeSet::new();
+    let mut streams = std::collections::BTreeMap::new();
     for (key, d, events, result) in cases {
         let outcome = result.unwrap();
         outcome.validate(&key, d).unwrap();
@@ -153,6 +154,23 @@ fn pair_real_native_and_replay_on_each_opponent_stream() {
             }
             if key.opp == Random {
                 assert!(random_logs.insert(native[6]["after"]["log"].as_str().unwrap().to_string()));
+                if key.replicate == 0 {
+                    streams.insert(key.seat, native.to_vec());
+                } else {
+                    // A distinct final log is insufficient if the map or
+                    // teacher changes before RandomAI can use its own salt.
+                    let other = streams.remove(&key.seat).unwrap();
+                    assert_eq!(native[0]["before"], other[0]["before"]);
+                    let (left, right) = native
+                        .iter()
+                        .zip(&other)
+                        .find(|(a, b)| a["after"] != b["after"])
+                        .expect("replicate did not change an opponent batch");
+                    assert_eq!(left["seat"], 1 - key.seat);
+                    assert_eq!(left["source"], "ai_log");
+                    assert_eq!(left["before"], right["before"]);
+                    assert_ne!(left["after"]["log"], right["after"]["log"]);
+                }
             }
         } else {
             assert_ne!(native[6]["after"]["log"], replay[6]["after"]["log"]);
@@ -174,5 +192,6 @@ fn pair_real_native_and_replay_on_each_opponent_stream() {
             json!({"row":row,"events":events})
         );
     }
+    assert!(streams.is_empty());
     assert_eq!(random_logs.len(), 4);
 }
