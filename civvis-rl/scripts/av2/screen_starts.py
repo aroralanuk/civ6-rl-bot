@@ -19,8 +19,8 @@ _BUILD_FIELDS = [
 _PREFIX = b"av2_screen1 start "
 # Recognize suspect start lines before checking their entire contents. A
 # damaged prefix or foreign tag must not make an extra start disappear.
-_START = re.compile(r'av2_screen1|"(?:run_sha256|opponent_seed_salt)"|'
-                    r'av2_controls\b|av2_\w+\W*start|\bstart\b.*\bseat=.*\bfog=', re.I)
+_START = re.compile(r'av2_screen|"(?:run_sha256|opponent_seed_salt)"|'
+                    r'av2_controls\b|av2_(?:\w+\W*|\S+\s*)start|\bstart\b.*\bseat=.*\bfog=', re.I)
 
 
 def _hex(value, size=64):

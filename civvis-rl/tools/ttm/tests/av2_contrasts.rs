@@ -299,7 +299,7 @@ mod starts {
     use super::*;
     use civvis_ttm::lab::{
         protocol::{sha256, CaseKey, DecisionSample, Design, Event, Outcome, RunSpec},
-        runner::{run_map, MapSink, Run, TraceSink},
+        runner::{run_map, serial_maps, MapSink, Run, TraceSink},
         Result,
     };
 
@@ -395,9 +395,10 @@ mod starts {
         }
         let mut capture = Capture::default();
         for spec in runs.values() {
-            for &seed in &spec.seeds {
-                run_map(spec, &input.split, seed, pair, &mut capture).unwrap();
-            }
+            serial_maps(spec, |seed| {
+                run_map(spec, &input.split, seed, pair, &mut capture)
+            })
+            .unwrap();
         }
         assert_eq!(capture.cases, 4032);
         let lines: BTreeSet<_> = std::str::from_utf8(&capture.lines)
@@ -406,6 +407,24 @@ mod starts {
             .collect();
         assert_eq!(lines.len(), 8064);
         assert_eq!(sha256(&capture.lines), expected["markers_sha256"]);
+    }
+
+    #[test]
+    fn serial_dispatch_stops_at_the_first_worker_failure() {
+        let (_, input) = synthetic();
+        let mut spec = resolve(&input, contrasts::templates(DRAFT).unwrap().remove(0));
+        let mut visited = vec![];
+        let stopped = serial_maps(&spec, |seed| {
+            visited.push(seed);
+            if seed == spec.seeds[2] {
+                return Err("failed worker".into());
+            }
+            Ok(seed)
+        });
+        assert!(stopped.is_err());
+        assert_eq!(visited, spec.seeds[..3]);
+        spec.workers = 2;
+        assert!(serial_maps::<()>(&spec, |_| panic!("unexpected worker")).is_err());
     }
 
     #[test]

@@ -491,6 +491,15 @@ pub fn causes_spec(input: &Inputs) -> Result<RunSpec> {
         .ok_or_else(|| "missing attribution plan".into())
 }
 
+/// A serial reservation binds the order of the physical starts, including
+/// failures. The marker rehearsal uses the same traversal as the dispatcher.
+pub fn serial_maps<T>(spec: &RunSpec, run: impl FnMut(u64) -> Result<T>) -> Result<Vec<T>> {
+    if spec.workers != 1 {
+        return Err("serial map traversal requires one worker".into());
+    }
+    spec.seeds.iter().copied().map(run).collect()
+}
+
 /// Replay the CLI in each process, binding private worker arguments to an
 /// already published parent specification. No caller can supply a raw case.
 pub fn dispatch(input: Inputs, worker: Option<(String, u64)>) -> Result<()> {
@@ -504,9 +513,13 @@ pub fn dispatch(input: Inputs, worker: Option<(String, u64)>) -> Result<()> {
         }
         return publish_map(&dir, spec, &input.split, seed, *run);
     }
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(input.workers)
-        .build()?;
+    let pool = (input.workers > 1)
+        .then(|| {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(input.workers)
+                .build()
+        })
+        .transpose()?;
     for (id, (spec, _)) in runs {
         let dir = root.join(&id);
         fs::create_dir_all(&dir)?;
@@ -519,29 +532,34 @@ pub fn dispatch(input: Inputs, worker: Option<(String, u64)>) -> Result<()> {
         } else {
             File::create_new(&manifest)?.write_all(&bytes)?;
         }
-        let shards = pool.install(|| {
-            spec.seeds
-                .par_iter()
-                .map(|&seed| -> Result<_> {
-                    if !dir.join(seed.to_string()).try_exists()? {
-                        let status = Command::new(std::env::current_exe()?)
-                            .arg(&input.command)
-                            .arg("--root")
-                            .arg(&input.root)
-                            .arg("--workers")
-                            .arg(input.workers.to_string())
-                            .arg("--worker")
-                            .arg(&id)
-                            .arg(seed.to_string())
-                            .status()?;
-                        if !status.success() {
-                            return Err(format!("worker {seed} exited {status}").into());
-                        }
-                    }
-                    resume_map(&dir, &spec, &input.split, seed)
-                })
-                .collect::<Result<Vec<_>>>()
-        })?;
+        let run = |seed: u64| -> Result<_> {
+            if !dir.join(seed.to_string()).try_exists()? {
+                let status = Command::new(std::env::current_exe()?)
+                    .arg(&input.command)
+                    .arg("--root")
+                    .arg(&input.root)
+                    .arg("--workers")
+                    .arg(input.workers.to_string())
+                    .arg("--worker")
+                    .arg(&id)
+                    .arg(seed.to_string())
+                    .status()?;
+                if !status.success() {
+                    return Err(format!("worker {seed} exited {status}").into());
+                }
+            }
+            resume_map(&dir, &spec, &input.split, seed)
+        };
+        let shards = match &pool {
+            Some(pool) => pool.install(|| {
+                spec.seeds
+                    .par_iter()
+                    .copied()
+                    .map(run)
+                    .collect::<Result<Vec<_>>>()
+            })?,
+            None => serial_maps(&spec, run)?,
+        };
         let mut stdout = io::stdout().lock();
         for shard in shards {
             stdout.write_all(&shard)?;
