@@ -1,0 +1,81 @@
+{
+  "scope": "engineering",
+  "clearance": "HOLD",
+  "starts": 22,
+  "attempts": [
+    {
+      "directory": "paired-debug-01/av2_executor",
+      "source": "bd34c59f375291d50e75cd2da684c659374b943b",
+      "counts": {
+        "100123": 11,
+        "100139": 11
+      },
+      "starts": 22,
+      "exit": 0,
+      "ledger_sha256": "a6192dadb419dc58eb4e3012ee7e2b86079c030d135bbf2bd564d3f29e61dbe6",
+      "stdout": "6e773f0db6a442cafb9057d9c42aadcf4438a8f0ea962ca04401a20696031b5a"
+    }
+  ],
+  "comparisons": [
+    {
+      "faith": "Offered",
+      "gold": false,
+      "recovered": false,
+      "decisions": {
+        "L": 4,
+        "V0": 4,
+        "V1": 4
+      }
+    },
+    {
+      "faith": "Offered",
+      "gold": true,
+      "recovered": false,
+      "decisions": {
+        "L": 4,
+        "V0": 4,
+        "V1": 4
+      }
+    },
+    {
+      "faith": "Omitted",
+      "gold": false,
+      "recovered": false,
+      "decisions": {
+        "L": 2,
+        "V0": 2,
+        "V1": 2
+      }
+    },
+    {
+      "faith": "Omitted",
+      "gold": true,
+      "recovered": true,
+      "decisions": {
+        "L": 2,
+        "V0": 2,
+        "V1": 4
+      }
+    },
+    {
+      "faith": "Refused",
+      "gold": false,
+      "recovered": false,
+      "decisions": {
+        "L": 3,
+        "V0": 3,
+        "V1": 3
+      }
+    },
+    {
+      "faith": "Refused",
+      "gold": true,
+      "recovered": true,
+      "decisions": {
+        "L": 3,
+        "V0": 3,
+        "V1": 5
+      }
+    }
+  ]
+}
