@@ -9,6 +9,17 @@ from collections import Counter
 from .causes import compact, require, same, uint
 
 
+# Audit::report sums the numeric Report fields except turn, including zeros.
+# Its overflows and wall_ns are distinct from the arm's menu and episode costs.
+_REPORT_COUNTERS = {
+    "plans", "ai_clones", "native_refreshes", "original_requests", "replan_requests",
+    "unusable", "overflows", "rollbacks", "commits", "native_mismatches", "bindings",
+    "ambiguous", "cancelled", "prevented", "recovered", "replan_decisions", "reversals",
+    "forgotten_moves", "skipped_conditions", "expansions", "arrivals", "partial", "synthetic",
+    "unchanged", "captures", "planning_ns", "replan_ns", "wall_ns",
+}
+
+
 def unrestricted(rows):
     """Check the untreated U arm before interpreting any exclusions.
 
@@ -81,6 +92,90 @@ def _p95(widths):
     return None
 
 
+def _plan_histogram(row, settings):
+    """Rust creates one bin per observed plan count, including empty proposals."""
+    arm, turns = row["ttm_detail"], row["coverage"]["turns"]
+    c, replans = arm["counters"], arm["replans"]
+    require(uint(turns) and uint(replans) and uint(arm["turns"]) and turns <= arm["turns"]
+            and all(isinstance(k, str) and uint(n) for k,n in c.items()), "invalid planner totals")
+    bins = {k:v for k,v in c.items() if k.startswith("turns_with_")}
+    if settings["profile"] == "U" or not turns:
+        require(not bins and not replans and not any(c[k] for k in _REPORT_COUNTERS & c.keys()),
+                "planning costs without executor turns")
+    if settings["profile"] == "U":
+        return {}
+    extra = settings.get("extra")
+    require(uint(extra) and extra <= 2 and (settings.get("mode") != "L" or extra == 0),
+            "invalid outer planning budget")
+    allowed = {f"turns_with_{n}_plans": n for n in range(1, extra + 2)}
+    require(bins.keys() <= allowed.keys() and all(bins.values()), "invalid plans per teacher turn")
+    histogram = {allowed[k]:v for k,v in bins.items()}
+    plans = sum(n * count for n,count in histogram.items())
+    require(sum(histogram.values()) == turns and plans == c.get("plans", 0) == turns + replans,
+            "incomplete planner histogram or inconsistent plan totals")
+    require(c.get("ai_clones", plans) == plans, "planner clone count disagrees with plans")
+    if "commits" in c or "rollbacks" in c:
+        require(c.get("commits", 0) + c.get("rollbacks", 0) == plans, "unaccounted planner forks")
+    return histogram
+
+
+def _check_proposals(report):
+    plans = report["plans"]
+    require(report["ai_clones"] == plans == report["commits"] + report["rollbacks"]
+            and report["replan_ns"] <= report["planning_ns"]
+            and (plans > 1 or not report["replan_ns"]), "inconsistent per-turn planning costs")
+    attempts, ledger = report.get("attempts"), report.get("ledger")
+    require(isinstance(attempts, list) and isinstance(ledger, list), "missing executor proposals")
+    # A fallback uses the last plan number, but runs outside the frame whose
+    # steps count towards replan_decisions. Empty frames still consume budget.
+    steps, requests, recovered = Counter(), Counter(), set()
+    for attempt in attempts:
+        selection = attempt.get("selection") if isinstance(attempt, dict) else None
+        require(isinstance(selection, dict) and uint(selection.get("plan"))
+                and 1 <= selection["plan"] <= plans and type(selection.get("synthetic")) is bool,
+                "attempt outside its proposal")
+        if not selection["synthetic"]:
+            steps[selection["plan"]] += 1
+    for entry in ledger:
+        plan = entry.get("plan") if isinstance(entry, dict) else None
+        require(uint(plan) and 1 <= plan <= plans and isinstance(entry.get("status"), str),
+                "invalid proposal disposition")
+        if entry["status"] != "synthetic":
+            requests[plan] += 1
+        if plan > 1 and entry["status"] in ("exact", "arrival"):
+            require(steps[plan], "recovery without a selection")
+            recovered.add(plan)
+    require(report["original_requests"] == requests[1]
+            and report["replan_requests"] == requests.total() - requests[1]
+            and report["replan_decisions"] == steps.total() - steps[1]
+            and report["recovered"] == len(recovered)
+            and report["synthetic"] == len(attempts) - steps.total() == len(ledger) - requests.total(),
+            "per-turn proposal counters disagree with attempts or ledger")
+
+
+def validate_reports(row, settings, reports):
+    """Join F/M teacher-turn reports to the outcome, allowing automatic turns."""
+    arm, cov = row["ttm_detail"], row["coverage"]
+    require(settings["profile"] in ("F", "M") and isinstance(reports, dict)
+            and len(reports) == cov["turns"], "missing or unexpected executor reports")
+    histogram = _plan_histogram(row, settings)
+    observed, totals = Counter(), Counter()
+    decisions = 0
+    for turn, report in reports.items():
+        require(uint(turn) and 1 <= turn <= arm["turns"] and isinstance(report, dict)
+                and uint(report.get("turn")) and report["turn"] == turn, "wrong executor report turn")
+        require(all(uint(report.get(k)) for k in _REPORT_COUNTERS) and report["plans"] in histogram,
+                "invalid executor report costs or plan count")
+        _check_proposals(report)
+        observed[report["plans"]] += 1
+        decisions += len(report["attempts"])
+        totals.update({k:report[k] for k in _REPORT_COUNTERS})
+    require(observed == histogram and all(arm["counters"].get(k) == v for k,v in totals.items()),
+            "executor report totals disagree with counters")
+    require(decisions == cov["decisions"] and totals["original_requests"] + totals["replan_requests"]
+            == sum(cov["requested"].values()), "executor reports disagree with coverage")
+
+
 def summarize(rows, settings):
     """Aggregate descriptive counts only. Games and maps remain the trial units."""
     profile = settings["profile"]
@@ -92,10 +187,10 @@ def summarize(rows, settings):
         c = arm["counters"]
         turns, choices, replans = cov["turns"], cov["decisions"], arm["replans"]
         req, hits = cov["requested"], cov["covered"]
-        require(all(uint(n) for n in (turns, choices, replans, arm["turns"], arm["caps"], arm["overflows"]))
-                and turns <= arm["turns"] and arm["caps"] <= turns
-                and isinstance(cov["refusals"], list) and len(cov["refusals"]) <= choices
-                and all(uint(n) for n in c.values()), "invalid decision totals")
+        _plan_histogram(row, settings)
+        require(all(uint(n) for n in (choices, arm["caps"], arm["overflows"])) and arm["caps"] <= turns
+                and isinstance(cov["refusals"], list) and len(cov["refusals"]) <= choices,
+                "invalid decision totals")
         require(all(kind and uint(count) for kind,count in req.items())
                 and all(uint(n) and kind in req and n <= req[kind] for kind,n in hits.items()),
                 "covered an unrequested order")
@@ -106,12 +201,11 @@ def summarize(rows, settings):
                 "wrong label scope")
         recovered = c.get("recovered", 0)
         retries = c.get("replan_decisions", 0)
-        require(replans <= settings.get("extra", 0) * turns
-                and recovered <= replans and recovered <= retries <= choices
-                and (replans or not (retries or c.get("replan_requests", 0))), "invalid replan accounting")
+        require(recovered <= replans and recovered <= retries <= choices
+                and (replans or not (retries or c.get("replan_requests", 0) or c.get("replan_ns", 0))),
+                "invalid replan accounting")
         if profile != "U":
-            require(c.get("plans", 0) == turns + replans and
-                    c.get("original_requests", 0) + c.get("replan_requests", 0) == sum(req.values()),
+            require(c.get("original_requests", 0) + c.get("replan_requests", 0) == sum(req.values()),
                     "planner requests and teacher decisions disagree")
         requested.update(req)
         covered.update(hits)
