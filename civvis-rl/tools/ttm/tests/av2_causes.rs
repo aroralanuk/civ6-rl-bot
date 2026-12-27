@@ -260,6 +260,31 @@ fn same_front_can_still_place_a_foundation() {
     let mut rich = game.clone();
     rich.players[0].gold += 100000.;
     planned.observe(&game, &rich, 0, 3);
+    for order in [
+        action.clone(),
+        Action::SlotPolicy {
+            policy: Name::new("discipline"),
+        },
+        Action::AssignGovernor { city },
+        Action::TradeRoute { unit, city },
+    ] {
+        assert!(links(&order, &rich, &game, &planned, &real, 0).is_empty());
+    }
+    for relocate in [true, false] {
+        let mut reused = game.clone();
+        let replacement = reused.cities.get_mut(&city).unwrap();
+        if relocate {
+            replacement.pos = to;
+        } else {
+            replacement.original_owner = 1;
+        }
+        let mut other = real.clone();
+        other.observe(&game, &reused, 0, 3);
+        assert_eq!(
+            links(&action, &game, &reused, &real, &other, 0)["city"],
+            Some(3)
+        );
+    }
     // Move the warrior off the city center on both trajectories.
     let mut vacant = game.clone();
     let unstack = vacant
@@ -279,6 +304,11 @@ fn same_front_can_still_place_a_foundation() {
         links(&buy, &rich, &vacant, &planned, &real, 0)["gold"],
         Some(3)
     );
+    let mut funded = rich.clone();
+    funded.players[0].gold += 1.;
+    let mut other = planned.clone();
+    other.observe(&rich, &funded, 0, 4);
+    assert!(links(&buy, &rich, &funded, &planned, &other, 0).is_empty());
     let mut bought = rich.clone();
     bought.apply(0, &buy).unwrap();
     planned.observe(&rich, &bought, 0, 4);
@@ -295,13 +325,167 @@ fn same_front_can_still_place_a_foundation() {
         links(&attack, &bought, &vacant, &planned, &real, 0)["birth"],
         Some(4)
     );
+    // A shared birth establishes identity, even if the later budget diverges.
+    let mut spent = bought.clone();
+    spent.units.get_mut(&new_id).unwrap().attacks_left -= 1;
+    let mut other = planned.clone();
+    other.observe(&bought, &spent, 0, 5);
+    for order in [
+        attack.clone(),
+        Action::Ranged {
+            unit: new_id,
+            target: to,
+        },
+    ] {
+        assert!(links(&order, &bought, &bought, &planned, &planned, 0).is_empty());
+        let inputs = links(&order, &bought, &spent, &planned, &other, 0);
+        assert_eq!(inputs.len(), 1);
+        assert_eq!(inputs["movement"], Some(5));
+    }
+    other.birth(
+        new_id,
+        Birth {
+            step: 6,
+            ..planned.units[&new_id].clone()
+        },
+    );
+    assert_eq!(
+        links(&attack, &bought, &bought, &planned, &other, 0)["birth"],
+        Some(4)
+    );
     let mut lost = bought.clone();
     lost.units.remove(&new_id);
     let mut other = planned.clone();
     other.observe(&bought, &lost, 0, 5);
+    let inputs = links(&attack, &bought, &lost, &planned, &other, 0);
+    assert_eq!(inputs["loss"], Some(5));
+    assert!(!inputs.contains_key("birth"));
+    let unobserved = links(&attack, &bought, &lost, &planned, &planned, 0);
+    assert_eq!(unobserved["loss"], None);
+    assert!(!unobserved.contains_key("birth"));
+
+    // A depleted off-center fort is still a target until pillaged. Its
+    // defender is the owning city, even without a unit on the tile.
+    let mut fort = bought.clone();
+    fort.at_war.insert((0, 1));
+    fort.cities.get_mut(&city).unwrap().owner = 1;
+    let target = fort.cities[&city]
+        .owned_tiles
+        .iter()
+        .copied()
+        .find(|&pos| {
+            fort.wdist(fort.cities[&city].pos, pos) == 1
+                && fort.unit_ids_at(pos).is_empty()
+                && fort.player_can_see(0, pos)
+        })
+        .unwrap();
+    let order = Action::Attack {
+        unit: new_id,
+        target,
+    };
+    let kind = Name::new("encampment");
+    let tile = fort.map.tiles.get_mut(&target).unwrap();
+    tile.district = Some(kind);
+    tile.owner_city = Some(city);
+    // A public legacy city can lack the district roster.
+    fort.cities.get_mut(&city).unwrap().encampment_hp = 0;
+    let mut pillaged = fort.clone();
+    pillaged.cities.get_mut(&city).unwrap().encampment_pillaged = true;
+    let mut other = planned.clone();
+    other.observe(&fort, &pillaged, 0, 6);
+    let inputs = links(&order, &fort, &pillaged, &planned, &other, 0);
+    assert_eq!(inputs.len(), 1);
+    assert_eq!(inputs["target"], Some(6));
+    assert!(!links(
+        &Action::CityStrike { city, target },
+        &fort,
+        &pillaged,
+        &planned,
+        &other,
+        0
+    )
+    .contains_key("target"));
+    let mut transferred = fort.clone();
+    transferred.cities.get_mut(&city).unwrap().owner = 0;
+    let mut other = planned.clone();
+    other.observe(&fort, &transferred, 0, 7);
     assert_eq!(
-        links(&attack, &bought, &lost, &planned, &other, 0)["loss"],
-        Some(5)
+        links(&order, &fort, &transferred, &planned, &other, 0)["target"],
+        Some(7)
+    );
+
+    // An Oppidum has a separate pool, keyed by its own tile. An unrelated
+    // change to the parent city must not replace its damage source.
+    let kind = Name::new("oppidum");
+    fort.map.tiles.get_mut(&target).unwrap().district = Some(kind);
+    let parent = fort.cities.get_mut(&city).unwrap();
+    parent.districts.insert(kind, target);
+    parent
+        .defending_districts
+        .push(civvis::game::DefendingDistrict {
+            kind,
+            pos: target,
+            hp: 100,
+            wall_hp: 0,
+            struck: false,
+            extra_strikes_used: 0,
+            last_attacked: 0,
+            pillaged: false,
+        });
+    let mut hit = fort.clone();
+    hit.cities.get_mut(&city).unwrap().defending_districts[0].hp -= 10;
+    let mut other = planned.clone();
+    other.observe(&fort, &hit, 0, 8);
+    let mut damaged = hit.clone();
+    damaged.cities.get_mut(&city).unwrap().hp -= 5;
+    other.observe(&hit, &damaged, 0, 9);
+    assert_eq!(
+        links(&order, &fort, &damaged, &planned, &other, 0)["target"],
+        Some(8)
+    );
+    assert_eq!(
+        links(&order, &fort, &damaged, &planned, &planned, 0)["target"],
+        None
+    );
+    let mut second = fort.clone();
+    second.cities.get_mut(&city).unwrap().defending_districts[0].hp -= 20;
+    let mut competing = planned.clone();
+    competing.observe(&fort, &second, 0, 10);
+    assert_eq!(
+        links(&order, &second, &damaged, &competing, &other, 0)["target"],
+        None
+    );
+
+    // The fort protects the garrison from direct shots.
+    let target = fort.units[&unit].pos;
+    fort.units.get_mut(&unit).unwrap().owner = 1;
+    let kind = Name::new("encampment");
+    let tile = fort.map.tiles.get_mut(&target).unwrap();
+    tile.owner_city = Some(city);
+    tile.district = Some(kind);
+    fort.cities
+        .get_mut(&city)
+        .unwrap()
+        .districts
+        .insert(kind, target);
+    let mut wounded = fort.clone();
+    wounded.units.get_mut(&unit).unwrap().hp -= 1;
+    let mut other = planned.clone();
+    other.observe(&fort, &wounded, 0, 11);
+    let shot = Action::Ranged {
+        unit: new_id,
+        target,
+    };
+    assert!(links(&shot, &fort, &wounded, &planned, &other, 0).is_empty());
+    // A bombardment can target that same unit only once it is exposed.
+    let mut exposed = fort.clone();
+    exposed.map.tiles.get_mut(&target).unwrap().pillaged = true;
+    let mut other = planned.clone();
+    other.observe(&fort, &exposed, 0, 12);
+    let bombard = Action::CityStrike { city, target };
+    assert_eq!(
+        links(&bombard, &fort, &exposed, &planned, &other, 0)["target"],
+        Some(12)
     );
 }
 

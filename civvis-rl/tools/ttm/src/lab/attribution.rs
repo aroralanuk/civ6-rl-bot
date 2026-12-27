@@ -390,10 +390,40 @@ impl Lineage {
         self.units.insert(id, birth);
     }
     pub fn change(&mut self, key: &str, step: u64) {
-        self.changes.insert(key.into(), step);
+        if let Some(previous) = self.changes.insert(key.into(), step) {
+            if previous != step {
+                self.changes.insert(format!("previous.{key}"), previous);
+            }
+        }
     }
     pub fn source(&self, key: &str) -> Option<u64> {
         self.changes.get(key).copied()
+    }
+
+    // Both ledgers start at the same prefix. If each has a different
+    // producer, require evidence that one superseded the other.
+    fn producer(&self, other: &Self, key: &str) -> Option<u64> {
+        match (self.source(key), other.source(key)) {
+            (Some(p), Some(r)) if p != r => {
+                let previous = format!("previous.{key}");
+                if self.source(&previous) == Some(r) {
+                    Some(p)
+                } else if other.source(&previous) == Some(p) {
+                    Some(r)
+                } else {
+                    None
+                }
+            }
+            (p, r) => p.or(r),
+        }
+    }
+
+    fn observe_defense(&mut self, before: &Game, after: &Game, seat: usize, pos: Pos, step: u64) {
+        if defense(before, pos) != defense(after, pos)
+            && (before.player_can_see(seat, pos) || after.player_can_see(seat, pos))
+        {
+            self.change(&format!("defense.{pos:?}"), step);
+        }
     }
 
     pub fn observe(&mut self, before: &Game, after: &Game, seat: usize, step: u64) {
@@ -401,27 +431,67 @@ impl Lineage {
         for (name, changed) in [
             ("gold", a.gold != b.gold),
             ("faith", a.faith != b.faith),
-            ("government", a.government != b.government),
+            (
+                "government",
+                a.government != b.government || before.in_anarchy(seat) != after.in_anarchy(seat),
+            ),
             ("cards", a.policies != b.policies),
             ("strategic", a.strategic_resources != b.strategic_resources),
             ("war", before.at_war != after.at_war),
-            ("routes", before.routes.len() != after.routes.len()),
+            (
+                "routes",
+                route_slot(before, seat) != route_slot(after, seat),
+            ),
             (
                 "titles",
-                before.governor_titles_available(seat) != after.governor_titles_available(seat),
+                (before.governor_titles_available(seat) > 0)
+                    != (after.governor_titles_available(seat) > 0),
             ),
         ] {
             if changed {
                 self.change(name, step);
             }
         }
+        for policy in a.policies.symmetric_difference(&b.policies) {
+            self.change(&format!("card.{policy}"), step);
+        }
+        if a.strategic_resources != b.strategic_resources {
+            for name in a
+                .strategic_resources
+                .keys()
+                .chain(b.strategic_resources.keys())
+            {
+                if before.strategic_stockpile(seat, name) != after.strategic_stockpile(seat, name) {
+                    self.change(&format!("strategic.{name}"), step);
+                }
+            }
+        }
+        if before.at_war != after.at_war {
+            for owner in 0..before.players.len() {
+                if before.is_at_war(seat, owner) != after.is_at_war(seat, owner) {
+                    self.change(&format!("war.{owner}"), step);
+                }
+            }
+        }
+        let destinations = |game: &Game| {
+            game.routes
+                .iter()
+                .filter(|r| r.owner == seat)
+                .map(|r| r.dest)
+                .collect::<BTreeSet<_>>()
+        };
+        for dest in destinations(before).symmetric_difference(&destinations(after)) {
+            self.change(&format!("route.{dest}"), step);
+        }
         if before.map.tiles.epoch() != after.map.tiles.epoch() {
             for (x, y) in before.map.tiles.values().zip(after.map.tiles.values()) {
                 if x.owner_city != y.owner_city
                     || x.district_foundation != y.district_foundation
                     || x.district != y.district
+                    || x.pillaged != y.pillaged
                 {
                     self.change(&format!("site.{:?}", x.pos), step);
+                    self.observe_defense(before, after, seat, x.pos, step);
                 }
             }
         }
@@ -431,11 +501,18 @@ impl Lineage {
                 self.change(&format!("unit.{id}"), step);
             }
             if new.is_none() {
-                self.units.remove(id);
+                let birth = self.units.remove(id);
                 self.change(&format!("lost.{id}"), step);
+                self.change(&loss_key(*id, birth.as_ref()), step);
             }
             if new.is_some_and(|u| u.owner != piece.owner) {
                 self.change(&format!("owner.{id}"), step);
+            }
+            if new.is_some_and(|u| movement_state(u) != movement_state(piece)) {
+                self.change(&format!("movement.{id}"), step);
+            }
+            if new.is_some_and(|u| (u.kind, u.formation) != (piece.kind, piece.formation)) {
+                self.change(&format!("replacement.{id}"), step);
             }
         }
         for (id, u) in &after.units {
@@ -452,10 +529,47 @@ impl Lineage {
                 self.change(&format!("unit.{id}"), step);
             }
         }
-        for c in before.cities.values().chain(after.cities.values()) {
+        let added = after
+            .cities
+            .values()
+            .filter(|c| !before.cities.contains_key(&c.id));
+        for c in before.cities.values().chain(added) {
             let (a, b) = (before.cities.get(&c.id), after.cities.get(&c.id));
-            if a.map(|x| x.owner) != b.map(|x| x.owner) {
+            let identity_changed = a.map(city_identity) != b.map(city_identity);
+            if identity_changed || a.map(|x| x.owner) != b.map(|x| x.owner) {
                 self.change(&format!("city.{}", c.id), step);
+            }
+            for city in a.into_iter().chain(b) {
+                if identity_changed {
+                    // The plans can allocate one number at the same step on
+                    // two different tiles. Mark both the old and new identities.
+                    self.change(&city_key(city), step);
+                }
+                self.observe_defense(before, after, seat, city.pos, step);
+                for state in &city.defending_districts {
+                    self.observe_defense(before, after, seat, state.pos, step);
+                }
+            }
+            // Public legacy cities have no Encampment roster. Consult the
+            // actual parent tile when the city's inline pools change.
+            let camp = |c: &civvis::game::City| {
+                (
+                    c.owner,
+                    city_identity(c),
+                    c.encampment_hp,
+                    c.encampment_wall_hp,
+                    c.encampment_pillaged,
+                )
+            };
+            if a.map(camp) != b.map(camp) {
+                for tile in before
+                    .map
+                    .tiles
+                    .values()
+                    .filter(|t| t.owner_city == Some(c.id) && t.district.is_some())
+                {
+                    self.observe_defense(before, after, seat, tile.pos, step);
+                }
             }
             if a.map(|x| &x.queue) != b.map(|x| &x.queue) {
                 self.change(&format!("queue.{}", c.id), step);
@@ -533,11 +647,47 @@ fn city(action: &Action) -> Option<u32> {
         _ => None,
     }
 }
+fn city_target(action: &Action) -> Option<u32> {
+    match *action {
+        Action::MoveProduct { to, .. } => Some(to),
+        Action::TradeRoute { city, .. } | Action::AssignSpy { city, .. } => Some(city),
+        _ => None,
+    }
+}
+
+fn city_identity(c: &civvis::game::City) -> (Pos, usize) {
+    (c.pos, c.original_owner)
+}
+
+fn city_key(c: &civvis::game::City) -> String {
+    format!("founded.{}.{:?}", c.id, city_identity(c))
+}
+
+fn city_reused(c: &civvis::game::City, planned: &Lineage, actual: &Lineage) -> bool {
+    let key = city_key(c);
+    planned.source(&key) != actual.source(&key)
+}
+
+fn loss_key(id: u32, birth: Option<&Birth>) -> String {
+    let Some(birth) = birth else {
+        return format!("lost.{id}.initial");
+    };
+    format!(
+        "lost.{id}.{}.{}.{}.{:?}",
+        birth.step, birth.owner, birth.kind, birth.pos
+    )
+}
+
+fn movement_state(u: &civvis::game::Unit) -> (Pos, f64, Option<u32>, i32) {
+    (u.pos, u.moves_left, u.linked_to, u.attacks_left)
+}
+
 fn strike(action: &Action) -> Option<Pos> {
     use Action::*;
     match *action {
         Attack { target, .. }
         | Ranged { target, .. }
+        | AirStrike { target, .. }
         | CityStrike { target, .. }
         | EncampmentStrike { target, .. }
         | DistrictStrike { target, .. }
@@ -545,6 +695,140 @@ fn strike(action: &Action) -> Option<Pos> {
         | TheologicalAttack { target, .. } => Some(target),
         _ => None,
     }
+}
+
+#[derive(PartialEq)]
+struct Defense {
+    city: u32,
+    owner: usize,
+    identity: (Pos, usize),
+    district: Option<civvis::name::Name>,
+    hp: i32,
+    wall_hp: i32,
+}
+
+// Mirrors the pin's private defending_district_at. Encampment replacements
+// share the inline pools (also on a public city without a roster). Other
+// defenses, e.g. an Oppidum, have a separate pool at each placement.
+fn defense(game: &Game, pos: Pos) -> Option<Defense> {
+    let tile = game.map.get(pos)?;
+    let center = game.city_at(pos);
+    let id = center.or(tile.owner_city)?;
+    let c = game.cities.get(&id)?;
+    let mut result = Defense {
+        city: id,
+        owner: c.owner,
+        identity: city_identity(c),
+        district: None,
+        hp: c.hp,
+        wall_hp: c.wall_hp,
+    };
+    if center.is_some() {
+        return Some(result);
+    }
+    let kind = tile.district?;
+    if tile.pillaged
+        || kind == "city_center"
+        || game.rules.districts.get_interned(kind)?.defense <= 0.0
+    {
+        return None;
+    }
+    result.district = Some(kind);
+    let mut family = kind;
+    for _ in 0..game.rules.districts.len() {
+        let Some(parent) = game
+            .rules
+            .districts
+            .get_interned(family)
+            .and_then(|spec| spec.replaces)
+        else {
+            break;
+        };
+        family = parent;
+    }
+    // Zero HP still admits melee entry. Only pillage retires the target.
+    if family == "encampment" {
+        result.hp = c.encampment_hp;
+        result.wall_hp = c.encampment_wall_hp;
+        (!c.encampment_pillaged).then_some(result)
+    } else {
+        let state = c
+            .defending_districts
+            .iter()
+            .find(|d| d.pos == pos && d.kind == kind)?;
+        result.hp = state.hp;
+        result.wall_hp = state.wall_hp;
+        (!state.pillaged && c.districts.positions(kind).contains(&pos)).then_some(result)
+    }
+}
+
+fn strike_targets(
+    game: &Game,
+    seat: usize,
+    action: &Action,
+    pos: Pos,
+) -> (Option<Defense>, Vec<u32>) {
+    use Action::*;
+    if !game.player_can_see(seat, pos) {
+        return (None, vec![]);
+    }
+    if let Some(d) = defense(game, pos) {
+        match action {
+            // The fort defends its garrison. City and district bombardments
+            // cannot target either the structure or the unit underneath it.
+            Attack { .. } | Ranged { .. } | AirStrike { .. } => return (Some(d), vec![]),
+            CityStrike { .. } | EncampmentStrike { .. } | DistrictStrike { .. } => {
+                return (None, vec![])
+            }
+            _ => {}
+        }
+    }
+    let mut ids: Vec<_> = game
+        .unit_ids_at(pos)
+        .iter()
+        .copied()
+        .filter(|&id| game.unit_visible_to(id, seat))
+        .filter(|id| {
+            let spec = &game.rules.units[game.units[id].kind];
+            match action {
+                Attack { .. } | Ranged { .. } => {
+                    spec.class == "military" && spec.domain.as_deref() != Some("air")
+                }
+                AirStrike { .. } => {
+                    spec.class == "support"
+                        || (spec.class == "military" && spec.domain.as_deref() != Some("air"))
+                }
+                PriorityTarget { .. } => {
+                    spec.class == "support"
+                        && game.unit_ids_at(pos).iter().any(|escort| {
+                            let unit = &game.units[escort];
+                            let spec = &game.rules.units[unit.kind];
+                            unit.owner == game.units[id].owner
+                                && spec.class == "military"
+                                && spec.domain.as_deref() != Some("air")
+                        })
+                }
+                TheologicalAttack { .. } => spec.class == "religious",
+                _ => spec.class == "military",
+            }
+        })
+        .collect();
+    if matches!(action, Ranged { .. } | AirStrike { .. }) {
+        ids.extend(
+            game.units
+                .values()
+                .filter(|u| {
+                    u.air_patrol
+                        && u.air_patrol_pos == Some(pos)
+                        && game.rules.units[u.kind].promotion_class == "air_fighter"
+                        && game.unit_visible_to(u.id, seat)
+                })
+                .map(|u| u.id),
+        );
+        ids.sort_unstable();
+        ids.dedup();
+    }
+    (None, ids)
 }
 
 fn ownership(
@@ -571,6 +855,19 @@ fn ownership(
             None,
             None,
         ));
+        if game
+            .cities
+            .get(&id)
+            .is_some_and(|c| city_reused(c, planned, actual))
+        {
+            flags.insert("id_collision");
+        }
+    }
+    if city_target(action)
+        .and_then(|id| game.cities.get(&id))
+        .is_some_and(|c| city_reused(c, planned, actual))
+    {
+        flags.insert("wrong_target");
     }
     if let AssignSpy { spy, .. } | SpyMission { spy, .. } | PromoteSpy { spy, .. } = *action {
         flags.extend(actor_flags(
@@ -615,12 +912,15 @@ fn ownership(
         }
         _ => {
             if let Some(pos) = strike(action) {
-                let owners = game
-                    .unit_ids_at(pos)
+                let (defense, units) = strike_targets(game, seat, action, pos);
+                let owners = units
                     .iter()
                     .map(|id| game.units[id].owner)
-                    .chain(game.city_at(pos).map(|id| game.cities[&id].owner));
+                    .chain(defense.iter().map(|d| d.owner));
                 target(owners.min_by_key(|&p| p == seat), Some(false));
+                if defense.is_some_and(|d| city_reused(&game.cities[&d.city], planned, actual)) {
+                    flags.insert("wrong_target");
+                }
             }
         }
     }
@@ -2519,6 +2819,177 @@ impl Driver<'_> {
     }
 }
 
+fn route_slot(game: &Game, seat: usize) -> bool {
+    game.active_routes(seat) < game.trade_capacity(seat)
+}
+
+fn route_active(game: &Game, seat: usize, city: u32) -> bool {
+    game.routes
+        .iter()
+        .any(|r| r.owner == seat && r.dest == city)
+}
+
+// The funded currency and upgrade-material bill. Free choices have a
+// zero bill when available. These are read-only checks, never executions.
+fn economic_offer(g: &Game, seat: usize, a: &Action) -> Option<(f64, f64)> {
+    use Action::*;
+    if city(a).is_some_and(|id| g.cities.get(&id).is_none_or(|c| c.owner != seat)) {
+        return None;
+    }
+    let player = &g.players[seat];
+    match a {
+        Produce { city, item } => g.can_produce(seat, *city, item).then_some((0., 0.)),
+        SlotPolicy { .. } => g
+            .legal_actions_within(seat, civvis::game::ActionFamilies::EMPIRE)
+            .contains(a)
+            .then_some((0., 0.)),
+        TradeRoute { .. } => route_slot(g, seat).then_some((0., 0.)),
+        UpgradeUnit { unit } | Upgrade { unit, .. } => {
+            let (kind, gold, material) = g.unit_gold_upgrade_offer(seat, *unit)?;
+            if matches!(a, Upgrade { to, .. } if to.as_str() != kind.as_str()) {
+                return None;
+            }
+            Some((gold, material))
+        }
+        BuyPlot { city, pos, .. } => {
+            let cost = g.plot_purchase_cost(seat, *city, *pos)?;
+            (player.gold + f64::EPSILON >= cost).then_some((cost, 0.))
+        }
+        Buy { currency, .. } | BuyBuilding { currency, .. } | BuyDistrict { currency, .. } => {
+            let cost = g.purchase_quote(seat, a)?;
+            let funds = match currency.as_str() {
+                "gold" => player.gold + f64::EPSILON,
+                "faith" if matches!(a, BuyBuilding { .. }) => player.faith,
+                "faith" => player.faith + f64::EPSILON,
+                _ => return None,
+            };
+            (funds >= cost).then_some((cost, 0.))
+        }
+        _ => None,
+    }
+}
+
+// A changed precondition may have no unique observed producer. Keep the
+// discrepancy with an unknown step instead of picking the last bystander.
+fn unique_source(mut steps: impl Iterator<Item = Option<u64>>) -> Option<Option<u64>> {
+    let first = steps.next()?;
+    Some(if steps.all(|s| s == first) {
+        first
+    } else {
+        None
+    })
+}
+
+fn resource_links(
+    a: &Action,
+    expected: &Game,
+    before: &Game,
+    seat: usize,
+    source: impl Fn(&str) -> Option<u64>,
+    links: &mut BTreeMap<&'static str, Option<u64>>,
+) {
+    use Action::*;
+    let (p, r) = (&expected.players[seat], &before.players[seat]);
+    let (currency, kind) = match a {
+        AssignGovernor { .. } | AppointGovernor { .. } | PromoteGovernor { .. } => {
+            if (expected.governor_titles_available(seat) > 0)
+                != (before.governor_titles_available(seat) > 0)
+            {
+                links.insert("titles", source("titles"));
+            }
+            return;
+        }
+        UnslotPolicy { policy } => {
+            if p.policies.contains(policy) != r.policies.contains(policy) {
+                links.insert("cards", source(&format!("card.{policy}")));
+            }
+            return;
+        }
+        TradeRoute { city, .. } => {
+            let slot = route_slot(expected, seat) != route_slot(before, seat);
+            let active = route_active(expected, seat, *city) != route_active(before, seat, *city);
+            if let Some(step) = unique_source(
+                slot.then(|| source("routes"))
+                    .into_iter()
+                    .chain(active.then(|| source(&format!("route.{city}")))),
+            ) {
+                links.insert("routes", step);
+            }
+            (None, None)
+        }
+        Produce {
+            item: Item::Unit { unit } | Item::Formation { unit, .. },
+            ..
+        } => (None, Some(*unit)),
+        Produce { .. } | SlotPolicy { .. } => (None, None),
+        Buy { unit, currency, .. } => (Some(currency.as_str()), Some(*unit)),
+        BuyBuilding { currency, .. } | BuyDistrict { currency, .. } => {
+            (Some(currency.as_str()), None)
+        }
+        BuyPlot { .. } => (Some("gold"), None),
+        UpgradeUnit { unit } | Upgrade { unit, .. } => (
+            Some("gold"),
+            expected
+                .unit_gold_upgrade_offer(seat, *unit)
+                .map(|(kind, ..)| kind),
+        ),
+        _ => return,
+    };
+    let material = kind
+        .and_then(|k| expected.rules.units.get(&k)?.requires_resource)
+        .filter(|name| {
+            expected.strategic_stockpile(seat, name) != before.strategic_stockpile(seat, name)
+        });
+    let government =
+        p.government != r.government || expected.in_anarchy(seat) != before.in_anarchy(seat);
+    let cards = p.policies != r.policies;
+    let gold = currency == Some("gold") && p.gold != r.gold;
+    let faith = currency == Some("faith") && p.faith != r.faith;
+    if !(government || cards || gold || faith || material.is_some()) {
+        return;
+    }
+    let offer = economic_offer(expected, seat, a);
+    if offer == economic_offer(before, seat, a) {
+        return;
+    }
+    // Recheck the projected order with only the disputed input changed.
+    let differs = |replace: &dyn Fn(&mut civvis::game::Player)| {
+        let mut probe = expected.clone();
+        replace(&mut probe.players[seat]);
+        economic_offer(&probe, seat, a) != offer
+    };
+    if government
+        && differs(&|player| {
+            player.government.clone_from(&r.government);
+            player.anarchy_turns = r.anarchy_turns;
+        })
+    {
+        links.insert("government", source("government"));
+    }
+    if cards && differs(&|player| player.policies.clone_from(&r.policies)) {
+        let changes = p
+            .policies
+            .symmetric_difference(&r.policies)
+            .map(|card| source(&format!("card.{card}")));
+        links.insert("cards", unique_source(changes).flatten());
+    }
+    if gold && differs(&|player| player.gold = r.gold) {
+        links.insert("gold", source("gold"));
+    }
+    if faith && differs(&|player| player.faith = r.faith) {
+        links.insert("faith", source("faith"));
+    }
+    if let Some(name) = material {
+        if differs(&|player| {
+            player
+                .strategic_resources
+                .insert(name, before.strategic_stockpile(seat, name));
+        }) {
+            links.insert("strategic", source(&format!("strategic.{name}")));
+        }
+    }
+}
+
 // An edge is an observed discrepancy in a relevant precondition. A known
 // producer is evidence of dependence, never proof of a terminal effect.
 pub fn links(
@@ -2530,47 +3001,56 @@ pub fn links(
     seat: usize,
 ) -> BTreeMap<&'static str, Option<u64>> {
     let mut links = BTreeMap::new();
-    let source = |name: &str| planned.source(name).max(real.source(name));
+    let source = |name: &str| planned.producer(real, name);
     if let Some(id) = unit(a) {
         let (p, r) = (expected.units.get(&id), before.units.get(&id));
-        if let Some(b) = planned.units.get(&id) {
-            if real.units.get(&id) != Some(b)
-                || matches!(a, Action::Attack { .. } | Action::Ranged { .. })
-            {
-                links.insert("birth", Some(b.step));
-            }
-        }
-        if p.is_some() && r.is_none() {
-            let death = real
-                .source(&format!("lost.{id}"))
-                .filter(|s| planned.units.get(&id).is_none_or(|b| *s > b.step));
-            if death.is_some() || !links.contains_key("birth") {
+        let birth = planned.units.get(&id);
+        // Shared birth provenance lives on the actor witness. Only a
+        // different or unrealized birth can be a divergent dependency.
+        let collision = birth != real.units.get(&id);
+        if p.is_some() && (r.is_none() || collision) {
+            let death = real.source(&loss_key(id, birth));
+            if death.is_some() || !collision {
                 links.insert("loss", death);
+            } else {
+                links.insert("birth", birth.map(|b| b.step));
             }
-        }
-        if r.is_some_and(|u| u.owner != seat) {
-            links.insert("ownership", real.source(&format!("owner.{id}")));
-        }
-        if let (Some(p), Some(r)) = (p, r) {
+        } else if let (Some(p), Some(r)) = (p, r) {
+            if p.owner != r.owner {
+                links.insert("ownership", source(&format!("owner.{id}")));
+            }
             if (p.kind, p.formation) != (r.kind, r.formation) {
-                links.insert("replacement", source(&format!("unit.{id}")));
+                links.insert("replacement", source(&format!("replacement.{id}")));
             }
-            if (p.pos, p.moves_left, p.linked_to, p.attacks_left)
-                != (r.pos, r.moves_left, r.linked_to, r.attacks_left)
-            {
-                links.insert("movement", source(&format!("unit.{id}")));
+            if movement_state(p) != movement_state(r) {
+                links.insert("movement", source(&format!("movement.{id}")));
             }
         }
     }
-    if let Some(id) = city(a) {
+    for id in city(a).into_iter().chain(city_target(a)) {
         let (p, r) = (expected.cities.get(&id), before.cities.get(&id));
-        if p.map(|c| c.owner) != r.map(|c| c.owner) {
-            links.insert("city", source(&format!("city.{id}")));
+        if p.map(|c| (city_identity(c), c.owner)) != r.map(|c| (city_identity(c), c.owner))
+            || r.is_some_and(|c| city_reused(c, planned, real))
+        {
+            let name = if city(a) == Some(id) {
+                "city"
+            } else {
+                "target"
+            };
+            links.insert(name, source(&format!("city.{id}")));
+            continue;
         }
-        if p.map(|c| &c.queue) != r.map(|c| &c.queue) {
+        if matches!(
+            a,
+            Action::Buy { .. }
+                | Action::Produce { .. }
+                | Action::ContributeDistrict { .. }
+                | Action::ContributeProject { .. }
+        ) && p.map(|c| &c.queue) != r.map(|c| &c.queue)
+        {
             links.insert("queue", source(&format!("queue.{id}")));
         }
-        if let Some(c) = p {
+        if let Some(c) = p.filter(|_| matches!(a, Action::Buy { .. })) {
             if expected.unit_ids_at(c.pos) != before.unit_ids_at(c.pos) {
                 links.insert("center", source(&format!("center.{id}")));
             }
@@ -2589,77 +3069,56 @@ pub fn links(
         let site = |g: &Game| {
             g.map
                 .get(pos)
-                .map(|t| (t.owner_city, t.district_foundation, t.district))
+                .map(|t| (t.owner_city, t.district_foundation, t.district, t.pillaged))
         };
         if site(expected) != site(before) {
             links.insert("site", source(&format!("site.{pos:?}")));
         }
     }
-    if purchase(a)
-        || matches!(
-            a,
-            Action::Produce { .. }
-                | Action::UpgradeUnit { .. }
-                | Action::Upgrade { .. }
-                | Action::SlotPolicy { .. }
-                | Action::UnslotPolicy { .. }
-                | Action::AssignGovernor { .. }
-                | Action::TradeRoute { .. }
-                | Action::AppointGovernor { .. }
-                | Action::PromoteGovernor { .. }
-        )
-    {
-        let (p, r) = (&expected.players[seat], &before.players[seat]);
-        let currency = match a {
-            Action::Buy { currency, .. }
-            | Action::BuyBuilding { currency, .. }
-            | Action::BuyDistrict { currency, .. } => currency.as_str(),
-            _ => "gold",
-        };
-        for (name, unequal) in [
-            ("government", p.government != r.government),
-            ("cards", p.policies != r.policies),
-            ("faith", currency == "faith" && p.faith != r.faith),
-            ("gold", currency == "gold" && p.gold != r.gold),
-            ("strategic", p.strategic_resources != r.strategic_resources),
-            (
-                "titles",
-                expected.governor_titles_available(seat) != before.governor_titles_available(seat),
-            ),
-            ("routes", expected.routes.len() != before.routes.len()),
-        ] {
-            if unequal {
-                links.insert(name, source(name));
+    resource_links(a, expected, before, seat, source, &mut links);
+    if let Some(pos) = strike(a) {
+        let (p, left) = strike_targets(expected, seat, a, pos);
+        let (r, right) = strike_targets(before, seat, a, pos);
+        if !matches!(a, Action::TheologicalAttack { .. }) {
+            let changed = p
+                .iter()
+                .map(|d| d.owner)
+                .chain(left.iter().map(|id| expected.units[id].owner))
+                .filter(|&owner| expected.is_at_war(seat, owner) != before.is_at_war(seat, owner))
+                .map(|owner| source(&format!("war.{owner}")));
+            if let Some(step) = unique_source(changed) {
+                links.insert("war", step);
             }
         }
-    }
-    if let Some(pos) = strike(a) {
-        if expected.at_war != before.at_war {
-            links.insert("war", source("war"));
-        }
-        let city_target = |g: &Game| g.city_at(pos).map(|id| (id, g.cities[&id].owner));
-        if expected.unit_ids_at(pos) != before.unit_ids_at(pos)
-            || expected
-                .unit_ids_at(pos)
+        if p != r
+            || left != right
+            || left
                 .iter()
                 .any(|id| expected.units.get(id) != before.units.get(id))
-            || city_target(expected) != city_target(before)
         {
-            links.insert(
-                "target",
-                expected
-                    .unit_ids_at(pos)
+            let producer = if expected.player_can_see(seat, pos) != before.player_can_see(seat, pos)
+            {
+                // A sight change alone says nothing about the last fort hit.
+                None
+            } else {
+                // A bombardment can gain or lose a target when a fort
+                // shields an otherwise unchanged unit.
+                let shield = matches!(
+                    a,
+                    Action::CityStrike { .. }
+                        | Action::EncampmentStrike { .. }
+                        | Action::DistrictStrike { .. }
+                ) && defense(expected, pos).is_some()
+                    != defense(before, pos).is_some();
+                let fort = (p != r || shield).then(|| source(&format!("defense.{pos:?}")));
+                let units = left
                     .iter()
-                    .chain(before.unit_ids_at(pos))
-                    .filter_map(|id| source(&format!("unit.{id}")))
-                    .chain(
-                        [expected.city_at(pos), before.city_at(pos)]
-                            .into_iter()
-                            .flatten()
-                            .filter_map(|id| source(&format!("city.{id}"))),
-                    )
-                    .max(),
-            );
+                    .chain(&right)
+                    .filter(|id| expected.units.get(id) != before.units.get(id))
+                    .map(|id| source(&format!("unit.{id}")));
+                unique_source(fort.into_iter().chain(units)).flatten()
+            };
+            links.insert("target", producer);
         }
     }
     links
