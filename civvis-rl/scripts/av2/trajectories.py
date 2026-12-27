@@ -109,3 +109,23 @@ def paired(rows):
         horizons.append(dict(horizon=h, at_risk=risk, metrics={f: _metric(pairs, f) for f in _UNITS}))
     return dict(pairs=len(rows), order=["teacher", "opponent"], delta="ttm - native",
                 lead="teacher - opponent", units=_UNITS.copy(), horizons=horizons)
+
+
+def terminal_milli(rows):
+    """Recover the separate cumulative debits when both arms record them.
+
+    The fixed snapshots contain only the combined counter. Never infer a
+    currency split at earlier horizons from the terminal proportions.
+    """
+    def currencies(detail):
+        counters = detail["counters"]
+        parts = {currency: [counters.get(f"{role}_{currency}_milli")
+                            for role in ("teacher", "opponent")]
+                 for currency in ("gold", "faith")}
+        if (not all(_valid("spend", v) for pair in parts.values() for v in pair)
+                or [g + f for g, f in zip(parts["gold"], parts["faith"])] != detail["spend"]):
+            raise ValueError("missing or inconsistent cumulative purchase debits")
+        return parts
+
+    pairs = [(currencies(r["native_detail"]), currencies(r["ttm_detail"])) for r in rows]
+    return {currency: _metric(pairs, currency) for currency in ("gold", "faith")}

@@ -91,3 +91,67 @@ def test_no_unverified_input_reaches_the_cube(tmp_path):
     (folder / "pairs.jsonl").write_text("{}\n")
     with pytest.raises(ValueError, match="original closed"):
         effects.closed_panel(tmp_path)
+
+
+def horizon_rows(arm="F-exact"):
+    rows = []
+    for key in list(effects.causes.keys())[:4]:
+        if key["fog_honest"] is False:
+            continue
+        seat = key["seat"]
+        row = dict(schema="av2.outcome/1", key=key, variant=arm)
+        for side in ("native", "ttm"):
+            # The role axis is independent of absolute seat. Only the teacher
+            # changes currency, with a constant total on both boards.
+            summary = dict(winner=None, verdict=2, turn=251, score=[1, 1],
+                           cities=[1, 1], power=[2.0, 2.0])
+            value = 1000 + seat if side == "native" else 250 + seat
+            state = dict(spend=[2000, 45], alive=[True, True], growth=[1, 3])
+            metrics = {k:summary[k] for k in ("score", "cities", "power")}
+            detail = dict(**state, turns=250, id=("U" if arm == "E0" else "N") if side == "native" else arm,
+                          counters=dict(teacher_gold_milli=value, teacher_faith_milli=2000-value,
+                                        opponent_gold_milli=20, opponent_faith_milli=25),
+                          snapshots=[dict(**state, **metrics, horizon=h, at_risk=True, terminal=h==250)
+                                     for h in (25, 50, 100, 150, 250)])
+            row[side], row[side + "_detail"] = summary, detail
+        rows.append(row)
+    return rows
+
+
+def test_horizons_pair_fixed_roster_and_keep_currencies_separate():
+    rows = horizon_rows()
+    keys = [r["key"] for r in rows]
+    result = effects.horizon_cell("F-exact", rows, keys)
+    assert result["comparator"] == "N" and result["pairs"] == 2
+    assert result["terminal_milli"]["gold"]["delta"] == [-750, 0]
+    assert result["terminal_milli"]["faith"]["delta"] == [750, 0]
+    assert result["horizons"][0]["metrics"]["spend"]["delta"] == [0, 0]
+    assert effects.horizon_cell("E0", horizon_rows("E0"), keys)["comparator"] == "U"
+
+
+@pytest.mark.parametrize("bad", ["missing", "duplicate", "comparator", "variant", "arm",
+                                 "spend", "missing_currency", "signed", "type"])
+def test_horizon_panel_refuses_mixed_comparators_and_detached_spending(bad):
+    rows = horizon_rows()
+    keys = [r["key"] for r in rows]
+    d = rows[0]["ttm_detail"]
+    if bad == "missing":
+        rows.pop()
+    if bad == "duplicate":
+        rows[1] = rows[0]
+    if bad == "comparator":
+        rows[0]["native_detail"]["id"] = "U"
+    if bad == "variant":
+        rows[0]["variant"] = "F-expanded"
+    if bad == "arm":
+        d["id"] = "F-expanded"
+    if bad == "spend":
+        d["counters"]["teacher_gold_milli"] += 1
+    if bad == "missing_currency":
+        del d["counters"]["opponent_faith_milli"]
+    if bad == "signed":
+        d["counters"].update(teacher_gold_milli=-1, teacher_faith_milli=2001)
+    if bad == "type":
+        d["counters"].update(teacher_gold_milli=True, teacher_faith_milli=1999)
+    with pytest.raises(ValueError):
+        effects.horizon_cell("F-exact", rows, keys)

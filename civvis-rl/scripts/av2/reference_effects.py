@@ -10,7 +10,7 @@ from itertools import product
 import json
 from pathlib import Path
 
-from . import boundary, causes, interventions, reference
+from . import boundary, causes, interventions, reference, trajectories
 from .causes import require, same
 
 FACTORS = ("view", "supplements", "expansion")
@@ -80,13 +80,26 @@ def compare(keys, rows, config):
                 edges=edges, interactions=interactions)
 
 
-def closed_panel(root):
+def horizon_cell(arm, rows, keys):
+    """One complete, ordered Task 26 assignment in a single teacher mode."""
+    causes.check_keys(rows, keys)
+    comparator = "U" if arm == "E0" else "N"
+    require(arm in reference.VARIANTS
+            and all(r["variant"] == r["ttm_detail"]["id"] == arm
+                    and r["native_detail"]["id"] == comparator for r in rows),
+            "mixed trajectory arms")
+    return dict(trajectories.paired(rows), comparator=comparator,
+                terminal_milli=trajectories.terminal_milli(rows))
+
+
+def closed_panel(root, *, horizons=False):
     folder = root / "reference"
     pairs, first = folder / "pairs.jsonl", folder / "first.jsonl"
     require(causes.sha(pairs) == boundary.PAIRS and causes.sha(first) == boundary.EVENTS,
             "expected the original closed Task 26 projections")
     reference.audit(root)
     rows = {"fog": [], "full": []}
+    groups = {m: {v: [] for v in causes.VARIANTS} for m in rows}
     expansion = {m: {name(bits): Counter() for bits in CUBE} for m in rows}
     native, specs = {}, {}
     for row, events in causes.groups(causes.lines(first), causes.lines(pairs)):
@@ -94,26 +107,33 @@ def closed_panel(root):
         if run not in specs:
             specs[run] = causes.run_spec(folder / run / "run.json", run, arm, boundary.SPLIT)
         before = causes.common(row, events, run, specs[run])
+        mode = causes.mode(key)
+        if horizons:
+            groups[mode][arm].append(row)
         # E0 is paired with U, not N. It has its own replay and notes checks
         # in reference.audit and is never a corner of the enumerator cube.
         if arm == "E0":
             continue
         require(row["native_detail"]["id"] == "N", "missing native comparator")
-        evidence = (row["native"], before)
+        evidence = (row["native"], before, row["native_detail"]["snapshots"])
         require(same(native.setdefault(causes.case(key), evidence), evidence),
-                "native endpoint differs between arms")
+                "native trajectory differs between arms")
         after = causes.fields(events[-1])["state"][1]
-        mode = causes.mode(key)
         expansion[mode][arm].update(movement(arm, row["ttm_detail"]["counters"]))
         log = f"{after['log_len']}/{after['log']}"
         rows[mode].append((key, arm, row["ttm"], after["game"], log))
     shared = {(s["build_sha256"], causes.digest(s["design"]["config"])) for s in specs.values()}
     require(len(shared) == 1 and len(native) == 200, "mixed releases, rules or keys")
     [(build, config)] = shared
-    return dict(schema="av2.reference-effects/1", promotion="HOLD", scope="development",
-                pairs_sha256=boundary.PAIRS, first_sha256=boundary.EVENTS,
-                build_sha256=build, config_sha256=config,
-                modes={m: dict(compare([k for k in causes.keys() if causes.mode(k) == m], group, config),
+    source = dict(promotion="HOLD", scope="development", pairs_sha256=boundary.PAIRS,
+                  first_sha256=boundary.EVENTS, build_sha256=build, config_sha256=config)
+    keys = {m: [k for k in causes.keys() if causes.mode(k) == m] for m in rows}
+    if horizons:
+        return dict(source, schema="av2.reference-trajectories/1",
+                    modes={m: {arm: horizon_cell(arm, group, keys[m])
+                               for arm, group in groups[m].items()} for m in rows})
+    return dict(source, schema="av2.reference-effects/1",
+                modes={m: dict(compare(keys[m], group, config),
                                expansion=expansion[m])
                        for m, group in rows.items()})
 
@@ -121,4 +141,7 @@ def closed_panel(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
-    print(json.dumps(closed_panel(parser.parse_args().root), sort_keys=True, allow_nan=False))
+    parser.add_argument("--trajectories", action="store_true",
+                        help="Report all five paired horizons and terminal gold and faith debits.")
+    args = parser.parse_args()
+    print(json.dumps(closed_panel(args.root, horizons=args.trajectories), sort_keys=True, allow_nan=False))
