@@ -646,3 +646,9 @@ def test_screen_refuses_partial_or_unpaired_evidence(fault):
         row["schema"] = "av2.outcome/0"
     with pytest.raises(ValueError):
         iv.screen_panel(maps,roster,rows)
+
+
+def test_rust_screen_template_fixture_is_the_complete_current_draft():
+    path = iv.causes.ROOT/"tools/ttm/tests/fixtures/av2_screen1.json"
+    assert path.read_bytes() == (iv.json.dumps(iv.contrast_plan(),sort_keys=True,allow_nan=False)+"\n").encode()
+    assert iv.causes.sha(path) == "9f895f0a2f3e03bf1f0a933da981ecb1ad6e7bb967356787d2ef0c3ae87cb0cf"
