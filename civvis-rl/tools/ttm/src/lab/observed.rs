@@ -7,6 +7,19 @@ use super::protocol;
 
 pub const MAX_REQUESTS: usize = 256;
 
+/// Mirror the pin's `player_decision_view_inner` for foreign unit copies
+/// outside the live roster, including projected combat results.
+pub(super) fn redact_rival(unit: &mut civvis::game::Unit) {
+    unit.damage_dealt = 0;
+    unit.production_cost = 0.0;
+    unit.xp_bonus_pct = 0.0;
+    unit.free_upkeep = false;
+    unit.extra_first_promotion = false;
+    unit.linked_to = None;
+    unit.levied_from = None;
+    unit.levied_until = 0;
+}
+
 #[derive(Clone)]
 pub struct View {
     game: Game,
@@ -18,6 +31,13 @@ impl View {
     /// cannot pass off a clone of an authoritative Game as a planning board.
     pub fn observe(board: &Game, seat: usize) -> Self {
         let mut game = board.player_decision_view(seat);
+        // record_turn_visibility caches full clones, even for contacts now
+        // under fog. Keep each last sighting independent of the live roster.
+        for unit in game.players[seat].turn_units.values_mut() {
+            if unit.owner != seat {
+                redact_rival(unit);
+            }
+        }
         // The pin retains the world's allocator and observer chronicle in a
         // decision view. Use opaque projection-local handles, never read the
         // allocator and never use a numeric prediction as an execution ID.

@@ -962,9 +962,82 @@ fn v_is_invariant_to_unseen_board_and_allocator_changes() {
         let mut t = teacher(2);
         let report = t.observed_turn(&mut s, observed::plan).unwrap();
         assert!(!s.taken.is_empty() && s.taken[0] != Action::EndTurn);
-        (v.digest(), f.requests, s.taken, report.plans)
+        (
+            v.digest(),
+            f.requests,
+            f.overflow,
+            s.taken,
+            report.plans,
+            serde_json::to_value(report.attempts).unwrap(),
+        )
     };
-    assert_eq!(choose(g), choose(altered));
+    assert_eq!(choose(g.clone()), choose(altered));
+
+    // Supply one extra sight tile without moving units or writing the cache.
+    let own = warrior(&g, 0);
+    let pos = g.units[&other].pos;
+    let mut base = g.clone();
+    base.set_fog_memory(true);
+    base.host_observed = std::sync::Arc::new([pos].into());
+    base.units[&own].damage_dealt = 17;
+    let mut private = base.clone();
+    let rival = &mut private.units[&other];
+    rival.damage_dealt = 900;
+    rival.production_cost = 700.0;
+    rival.xp_bonus_pct = 75.0;
+    rival.free_upkeep = true;
+    rival.extra_first_promotion = true;
+    rival.linked_to = Some(999_999);
+    rival.levied_from = Some(2);
+    rival.levied_until = 31;
+    let mut wounded = base.clone();
+    wounded.units[&other].hp -= 23;
+
+    let tech = g.available_techs(0)[0];
+    for game in [&mut base, &mut private, &mut wounded] {
+        assert!(!game.players[0].turn_units.contains_key(&other));
+        apply(game, &Action::Research { tech });
+        assert!(game.players[0].turn_units[&other] == game.units[&other]);
+    }
+    let public = base.player_decision_view(0).units[&other].clone();
+    let bytes = |game: &Game| serde_json::to_vec(game).unwrap();
+    for visible in [true, false] {
+        if !visible {
+            // Restore live HP under fog. Only the last sighting should differ.
+            for game in [&mut base, &mut private, &mut wounded] {
+                game.host_observed = Default::default();
+                game.units[&other].hp = public.hp;
+                apply(game, &Action::Fortify { unit: own });
+            }
+        }
+        // The pin scrubs the live roster but serializes the full cached clone.
+        let raw = base.player_decision_view(0);
+        let changed = private.player_decision_view(0);
+        assert_eq!(raw.units.contains_key(&other), visible);
+        assert!(raw.units.get(&other) == changed.units.get(&other));
+        assert!(raw.players[0].turn_units[&other] != changed.players[0].turn_units[&other]);
+        assert!(bytes(&raw) != bytes(&changed));
+
+        let a = View::observe(&base, 0);
+        let b = View::observe(&private, 0);
+        assert_eq!(a.digest(), b.digest());
+        assert!(bytes(a.game()) == bytes(b.game()));
+        assert!(b.game().units.get(&other) == raw.units.get(&other));
+        assert!(b.game().players[0].turn_units[&other] == public);
+        assert_eq!(
+            b.game().players[0].turn_visible,
+            base.players[0].turn_visible
+        );
+        assert!(b.game().units[&own] == base.units[&own]);
+        assert_eq!(choose(base.clone()), choose(private.clone()));
+
+        let control = View::observe(&wounded, 0);
+        assert_eq!(
+            control.game().players[0].turn_units[&other].hp,
+            public.hp - 23
+        );
+        assert_ne!(a.digest(), control.digest());
+    }
 }
 
 #[test]
