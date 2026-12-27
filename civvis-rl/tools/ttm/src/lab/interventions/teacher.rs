@@ -133,10 +133,17 @@ impl ReplayTeacher {
     /// successful batch, including the optional native fallback, once.
     /// A failed call invalidates the case. Never retry a partial batch.
     pub fn play(&mut self, game: &mut Game) -> Result<Played> {
+        self.play_from(game, &Fingerprint::of(game, self.seat))
+    }
+
+    // Only use the observer's verified prefix. Hashing the entire
+    // successful log twice per turn would make long trials quadratic.
+    pub(super) fn play_from(&mut self, game: &mut Game, pre: &Fingerprint) -> Result<Played> {
         let seat = self.seat;
         if game.current != seat
             || game.is_finished()
             || game.turn > game.max_turns
+            || pre.log_len != game.log.len()
             || self.last_turn.is_some_and(|t| game.turn <= t)
         {
             return Err("repeated or inactive teacher turn".into());
@@ -150,12 +157,12 @@ impl ReplayTeacher {
         let mut plan = game.clone();
         fork.take_turn(&mut plan, seat);
         let planning = started.elapsed();
-        let proposal = Fingerprint::of(&plan, seat);
+        let proposal = pre.next(&plan, seat);
         let batch = self.filter.apply_batch(game, &plan, seat)?;
         // U intentionally keeps speculative planner memory even if its
         // orders were filtered. R and V remain separate executor treatments.
         self.planner = fork;
-        let after_ai = Fingerprint::of(game, seat);
+        let after_ai = pre.next(game, seat);
         let fallback = finish_seat(game, seat)?;
         self.totals.record(&batch);
         Ok(Played {

@@ -190,7 +190,7 @@ impl Fingerprint {
 
     // hash::log_hash is a chained FNV-1a over (previous LE, entry JSON).
     // Extend it over the delta only. Recheck the full chain at termination.
-    fn next(&self, game: &Game, teacher: usize) -> Self {
+    pub(super) fn next(&self, game: &Game, teacher: usize) -> Self {
         let log = game.log.since(self.log_len).fold(self.log, |prev, entry| {
             let bytes = serde_json::to_vec(entry).expect("serializable log");
             prev.to_le_bytes()
@@ -494,6 +494,7 @@ fn snapshot(game: &Game, seat: usize, spend: &Economy, horizon: u32, terminal: b
 pub(super) struct Observer<'a> {
     case: &'a CaseKey,
     judge: DominationState,
+    judged_batches: u64,
     turns: Vec<Turn>,
     economy: Economy,
     coverage: Coverage,
@@ -506,6 +507,7 @@ impl<'a> Observer<'a> {
         Self {
             case,
             judge,
+            judged_batches: 0,
             turns: vec![],
             economy: Economy::default(),
             coverage: Coverage::default(),
@@ -541,6 +543,7 @@ impl<'a> Observer<'a> {
         }
         let batch: Vec<_> = after.log.since(before.log.len()).cloned().collect();
         self.judge.observe(after, &batch);
+        self.judged_batches += 1;
         self.economy
             .observe(before, after, self.case.seat, &batch)?;
         if turn.proposal.is_some() {
@@ -605,7 +608,7 @@ impl<'a> Observer<'a> {
         let (end, snapshots) = self.economy.finish(game, seat);
         let mut counters = BTreeMap::from([
             ("ai_turns".into(), self.turns.len() as u64),
-            ("judge_batches".into(), self.turns.len() as u64),
+            ("judge_batches".into(), self.judged_batches),
             (
                 "ai_fallbacks".into(),
                 self.turns.iter().filter(|t| t.fallback).count() as u64,

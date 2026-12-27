@@ -58,13 +58,12 @@ pub fn on_fixture(
     let mut successes = 0;
     let mut requests = 0;
     let mut batches = 0;
-    let mut judged = 0;
     while game.winner.is_none() && game.turn <= game.max_turns {
         let before = game.clone();
         let seat = before.current;
         let pre = audit.entering(&before, true)?;
-        let (after_ai, fallback, proposal) = if seat == teacher_seat {
-            let played = teacher.play(&mut game)?;
+        let (after_ai, after, fallback, proposal) = if seat == teacher_seat {
+            let played = teacher.play_from(&mut game, &pre)?;
             let expected = played
                 .proposal
                 .log_len
@@ -94,13 +93,20 @@ pub fn on_fixture(
             }
             requests += expected as u64;
             successes += applied as u64;
-            let post = Fingerprint::of(&game, teacher_seat);
+            let post = played.after_ai.next(&game, teacher_seat);
             observe(&pre, &played, &post)?;
-            (played.after_ai, played.fallback, Some(played.proposal))
+            (
+                played.after_ai,
+                post,
+                played.fallback,
+                Some(played.proposal),
+            )
         } else {
             opponents[seat].take_turn(&mut game, seat);
-            let after_ai = Fingerprint::of(&game, teacher_seat);
-            (after_ai, native::finish_seat(&mut game, seat)?, None)
+            let after_ai = pre.next(&game, teacher_seat);
+            let fallback = native::finish_seat(&mut game, seat)?;
+            let after = after_ai.next(&game, teacher_seat);
+            (after_ai, after, fallback, None)
         };
         batches += 1;
         if !game.is_finished() && (game.turn, game.current) <= (before.turn, seat) {
@@ -114,13 +120,12 @@ pub fn on_fixture(
                 turn: before.turn,
                 before: pre,
                 after_ai,
-                after: Fingerprint::of(&game, teacher_seat),
+                after,
                 fallback,
                 orders: vec![],
                 proposal,
             },
         )?;
-        judged += 1;
     }
     let before_finalization = Fingerprint::of(&game, teacher_seat);
     let cause = if game.is_finished() {
@@ -131,9 +136,13 @@ pub fn on_fixture(
     };
     let counts = teacher.totals.counters;
     let cov = teacher.totals.coverage;
+    let count = |key: &str| counts.get(key).copied().unwrap_or_default();
     if requests != cov.requested.values().sum::<u64>()
-        || counts.get("replay_requested").copied().unwrap_or_default() != requests
-        || counts.get("replay_applied").copied().unwrap_or_default() != successes
+        || count("replay_requested") != requests
+        || count("replay_applied") != successes
+        || count("replay_refusals") != cov.refusals.len() as u64
+        || cov.decisions + count("replay_skips") + count("expanded_requests")
+            != requests + count("expanded_steps")
         || successes + cov.refusals.len() as u64 != cov.decisions
         || (strict
             && (successes != requests || !cov.refusals.is_empty() || cov.covered != cov.requested))
@@ -142,7 +151,7 @@ pub fn on_fixture(
     }
     let result = audit.finish_recorded(&game, cause, "U", started, Some((cov, counts)))?;
     if result.detail.counters["ai_turns"] != batches
-        || result.detail.counters["judge_batches"] != judged
+        || result.detail.counters["judge_batches"] != batches
     {
         return Err("replay batch count changed at finalization".into());
     }
