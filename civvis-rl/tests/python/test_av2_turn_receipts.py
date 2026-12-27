@@ -46,7 +46,7 @@ def report(ledger, attempts, **changes):
     return dict(receipt, **changes)
 
 
-def fixture(name, receipts, requested, covered, **coverage):
+def fixture(name, receipts, requested, covered, *, raw=False, **coverage):
     """Emit choice events and a matching OutcomeRow in the lab's wire format."""
     settings = VARIANTS[name]
     mode = settings["mode"]
@@ -113,6 +113,8 @@ def fixture(name, receipts, requested, covered, **coverage):
                refusals=deepcopy(refused), move_to_progress=0, capture_fallbacks=0)
     row = dict(key=key, schema="av2.outcome/1", run_sha256="a"*64, variant=name, executor=mode,
                ttm=summary, native=summary, coverage=dict(cov, **coverage), ttm_detail=detail, native_detail=arm)
+    if raw:
+        return dict(row=row, events=events)
     decisions, reports = iv.transcript(dict(row=row, events=events)) if receipts else ([], {})
     return row, decisions, reports, settings.copy()
 
@@ -504,3 +506,26 @@ def test_conditional_backup_can_be_released_after_a_combat_mismatch():
                original_requests=3, cancelled=1, synthetic=1)
     validate(*fixture("F-V-0-checkpoint", [r], dict(ranged=2, produce=1), dict(ranged=1),
                       produce={"unit:scout": 1}))
+
+def test_receipts_checked_before_treatment_comparison():
+    r = report([request(1, 0, END, "exact")], [attempt(1, 0, END)], commits=1, rollbacks=0)
+    case = fixture("M-R-0-checkpoint", [r], dict(end_turn=1), dict(end_turn=1), raw=True)
+    assert iv.verified_transcript(case) == iv.transcript(case)
+    # A plausible terminal summary cannot rescue the altered choice.
+    case["row"]["coverage"]["covered"] = {}
+    assert iv.transcript(case)[1][1] == r
+    with pytest.raises(ValueError, match="coverage"):
+        iv.verified_transcript(case)
+
+
+def test_receipts_keep_legacy_labels_and_studies_separate():
+    r = report([request(1, 0, END, "applied")], [attempt(1, 0, END)], commits=1, rollbacks=0)
+    case = fixture("M", [r], dict(end_turn=1), dict(end_turn=1), raw=True)
+    assert iv.verified_transcript(case) == iv.transcript(case)
+    for study, variant in [("screen1", iv.LEGACY), ("engineering", "M"),
+                           ("C", "M"), ("screen1", "U")]:
+        broken = deepcopy(case)
+        broken["row"]["key"]["study"] = study
+        broken["row"]["variant"] = variant
+        with pytest.raises(ValueError):
+            iv.verified_transcript(broken)

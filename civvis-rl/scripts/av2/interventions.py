@@ -23,7 +23,7 @@ import re
 import numpy as np
 
 from scripts import ttm_stats
-from . import baseline, causes, custody, execution, faith, gates, trajectories
+from . import baseline, causes, custody, execution, faith, gates, trajectories, turn_receipts
 from .causes import require, same, uint
 
 LEGACY = "M-L-0-legacy"
@@ -788,11 +788,28 @@ def transcript(case):
     return choices, reports
 
 
+def verified_transcript(case):
+    """Bind observed choices to the registered treatment before comparing planners."""
+    row = case["row"]
+    name, study = row["variant"], row["key"]["study"]
+    if study == "engineering":
+        require(name in VARIANTS, "unknown engineering treatment")
+        if name == LEGACY:
+            name = "M"
+    else:
+        require(study == "screen1", "wrong comparison study")
+    settings = contrast_plan()["variants"].get(name)
+    require(settings and settings["profile"] in ("F", "M"), "wrong comparison treatment")
+    decisions, reports = transcript(case)
+    turn_receipts.validate(row, decisions, reports, settings)
+    return decisions, reports
+
+
 def diagnose(cases):
     require(set(cases) == set(product(VARIANTS, SEEDS, range(2))), "incomplete engineering grid")
     records, splits = [], []
     counts = {arm: Counter() for arm in ("legacy", "zero", "peer")}
-    histories = {k: transcript(case) for k, case in cases.items()}
+    histories = {k: verified_transcript(case) for k, case in cases.items()}
     for (variant, seed, seat), history in sorted(histories.items()):
         if variant == LEGACY:
             continue
