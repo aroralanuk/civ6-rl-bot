@@ -1,4 +1,5 @@
 """Task 27 uses synthetic cases and frozen public controls. No simulator starts."""
+import gzip
 import json
 import sys
 from collections import Counter
@@ -503,7 +504,7 @@ def synthetic_case():
     events.extend([dict(status="unknown_counterfactual", before=state, after=state, parent=None,
                         resources=[resource("state",state,state)]),
                    dict(status="terminal", resources=[resource("first",None,1),
-                       resource("aligned",2,2), resource("state",state,state)])])
+                       resource("aligned",None,2), resource("state",state,state)])])
     return row,events
 
 
@@ -1500,3 +1501,75 @@ def test_lost_partner_projection_and_advanced_tail_do_not_imply_a_collision():
         c.partner_witness(e, r, {"unknown_prefix", "advanced"})
     observed.update(birth=None, source=None, owner=None)
     assert c.partner_witness(e, r, {"unknown_prefix", "advanced"}) == []
+
+
+def m_from_release():
+    """Guarded T3, seat 1, 100123. Preserve the observed expansion and terminal entry."""
+    path = Path(__file__).resolve().parents[1] / "fixtures/av2_m_t3.jsonl.gz"
+    row, *events = map(c.decode, gzip.decompress(path.read_bytes()).splitlines())
+    assert c.digest([row, events]) == "5e3cf1a3f913217ebe90e6958e1cdef61265bc7844dffb0ec7f5f6d4ebabaf6f"
+    return row, events
+
+
+def inspect_release(row, events):
+    c.common(row, events, "fixture", dict(design=dict(arms=["N", "M"], variant="M", executor="L")))
+    return c.inspect_m(row, events)
+
+
+def test_native_m_log_matches_the_actual_step_and_the_unreplayed_native_tail():
+    row, events = m_from_release()
+    result = inspect_release(row, events)
+    assert result["gate"] == "move_to_endpoint" and result["native_order_prefix"] == 7
+    assert result["native_first"]["action"] == dict(type="move", unit=3, to=[5, 9])
+    assert result["first"] == 4 and result["consequential"] is None
+    assert result["terminal_log_changed"] and not result["terminal_board_changed"]
+
+
+@pytest.mark.parametrize("damage", [
+    "native_tail", "expected", "both_untyped", "other_move", "other_seat", "proposal",
+    "ai", "automatic", "reconstructed", "refused", "decision", "step", "turn", "offset",
+    "start", "end", "false_index", "wrong_game", "different_error", "log_prefix_bool",
+])
+def test_native_m_log_cannot_contradict_its_retained_expansion(damage):
+    row, events = m_from_release()
+    log = next(e for e in events if e["status"] == "native_first_log")
+    data = {x["field"]: x for x in log["resources"]}
+    tail = next(x for x in events[-1]["resources"] if x["field"] == "aligned")
+    if damage == "native_tail":
+        tail["before"] = None
+    elif damage == "expected":
+        data["entry"]["before"][1]["unit"] += 1
+    elif damage == "both_untyped":
+        data["entry"]["before"] = tail["before"] = [True, {"type": "end_turn"}]
+    elif damage == "other_move":
+        log["action"]["to"] = data["entry"]["after"][1]["to"] = [4, 9]
+    elif damage == "other_seat":
+        log["seat"] = data["entry"]["after"][0] = 0
+    elif damage in {"proposal", "ai", "automatic"}:
+        log["source"] = "ai_log" if damage == "ai" else damage
+    elif damage == "reconstructed":
+        log["origin"] = "reconstructed"
+    elif damage == "refused":
+        log["refused"] = True
+    elif damage == "decision":
+        log["decision"] += 1
+    elif damage == "step":
+        data["aligned"]["after"] += 1
+    elif damage == "turn":
+        log["turn"] += 1
+    elif damage == "offset":
+        log["order_offset"] = 512
+    elif damage == "start":
+        data["state"]["before"]["log_len"] -= 1
+    elif damage == "end":
+        data["state"]["after"]["log_len"] += 1
+    elif damage == "false_index":
+        log.update(prefix_len=15, index=4)
+    elif damage == "wrong_game":
+        log["before"]["game"] = data["state"]["before"]["game"] = "fnv1a64:0000000000000000"
+    elif damage == "different_error":
+        log["error"] = "not your unit"
+    else:
+        data["aligned"]["after"] = True
+    with pytest.raises(ValueError):
+        inspect_release(row, events)
