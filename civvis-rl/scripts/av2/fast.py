@@ -52,7 +52,7 @@ CHECKS = {
     # two Task 29 Rust targets are pure contract checks.
     29: [rust_test("interventions"), rust_test("contrasts"), rust_test("replay"),
          python_test("interventions"), python_test("faith"), python_test("purchase_opening"),
-         python_test("trajectories")],
+         python_test("trajectories"), python_test("replay_fixture")],
     30: [domain("profile")],
     31: [domain("placement")],
     32: [domain("movement"), rust_test("paths")],
