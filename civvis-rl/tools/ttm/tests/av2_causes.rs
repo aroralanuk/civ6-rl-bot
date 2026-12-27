@@ -1,5 +1,8 @@
 #![cfg(feature = "v2-lab")]
 
+#[path = "support/av2_partners.rs"]
+mod av2_partners;
+
 use civvis::game::{Action, Item};
 use civvis::name::Name;
 use civvis_env::config::{EnvConfig, SeatKind::Basic};
@@ -246,6 +249,7 @@ fn same_front_can_still_place_a_foundation() {
         .unwrap();
     game.cities.get_mut(&city).unwrap().queue = vec![item.clone()];
     check_boundaries(&game, &cfg, city);
+    av2_partners::check(&game, city, unit);
     let before = Fingerprint::of(&game, 0);
     let mut after = game.clone();
     let action = Action::Produce { city, item };

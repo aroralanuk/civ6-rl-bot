@@ -1,0 +1,131 @@
+//! Exercise both unit operands on copies of the existing production fixture.
+use civvis::game::{Action, Game};
+use civvis::name::Name;
+use civvis_ttm::lab::attribution::{links, Lineage};
+use std::collections::BTreeMap;
+
+fn purchase(game: &Game, city: u32, kind: &str) -> (Game, Lineage, u32) {
+    let mut bought = game.clone();
+    let buy = Action::Buy {
+        city,
+        unit: Name::new(kind),
+        formation: 0,
+        currency: "gold".into(),
+    };
+    bought.apply(0, &buy).unwrap();
+    let mut planned = Lineage::default();
+    planned.observe(game, &bought, 0, 4);
+    assert_eq!(planned.units.len(), 1);
+    let id = *planned.units.keys().next().unwrap();
+    assert_eq!(bought.units[&id].kind, kind);
+    (bought, planned, id)
+}
+
+pub fn check(game: &Game, city: u32, unit: u32) {
+    let mut funded = game.clone();
+    funded.players[0].gold += 100000.;
+    funded.players[0].techs.insert(Name::new("masonry"));
+    let (bought, planned, with) = purchase(&funded, city, "battering_ram");
+    // AdvancedAi gives the order to the existing escort with the ram second.
+    let link = Action::LinkUnits { unit, with };
+    bought.clone().apply(0, &link).unwrap();
+    assert!(funded.clone().apply(0, &link).is_err());
+    let inputs = |actual: &Game, real: &Lineage| links(&link, &bought, actual, &planned, real, 0);
+    let empty = Lineage::default();
+    let birth = BTreeMap::from([("birth", Some(4))]);
+    assert_eq!(inputs(&funded, &empty), birth);
+    assert!(inputs(&bought, &planned).is_empty());
+
+    // An identical number and kind can belong to a different purchase.
+    let mut other = Lineage::default();
+    other.observe(&funded, &bought, 0, 5);
+    assert_eq!(inputs(&bought, &other), birth);
+
+    let mut lost = bought.clone();
+    lost.apply(0, &Action::DisbandUnit { unit: with }).unwrap();
+    let mut real = planned.clone();
+    real.observe(&bought, &lost, 0, 6);
+    assert_eq!(inputs(&lost, &real), BTreeMap::from([("loss", Some(6))]));
+    assert_eq!(inputs(&lost, &planned), BTreeMap::from([("loss", None)]));
+    // Losing an unrelated occupant of this ID cannot explain the missing ram.
+    other.observe(&bought, &lost, 0, 6);
+    assert_eq!(inputs(&lost, &other), birth);
+
+    let mut changed = bought.clone();
+    changed.units.get_mut(&with).unwrap().kind = Name::new("siege_tower");
+    let mut real = planned.clone();
+    real.observe(&bought, &changed, 0, 7);
+    assert_eq!(
+        inputs(&changed, &real),
+        BTreeMap::from([("replacement", Some(7))])
+    );
+
+    // Preserve a common producer and leave competing producers unresolved.
+    let mut captured = bought.clone();
+    captured.units.get_mut(&with).unwrap().owner = 1;
+    let mut real = planned.clone();
+    real.observe(&bought, &captured, 0, 8);
+    let ownership = BTreeMap::from([("ownership", Some(8))]);
+    assert_eq!(inputs(&captured, &real), ownership);
+    let mut both = captured.clone();
+    both.units.get_mut(&unit).unwrap().owner = 1;
+    real.observe(&captured, &both, 0, 9);
+    assert_eq!(inputs(&both, &real), BTreeMap::from([("ownership", None)]));
+    let mut same = planned.clone();
+    same.observe(&bought, &both, 0, 8);
+    assert_eq!(inputs(&both, &same), ownership);
+
+    let mut spent = bought.clone();
+    spent.units.get_mut(&with).unwrap().moves_left = 0.;
+    let mut other = planned.clone();
+    other.observe(&bought, &spent, 0, 10);
+    assert!(inputs(&spent, &other).is_empty());
+
+    // The hostile target is also an explicit unit ID. Treat it as present
+    // at plan entry so its loss has no purchase provenance.
+    let mut enemy = bought.clone();
+    let target = enemy.units.get_mut(&with).unwrap();
+    target.kind = Name::new("missionary");
+    target.owner = 1;
+    target.religion = Some("Buddhism".into());
+    enemy.at_war.insert((0, 1));
+    lost.at_war.insert((0, 1));
+    let condemn = Action::CondemnHeretic {
+        unit,
+        target_unit: with,
+    };
+    enemy.clone().apply(0, &condemn).unwrap();
+    let mut real = Lineage::default();
+    real.observe(&enemy, &lost, 0, 11);
+    assert_eq!(
+        links(&condemn, &enemy, &lost, &empty, &real, 0),
+        BTreeMap::from([("loss", Some(11))])
+    );
+
+    // Move the existing warrior off the center to make room for a second one.
+    let step = funded
+        .legal_actions(0)
+        .into_iter()
+        .find(|a| matches!(a, Action::Move { unit: id, .. } if *id == unit))
+        .unwrap();
+    funded.apply(0, &step).unwrap();
+    funded.units.get_mut(&unit).unwrap().moves_left = game.units[&unit].moves_left;
+    funded.players[0].civics.insert(Name::new("nationalism"));
+    let (pair, planned, other) = purchase(&funded, city, "warrior");
+    let mut spent = pair.clone();
+    spent.units.get_mut(&other).unwrap().moves_left = 0.;
+    let mut real = planned.clone();
+    real.observe(&pair, &spent, 0, 12);
+    for action in [
+        Action::CombineUnits { unit, with: other },
+        Action::Swap { unit, other },
+    ] {
+        pair.clone().apply(0, &action).unwrap();
+        assert!(spent.clone().apply(0, &action).is_err());
+        assert_eq!(links(&action, &pair, &funded, &planned, &empty, 0), birth);
+        assert_eq!(
+            links(&action, &pair, &spent, &planned, &real, 0),
+            BTreeMap::from([("movement", Some(12))])
+        );
+    }
+}
