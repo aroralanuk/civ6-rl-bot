@@ -251,6 +251,80 @@ def test_schedule_is_three_real_resets_per_key_with_no_extra_controls():
             for s in ("N", "M", "M-toggle")]
 
 
+def receipt_fixture(root, directory, build):
+    """Fabricate the coordinator's public receipts without a simulator."""
+    dev = root.parent / "dev"
+    dev.mkdir()
+    starts = list(c.schedule())
+    engineering = [dict(role="engineering",kind="game",row=None,episode=None,seed=100123)]*4
+    prefix = b"".join(c.compact(x)+b"\n" for x in (
+        dict(event="allocation"), dict(event="plan",id="task27/engineering",uses=engineering),
+        dict(event="actual",id="task27/engineering",uses=engineering)))
+    uses = [dict(role="dev",kind="game",row=None,episode=None,seed=s["seed"]) for s in starts]
+    (root/"ledger.jsonl").write_bytes(prefix + b"".join(c.compact(dict(event=e,id="task27/dev",uses=uses))
+                                                      + b"\n" for e in ("plan","actual")))
+    (dev/"stderr.log").write_text("".join(
+        f"av2_controls start {s['seed']} {s['stage']} seat={s['seat']} fog={str(s['fog']).lower()}\n"
+        for s in starts))
+    (dev/"stdout.log").write_bytes(b"")
+    for seed in c.PANEL:
+        path = directory / str(seed)
+        path.mkdir(exist_ok=True)
+        payload = c.compact(dict(seed=seed)) + b"\n"
+        (path/"outcomes.jsonl").write_bytes(payload)
+        with (dev/"stdout.log").open("ab") as f:
+            f.write(payload)
+    (root.parent/"build-lab.log").write_bytes(b"release")
+    plan = dict(plan=starts, ledger=c.hashlib.sha256(prefix).hexdigest(),
+                binary_sha256=build["binary_sha256"],build_log=c.sha(root.parent/"build-lab.log"),
+                argv=["/fixture/v2lab","causes","--root",str(root),"--workers","1"],
+                source=dict(head=build["repo_commit"],pin=c.PIN,simulator=c.PIN,gitlink=c.PIN,
+                            dirty="",simulator_dirty="",cargo_lock=build["cargo_lock_sha256"],
+                            simulator_lock=build["civvis_lock_sha256"]))
+    (dev/"plan.json").write_bytes(c.compact(plan))
+    actual = dict(starts=starts,exit=0,stdout=c.sha(dev/"stdout.log"),stderr=c.sha(dev/"stderr.log"))
+    (dev/"observed.json").write_bytes(c.compact(actual))
+    return dev
+
+
+@pytest.mark.parametrize("change", ["empty", "short", "reuse", "log", "stdout", "binary", "exit", "stale"])
+def test_constructor_receipt_binds_run_and_physical_starts(tmp_path, change):
+    root = tmp_path/"attempt"
+    run = root/"causes"/("a"*64)
+    run.mkdir(parents=True)
+    build = dict(repo_commit="1"*40, binary_sha256="2"*64,cargo_lock_sha256="3"*64,civvis_lock_sha256="4"*64)
+    dev = receipt_fixture(root,run,build)
+    assert c.constructor_receipt(root,run,build)["starts"] == 600
+    ledger = root/"ledger.jsonl"
+    if change == "empty":
+        ledger.write_bytes(ledger.read_bytes().splitlines(keepends=True)[0])
+    elif change == "reuse":
+        ledger.write_bytes(ledger.read_bytes().replace(b"task27/dev", b"unrelated"))
+    elif change == "short":
+        records = list(c.lines(ledger))
+        for rec in records[-2:]:
+            rec["uses"] = rec["uses"][::3]
+        ledger.write_bytes(b"".join(c.compact(rec)+b"\n" for rec in records))
+    elif change == "binary":
+        build["binary_sha256"] = "0"*64
+    elif change == "stale":
+        (dev/"plan.json").write_bytes(c.compact(dict(c.read(dev/"plan.json"),ledger="f"*64)))
+    else:
+        observed = c.read(dev/"observed.json")
+        if change == "log":
+            p = dev/"stderr.log"
+            p.write_bytes(p.read_bytes().replace(b"M-toggle",b"N",1))
+            observed["stderr"] = c.sha(p)
+        elif change == "stdout":
+            (dev/"stdout.log").write_bytes(b"")
+            observed["stdout"] = c.sha(dev/"stdout.log")
+        else:
+            observed["exit"] = 1
+        (dev/"observed.json").write_bytes(c.compact(observed))
+    with pytest.raises(ValueError):
+        c.constructor_receipt(root,run,build)
+
+
 def test_reference_requires_a_matching_successful_order_prefix():
     action = dict(type="move_to", unit=7, to=[2, 3])
     prefix = dict(field="prefix", before=dict(aligned=1, next=[0, action]), after=dict(log_len=1))
@@ -484,7 +558,7 @@ def test_shards_require_all_uses_sidecars_no_samples_and_a_complete_stream(tmp_p
 def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeypatch):
     # Stub only the verified input joins. Exercise serialization and publication
     # over the full key shape without access to any game, CLI or campaign.
-    root = tmp_path
+    root = tmp_path / "attempt"
     dest = root / "causes"
     (dest / ("1"*64)).mkdir(parents=True)
     (root / "protocol.json").write_bytes(c.compact(dict(initializer={"rules_fingerprint":"test"})))
@@ -502,13 +576,19 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
         rows.append((row, []))
     refs[next(iter(refs))]["E0"].update(blocking=True, mechanism="unknown_boundary")
     monkeypatch.setattr(c, "evidence", lambda root: (binding.copy(), frozen, refs, endpoints))
-    monkeypatch.setattr(c, "run_spec", lambda *a, **kw: dict(build={"rules_fingerprint":"test"}))
+    build = dict(rules_fingerprint="test",repo_commit="1"*40, binary_sha256="2"*64,
+                 cargo_lock_sha256="3"*64,civvis_lock_sha256="4"*64)
+    receipt_fixture(root, dest/("1"*64),build)
+    monkeypatch.setattr(c, "run_spec", lambda *a, **kw: dict(build=build))
     monkeypatch.setattr(c, "shards", lambda path: iter(rows))
     monkeypatch.setattr(c, "common", lambda *a: {})
     monkeypatch.setattr(c, "inspect_m", lambda *a: dict(gate="unknown", **c.compare_branch({}, False)))
     result = c.report(root)
     assert result["reference_gate"] == "HOLD" and result["blockers"] == 1
     matrix = c.read(dest / "matrix.json")
+    assert matrix["constructor_receipt"]["starts"] == 600
+    assert matrix["acceptance"] == matrix["confirmation"] == "HOLD"
+    assert matrix["integrity"] == "verified" and matrix["diagnostics"] == "complete"
     assert matrix["modes"]["fog"]["requested"] == 500
     assert matrix["chains_sha256"] == c.sha(dest / "chains.jsonl")
     c.check_keys(list(c.lines(dest / "chains.jsonl")), c.keys())

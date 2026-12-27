@@ -945,6 +945,60 @@ def schedule():
             yield dict(seed=key["seed"], role="dev", stage=stage, seat=key["seat"], fog=key["fog_honest"])
 
 
+def constructor_receipt(root, directory, build):
+    """Join the reconciled ledger to the coordinator's pre-launch plan and raw child logs.
+
+    Guard27 writes these before asking for a report. Do not require the final
+    verified.json, which can only be written after this audit succeeds.
+    """
+    dev = root.parent / "dev"
+    planned, observed = read(dev / "plan.json"), read(dev / "observed.json")
+    starts = list(schedule())
+    source, argv = planned["source"], planned["argv"]
+    require(len(starts) == 600 and same(planned["plan"], starts) and same(observed["starts"], starts)
+            and same(observed["exit"], 0) and len(argv) == 6 and Path(argv[0]).name == "v2lab"
+            and argv[1:3] == ["causes", "--root"] and argv[4:] == ["--workers", "1"]
+            and Path(argv[3]).name == root.name and directory.parent == root / "causes"
+            and planned["binary_sha256"] == build["binary_sha256"]
+            and planned["build_log"] == sha(root.parent / "build-lab.log")
+            and source["head"] == build["repo_commit"] and source["dirty"] == source["simulator_dirty"] == ""
+            and source["pin"] == source["simulator"] == source["gitlink"] == PIN
+            and source["cargo_lock"] == build["cargo_lock_sha256"]
+            and source["simulator_lock"] == build["civvis_lock_sha256"], "wrong constructor plan or executable")
+    # evidence() has checked the entire ledger chain and allocation. Also require
+    # this exact run, including its prefix digest, not just an empty outstanding set.
+    raw = (root / "ledger.jsonl").read_bytes()
+    rows = raw.splitlines(keepends=True)
+    require(len(rows) == 5 and hashlib.sha256(b"".join(rows[:3])).hexdigest() == planned["ledger"],
+            "wrong pre-dispatch ledger")
+    engineering = [dict(role="engineering", seed=100123, kind="game", row=None, episode=None)] * 4
+    uses = [dict(role="dev", seed=s["seed"], kind="game", row=None, episode=None) for s in starts]
+    for i, record in enumerate(rows[1:]):
+        actual = decode(record)
+        expected = engineering if i < 2 else uses
+        require(actual["id"] == "task27/" + expected[0]["role"] and actual["event"] == ("plan","actual")[i % 2]
+                and same(actual["uses"], expected), "unrelated ledger or constructor count")
+    require(all(observed[name] == sha(dev / (name+".log")) for name in ("stdout", "stderr")),
+            "changed dispatcher output")
+    markers = []
+    for line in (dev / "stderr.log").read_text().splitlines():
+        tags = re.findall(r"av2_\w+\s+start\b", line)
+        if tags:
+            match = re.search(r"av2_controls start (\d+) (\S+) seat=([01]) fog=(true|false)$", line)
+            require(len(tags) == 1 and match, "invalid physical start marker")
+            seed, stage, seat, fog = match.groups()
+            markers.append(dict(seed=int(seed), stage=stage, seat=int(seat), fog=fog == "true", role="dev"))
+    require(same(markers, starts), "raw markers differ from recorded starts")
+    with (dev / "stdout.log").open("rb") as f:
+        for seed in PANEL:
+            payload = (directory / str(seed) / "outcomes.jsonl").read_bytes()
+            require(payload and f.read(len(payload)) == payload, "dispatcher and shards differ")
+        require(not f.read(1), "extra dispatcher output")
+    return dict(starts=len(markers), run_sha256=directory.name, ledger_sha256=hashlib.sha256(raw).hexdigest(),
+                plan_sha256=sha(dev / "plan.json"), observed_sha256=sha(dev / "observed.json"),
+                stdout_sha256=observed["stdout"], stderr_sha256=observed["stderr"])
+
+
 def bind(root):
     """Never create or replace projections, shards, reservations or game outputs."""
     binding, _, _, _ = evidence(root)
@@ -960,7 +1014,8 @@ def report_text(matrix):
     result = [
         "# Task 27 · Basic 250 development audit", "",
         f"Run `{matrix['run_sha256']}` · **{matrix['reference_gate']}** for reference attribution. "
-        "Confirmation remains on HOLD.", "",
+        "All 600 development starts reconcile. Independent reference clearance, task acceptance "
+        "and confirmation remain on HOLD.", "",
         f"On fog, {fog['attack.historical_missing']} of {fog['attack.missed']} missed melee orders "
         f"met Task 24's missing-unit rule. This {verdict} the historical 677 of 687. "
         "The numerator excludes ended turns, past-K orders and refusals. "
@@ -1055,7 +1110,9 @@ def report(root, witness=None):
     if witness is None:
         require(all(not (dest / name).exists() for name in OUTPUTS), "refusing to overwrite evidence")
     modes = {"full":Counter(), "fog":Counter()}
-    matrix = dict(schema="task27.matrix/1", pin=PIN, run_sha256=run, build=spec["build"],
+    receipt = constructor_receipt(root, directory, spec["build"])
+    matrix = dict(schema="task27.matrix/2", pin=PIN, run_sha256=run, build=spec["build"],
+                  constructor_receipt=receipt, upstream_clearance="unverified", acceptance="HOLD",
                   inputs_sha256=binding, modes=modes, reference=Counter(), blockers=[],
                   priority=PRIORITY, confirmation="HOLD", private_ai_attempts="unknown",
                   historical_sha256=sha(ROOT / "results/ttm_basic_t250.jsonl"))
@@ -1102,15 +1159,16 @@ def report(root, witness=None):
             chosen["reference_events"] = [e for e in lines(root / "reference/first.jsonl") if case(e["key"]) == witness]
             return chosen
         fog = modes["fog"]
-        matrix.update(hypothesis=hypothesis(fog),
+        matrix.update(hypothesis=hypothesis(fog), diagnostics="complete", integrity="verified",
                       reference_gate="HOLD" if matrix["blockers"] else "no unexplained reference break",
                       chains_sha256=sha(staging / "chains.jsonl"))
         (staging / "report.md").write_text(report_text(matrix))
         (staging / "matrix.json").write_text(json.dumps(matrix, indent=2, sort_keys=True, allow_nan=False) + "\n")
         for name in OUTPUTS:
             (dest / name).hardlink_to(staging / name)
-    return dict(run_sha256=run, reference_gate=matrix["reference_gate"], blockers=len(matrix["blockers"]),
-                hypothesis=matrix["hypothesis"])
+    return {**{k:matrix[k] for k in ("run_sha256", "reference_gate", "hypothesis", "diagnostics",
+                                     "integrity", "upstream_clearance", "acceptance", "confirmation",
+                                     "constructor_receipt")}, "blockers":len(matrix["blockers"])}
 
 
 def main():
