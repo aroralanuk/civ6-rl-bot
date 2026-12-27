@@ -1,0 +1,369 @@
+#![cfg(feature = "v2-lab")]
+
+use civvis::game::{Action, Item};
+use civvis::name::Name;
+use civvis_env::config::{EnvConfig, SeatKind::Basic};
+use civvis_env::plugin::TurnState;
+use civvis_ttm::lab::{
+    attribution::{
+        actor_flags, classify, consequential, evaluate, links, Birth, Lineage, PRIORITY,
+    },
+    handler,
+    native::Fingerprint,
+    production_audit::{audit, membership},
+    protocol::{CaseKey, DecisionSample, Event, Study},
+    runner::TraceSink,
+    Result,
+};
+use serde_json::{json, Value};
+use std::collections::BTreeSet;
+
+fn key() -> CaseKey {
+    CaseKey {
+        study: Study::Engineering,
+        seed: 100123,
+        seat: 1,
+        fog_honest: true,
+        opp: Basic,
+        free_cities: Basic,
+        replicate: 0,
+        opponent_seed_salt: 0,
+        max_turns: 3,
+    }
+}
+
+#[test]
+fn priority_retains_post_cap_end_partial_and_independent_flags() {
+    assert!(handler("causes").unwrap().require().is_ok());
+    let mut flags = BTreeSet::from(["cap", "advanced", "wrong_owner", "refusal"]);
+    assert_eq!(classify(&flags).unwrap(), "advanced");
+    assert_eq!(flags.len(), 4);
+    flags.remove("advanced");
+    assert_eq!(classify(&flags).unwrap(), "wrong_owner");
+    let mut all = BTreeSet::new();
+    for &label in PRIORITY.iter().rev() {
+        all.insert(label);
+        assert_eq!(classify(&all).unwrap(), label);
+    }
+    assert_eq!(
+        classify(&BTreeSet::from(["partial", "expansion"])).unwrap(),
+        "partial"
+    );
+    assert!(classify(&BTreeSet::from(["unknown"])).is_err());
+}
+
+#[test]
+fn actor_reuse_wrong_owner_and_projected_resource_loss_have_different_sources() {
+    let mut planned = Lineage::default();
+    let mut actual = Lineage::default();
+    let birth = Birth {
+        step: 4,
+        kind: "warrior".into(),
+        owner: 1,
+        pos: (1, 2),
+    };
+    planned.birth(7, birth.clone());
+    actual.birth(
+        7,
+        Birth {
+            step: 6,
+            ..birth.clone()
+        },
+    );
+    let flags = actor_flags(1, Some(1), planned.units.get(&7), actual.units.get(&7));
+    assert!(flags.contains("id_collision") && !flags.contains("missing"));
+    actual.birth(7, birth);
+    assert!(actor_flags(1, Some(1), planned.units.get(&7), actual.units.get(&7)).is_empty());
+    assert!(actor_flags(1, Some(0), None, None).contains("wrong_owner"));
+    assert!(actor_flags(1, None, planned.units.get(&7), None).contains("missing"));
+    planned.change("faith", 2);
+    planned.change("gold", 3);
+    assert_eq!(planned.source("faith"), Some(2));
+    assert_eq!(planned.source("government"), None);
+}
+
+#[test]
+fn log_and_private_notes_do_not_prove_consequences() {
+    let a = Fingerprint {
+        game: 12,
+        log: 1,
+        log_len: 1,
+        visible: "v".into(),
+        view_without_notes: "v".into(),
+        notes: "n".into(),
+        fog_memory: "f".into(),
+    };
+    let mut b = Fingerprint {
+        log: 2,
+        log_len: 2,
+        notes: "x".into(),
+        visible: "y".into(),
+        ..a.clone()
+    };
+    assert!(!consequential(&a, &b, false, false));
+    b.game += 1;
+    // An unexplained gameplay digest alone is not a measured mechanism.
+    assert!(!consequential(&a, &b, false, false));
+    assert!(consequential(&a, &b, true, false));
+    assert!(consequential(&a, &b, false, true));
+    b.fog_memory = "new".into();
+    assert!(consequential(&a, &b, false, false));
+}
+
+#[test]
+fn absence_of_site_is_not_absence_of_item_or_tier() {
+    let site = |pos| Item::District {
+        district: Name::new("campus"),
+        pos,
+    };
+    let a = Action::Produce {
+        city: 1,
+        item: site((1, 1)),
+    };
+    assert_eq!(
+        membership(std::slice::from_ref(&a), 1, &site((2, 2))),
+        "site_absent"
+    );
+    assert_eq!(
+        membership(std::slice::from_ref(&a), 2, &site((2, 2))),
+        "item_absent"
+    );
+    assert_eq!(membership(&[a], 1, &site((1, 1))), "exact");
+    let tier = |formation| Item::Formation {
+        unit: Name::new("warrior"),
+        formation,
+    };
+    assert_eq!(
+        membership(
+            &[Action::Produce {
+                city: 1,
+                item: tier(1)
+            }],
+            1,
+            &tier(2)
+        ),
+        "item_absent"
+    );
+}
+
+#[test]
+fn same_front_can_still_place_a_foundation() {
+    let cfg = EnvConfig {
+        max_turns: 3,
+        ..EnvConfig::micro_duel()
+    };
+    eprintln!("av2_causes start 100123 production seat=0 fog=false");
+    let mut game = cfg.build(100123).unwrap();
+    game.set_fog_memory(true);
+    game.set_war_ledger(false);
+    // Clone an existing fixture. Linked escort movement may log Ok short
+    // of the requested destination when its partner runs out of movement.
+    let mut short = game.clone();
+    let id = |name: &str| {
+        game.units
+            .values()
+            .find(|u| u.owner == 0 && u.kind == name)
+            .unwrap()
+            .id
+    };
+    let unit = id("warrior");
+    let with = id("settler");
+    short.apply(0, &Action::LinkUnits { unit, with }).unwrap();
+    short.units.get_mut(&with).unwrap().moves_left = 1.;
+    for tile in short.map.tiles.values_mut() {
+        tile.road = 2;
+    }
+    let to = short
+        .reachable(unit)
+        .into_iter()
+        .find(|&p| short.wdist(short.units[&unit].pos, p) == 2)
+        .unwrap();
+    let movement = Action::MoveTo { unit, to };
+    let mut partial = short.clone();
+    partial.apply(0, &movement).unwrap();
+    let moved = civvis_ttm::lab::reference::movement(&short, &partial, unit, to);
+    assert!(moved.advanced && !moved.arrived);
+    let found = game
+        .legal_actions(0)
+        .into_iter()
+        .find(|a| matches!(a, Action::FoundCity { .. }))
+        .unwrap();
+    game.apply(0, &found).unwrap();
+    for name in [
+        "writing",
+        "mining",
+        "astrology",
+        "irrigation",
+        "bronze_working",
+    ] {
+        game.players[0].techs.insert(Name::new(name));
+    }
+    let (city, item) = game
+        .legal_actions(0)
+        .into_iter()
+        .find_map(|a| match a {
+            Action::Produce {
+                city,
+                item: item @ Item::District { .. },
+            } => Some((city, item)),
+            _ => None,
+        })
+        .unwrap();
+    game.cities.get_mut(&city).unwrap().queue = vec![item.clone()];
+    let before = Fingerprint::of(&game, 0);
+    let mut after = game.clone();
+    let action = Action::Produce { city, item };
+    after.apply(0, &action).unwrap();
+    let turn = TurnState {
+        produced: vec![city],
+        ..TurnState::default()
+    };
+    let view = game.player_decision_view(0);
+    let result = audit(
+        &game,
+        &view,
+        &after,
+        &turn,
+        &action,
+        &game.legal_actions(0),
+        &view.legal_actions(0),
+    )
+    .unwrap();
+    assert!(result.same_front && result.repeat_city && result.foundation_changed);
+    assert_eq!(before, Fingerprint::of(&game, 0));
+    let mut planned = Lineage::default();
+    let real = Lineage::default();
+    planned.observe(&game, &after, 0, 2);
+    assert_eq!(
+        links(&action, &after, &game, &planned, &real, 0)["site"],
+        Some(2)
+    );
+    let mut rich = game.clone();
+    rich.players[0].gold += 100000.;
+    planned.observe(&game, &rich, 0, 3);
+    // Move the warrior off the city center on both trajectories.
+    let mut vacant = game.clone();
+    let unstack = vacant
+        .legal_actions(0)
+        .into_iter()
+        .find(|a| matches!(a,Action::Move{unit:id,..} if *id==unit))
+        .unwrap();
+    vacant.apply(0, &unstack).unwrap();
+    rich.apply(0, &unstack).unwrap();
+    let buy = Action::Buy {
+        city,
+        unit: Name::new("warrior"),
+        formation: 0,
+        currency: "gold".into(),
+    };
+    assert_eq!(
+        links(&buy, &rich, &vacant, &planned, &real, 0)["gold"],
+        Some(3)
+    );
+    let mut bought = rich.clone();
+    bought.apply(0, &buy).unwrap();
+    planned.observe(&rich, &bought, 0, 4);
+    let new_id = *bought
+        .units
+        .keys()
+        .find(|id| !rich.units.contains_key(id))
+        .unwrap();
+    let attack = Action::Attack {
+        unit: new_id,
+        target: to,
+    };
+    assert_eq!(
+        links(&attack, &bought, &vacant, &planned, &real, 0)["birth"],
+        Some(4)
+    );
+    let mut lost = bought.clone();
+    lost.units.remove(&new_id);
+    let mut other = planned.clone();
+    other.observe(&bought, &lost, 0, 5);
+    assert_eq!(
+        links(&attack, &bought, &lost, &planned, &other, 0)["loss"],
+        Some(5)
+    );
+}
+
+#[derive(Default)]
+struct Witnesses(Vec<Value>);
+impl TraceSink for Witnesses {
+    fn event(&mut self, event: &Event) -> Result<()> {
+        assert_eq!(event.sequence, self.0.len() as u64);
+        assert_eq!(event.arm, "M");
+        assert_eq!(event.key, key());
+        self.0.push(json!(event));
+        Ok(())
+    }
+    fn sample(&mut self, _: &DecisionSample) -> Result<()> {
+        panic!("lab evidence leaked")
+    }
+}
+
+#[test]
+fn bad_inputs_fail_closed_before_any_start() {
+    let design = civvis_ttm::lab::attribution::design(Study::C, 250);
+    assert_eq!(design.settings["starts"], json!(["N", "M", "M-toggle"]));
+    assert_eq!(design.config.k_max, 512);
+    assert_eq!(design.config.order_cap, 64);
+    eprintln!(
+        "av2_causes design {}",
+        serde_json::to_string(&design).unwrap()
+    );
+    let mut case = key();
+    case.opp = civvis_env::config::SeatKind::Random;
+    assert!(evaluate(&case, &mut std::io::sink()).is_err());
+    let mut build = civvis_ttm::lab::protocol::BuildStamp::current().unwrap();
+    build.clean = true;
+    let (mut split, _) = civvis_ttm::lab::runner::fixture(build.clone()).unwrap();
+    split.roles.dev = (10000..10050).collect();
+    let input = civvis_ttm::lab::runner::Inputs {
+        root: Default::default(),
+        command: "causes".into(),
+        workers: 1,
+        split,
+        protocol: civvis_ttm::lab::runner::Protocol::new(build),
+    };
+    assert!(handler("causes").unwrap().require().unwrap()(&input).is_err());
+}
+
+#[test]
+fn legacy_fog_t3_preserves_coverage_counts_tails_and_aligns_a_single_branch() {
+    let mut sink = Witnesses::default();
+    let outcome = evaluate(&key(), &mut sink).unwrap();
+    let c = &outcome.ttm_detail.counters;
+    assert_eq!(outcome.ttm.score, [10, 7]);
+    assert_eq!(outcome.ttm.verdict, 2);
+    assert_eq!(outcome.coverage.decisions, 10);
+    assert_eq!(outcome.coverage.requested["end_turn"], 3);
+    assert_eq!(outcome.coverage.covered["end_turn"], 2);
+    assert_eq!(c["primary.advanced"], 1);
+    assert_eq!(
+        c["requested"],
+        outcome.coverage.requested.values().sum::<u64>()
+    );
+    assert_eq!(
+        c["requested"],
+        c.iter()
+            .filter(|(k, _)| k.starts_with("primary."))
+            .map(|(_, v)| v)
+            .sum::<u64>()
+    );
+    assert_eq!(outcome.ttm_detail.replans, 0);
+    assert_eq!(sink.0.last().unwrap()["status"], "terminal");
+    assert_eq!(
+        sink.0
+            .iter()
+            .filter(|e| e["status"] == "counterfactual")
+            .count(),
+        1
+    );
+    for e in &sink.0 {
+        eprintln!("av2_causes witness {e}");
+    }
+    eprintln!(
+        "av2_causes outcome {}",
+        json!({"key":key(),"outcome":outcome})
+    );
+}

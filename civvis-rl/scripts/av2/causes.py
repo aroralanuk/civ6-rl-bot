@@ -1,0 +1,854 @@
+"""Task 27 offline evidence joins. No simulator calls.
+
+First stage the reviewed controls/{pairs,witnesses}.jsonl and Task 26's
+reference/{pairs.jsonl,first.jsonl,capabilities.json,<run>/run.json}.
+Run with --bind before reserving the fresh causes panel. Then run without
+--bind on its completed shards. --witness SEED SEAT MODE reprints one case
+from verified evidence, including successful-prefix lengths and step joins.
+"""
+
+import argparse
+from collections import Counter, defaultdict
+import hashlib
+import json
+from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
+
+from .controls import check_terminals
+from .custody import BASE, Ledger, PIN
+from .gates import _validate_arm
+
+ROOT = Path(__file__).resolve().parents[2]
+PANEL = list(range(10000, 10050))
+VARIANTS = ("E0", "E-exact", "E-expanded", "E+-exact", "E+-expanded",
+            "F-exact", "F-expanded", "F+-exact", "F+-expanded")
+PRIORITY = ("advanced", "missing", "wrong_owner", "id_collision", "missing_target",
+            "wrong_target", "mandatory", "view_unavailable", "authority_unavailable", "unlisted",
+            "family", "same_front", "repeat_city", "c10", "cap", "overflow", "ambiguous",
+            "substituted", "declined", "refusal", "partial", "noop", "exact")
+GAPS = ("unlisted", "c10_masked", "refusal", "advanced", "partial_move_to")
+REFERENCE_EVENTS = set(GAPS) | {"first_log_difference", "notes_drift", "first_board_difference",
+                                "terminal", "expansion_step", "capture_fallback", "synthetic_end",
+                                "verified_order", "teacher_fallback"}
+FEATURES = ["v2-lab", "civvis-domination/testing", "civvis-env/trace", "civvis/closed-experiments"]
+# Frozen Rust designs commit the exact ordered vocabulary, profile, caps,
+# controller settings and nine Task 26 variants, independent of build and run.
+DESIGNS = {
+    "E0": "68f2f903e3be9d75683a6e953897786e664798d304bcc308ed14a0c5074088d2",
+    "E-exact": "df4b49f04fec24a5dc8fccf6a3014f9df3e72d5de3335d14648154831a447c85",
+    "E-expanded": "1c608532d4665dce5ec6a280e9e894c2e0b1941f33d92360ee9ffd3a5ee829d6",
+    "E+-exact": "f55f112475fd3014e7416632b8c230705c70e7dd6257de3e4822441dcf1ed7bf",
+    "E+-expanded": "2b39e7dd6d6fe8016634c31f972035538bd892f39316c9fcc71780be23fa0c80",
+    "F-exact": "cd69e55681972600946b3e605568a410a63dcd052265057604b45fd2040a5f3b",
+    "F-expanded": "da571e78c997692db20562942ddbe716bf3589af165092fdc16d81b74c9b0143",
+    "F+-exact": "21524e38ad03c020c89366b505a53fb0a232d549648974d0e326677235bc2fae",
+    "F+-expanded": "f46301e35b9828ea91f6389c874fd79c50c580ed4c9ed37867bc9133b7def50b",
+    "M": "9fca0d6e1c27dba72904f116435c1898a11eaf6c9651c3bb9517757e1284c0b0"
+}
+BINDING = "causes-inputs.json"
+OUTPUTS = ("matrix.json", "chains.jsonl", "report.md")
+
+
+def require(test, reason):
+    if not test:
+        raise ValueError(reason)
+
+
+def compact(obj, *, sort=False):
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"), sort_keys=sort,
+                      allow_nan=False).encode()
+
+
+def same(a, b):
+    return compact(a, sort=True) == compact(b, sort=True)
+
+
+def digest(obj):
+    return hashlib.sha256(compact(obj)).hexdigest()
+
+
+def sha(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def unique(items):
+    items = list(items)
+    obj = dict(items)
+    require(len(obj) == len(items), "duplicate JSON key")
+    return obj
+
+
+def decode(data):
+    obj = json.loads(data, object_pairs_hook=unique)
+    compact(obj)  # also rejects NaN, Infinity and overflow to infinity
+    return obj
+
+
+def read(path):
+    return decode(path.read_bytes())
+
+
+def lines(path):
+    with path.open("rb") as stream:
+        for i, line in enumerate(stream, 1):
+            require(line.endswith(b"\n"), f"partial line {i} in {path}")
+            row = decode(line)
+            require(isinstance(row, dict), f"invalid record {i} in {path}")
+            yield row
+
+
+def keys(*, fog_only=False):
+    for seed in PANEL:
+        for fog in ([True] if fog_only else [False, True]):
+            for seat in (0, 1):
+                yield dict(seed=seed, study="C", seat=seat, fog_honest=fog, opp="Basic",
+                           free_cities="Basic", max_turns=250, replicate=0, opponent_seed_salt=0)
+
+
+def mode(key):
+    return "fog" if key["fog_honest"] else "full"
+
+
+def case(key):
+    return key["seed"], key["seat"], mode(key)
+
+
+def check_keys(rows, expected):
+    for row, key in zip(rows, expected, strict=True):
+        require(same(row["key"], key), f"unexpected or duplicate case at {key}")
+
+
+def uint(n):
+    return type(n) is int and n >= 0
+
+
+def check_events(key, arm, events):
+    require(events and events[-1]["status"] == "terminal", f"missing terminal {arm} {key}")
+    for i, e in enumerate(events):
+        require(same(e["key"], key) and e["arm"] == arm and e["schema"] == "av2.event/1"
+                and uint(e["sequence"]) and e["sequence"] == i
+                and uint(e["prefix_len"]) and uint(e["decision"]) and uint(e["order_offset"])
+                and uint(e["turn"]) and e["turn"] > 0
+                and (e["index"] is None or uint(e["index"]) and e["index"] < e["prefix_len"])
+                and (e["status"] == "terminal") == (i == len(events) - 1),
+                f"invalid event join {arm} {key} sequence {i}")
+
+
+def fields(event, group="resources"):
+    return unique((c["field"], (c["before"], c["after"])) for c in event[group])
+
+
+def totals(counts, prefix):
+    return {k[len(prefix):]: v for k, v in counts.items() if k.startswith(prefix)}
+
+
+def coverage(row):
+    cov, arm = row["coverage"], row["ttm_detail"]
+    c = Counter(arm["counters"])
+    for counts in (c, cov["requested"], cov["covered"], cov["produce"]):
+        require(all(isinstance(k, str) and k and uint(n) for k, n in counts.items()), "invalid count")
+    require(all(uint(cov[n]) for n in ("decisions", "turns", "move_to_progress", "capture_fallbacks"))
+            and isinstance(cov["refusals"], list) and arm["replans"] == 0, "invalid L coverage")
+    require(not Counter(cov["covered"]) - Counter(cov["requested"]), "coverage outside requests")
+    require(sum(cov["produce"].values()) == cov["requested"].get("produce", 0), "production count")
+    hist = arm["branching"]
+    require(all(uint(k) and k and uint(n) and n for k, n in hist)
+            and [k for k, _ in hist] == sorted(set(k for k, _ in hist))
+            and sum(n for _, n in hist) == cov["decisions"], "branching histogram")
+    require(c["requested"] == sum(cov["requested"].values())
+            == c["exact_applied"] + c["refused_requests"] + c["skipped_exact"]
+            and sum(cov["covered"].values()) == c["exact_applied"] + c["expansion_arrivals"],
+            "inconsistent coverage")
+    return c
+
+
+def check_m(row):
+    c = coverage(row)
+    cov = row["coverage"]
+    primary = totals(c, "primary.")
+    by_kind, by_primary = Counter(), Counter()
+    for name, count in totals(c, "kind.").items():
+        kind, disposition = name.rsplit(".", 1)
+        by_kind[kind] += count
+        by_primary[disposition] += count
+    require(primary.keys() <= set(PRIORITY) and by_primary == Counter(primary)
+            and sum(primary.values()) == c["requested"] and by_kind == Counter(cov["requested"]),
+            "one primary per request and kind required")
+    require(all(n <= c["flag." + k] for k, n in primary.items())
+            and c["four_checks"] + c["primary.advanced"] == c["requested"]
+            and c["effect"] == c["flag.exact"] <= c["exact_applied"]
+            and c["turns"] == cov["turns"]
+            and sum(totals(c, "first_turn.").values()) <= cov["turns"]
+            and sum(totals(c, "first_game.").values()) <= 1
+            and sum(totals(c, "consequential_game.").values()) <= 1, "disposition flags")
+    require(c["expansion_requests"] == by_kind["move_to"]
+            and c["expansion_arrivals"] + c["partial_expansions"] == cov["move_to_progress"]
+            and max(c["pre_advance_arrivals"], cov["move_to_progress"]) <= c["expansion_requests"]
+            and c["refused_requests"] + c["expansion_refusals"] == len(cov["refusals"])
+            and c["exact_applied"] + c["refused_requests"] + c["expansion_steps"]
+            + c["synthetic_ends"] + c["capture_fallbacks"] == cov["decisions"]
+            and c["capture_fallbacks"] == cov["capture_fallbacks"], "legacy decision totals")
+    require(c["attack.missed"] == by_kind["attack"] - cov["covered"].get("attack", 0)
+            and c["attack.missing"] + c["attack.wrong_owner"] == c["attack.unowned"] <= c["attack.missed"]
+            and c["attack.absent_unowned"] <= min(c["attack.unowned"], c["attack.absent"])
+            and c["attack.absent"] <= c["attack.missed"], "melee denominator")
+    require(sum(totals(c, "attack.birth.").values()) == by_kind["attack"]
+            and sum(totals(c, "attack.miss_birth.").values()) == c["attack.missed"],
+            "missing attack producers")
+    for axis in ("family", "real", "view", "changes", "primary", "cross"):
+        require(sum(totals(c, f"production.{axis}.").values()) + c["production.advanced"]
+                == by_kind["produce"], f"production {axis}")
+    return c
+
+
+def stable(a, b):
+    return all(a[k] == b[k] for k in ("game", "log", "log_len", "fog_memory", "without_notes"))
+
+
+def reference_break(row, events):
+    """Classify the earliest supported mechanism, never infer an AI refusal.
+
+    A downstream board difference with *no* locally verified first break
+    remains blocking even if summaries coincide.
+    """
+    c = Counter(row["ttm_detail"]["counters"])
+    a, b = fields(events[-1])["state"]
+    seen = {e["status"] for e in events}
+    if seen - REFERENCE_EVENTS or "first_board_difference" in seen:
+        return "unknown_boundary", True
+    if row["variant"] == "E0":
+        return ("script_identity", False) if a == b and c["log_equal"] and c["summary_equal"] else ("script_drift", True)
+    for e in events:
+        status = e["status"]
+        if status == "first_log_difference":
+            return "unknown_success_prefix", True
+        if status not in GAPS:
+            continue
+        data = fields(e)
+        prefix, pending = data["prefix"]
+        if prefix["aligned"] != pending["log_len"] or not same(prefix["next"], [row["key"]["seat"], e["action"]]):
+            return "unknown_post_treatment", True
+        checks = data["clone_apply"][1]
+        real, view = checks["real"], checks["view"]
+        if status == "unlisted":
+            supplier = view if row["variant"].startswith("F") else real
+            rank = "plus_rank" if "+" in row["variant"] else "raw_rank"
+            if supplier[rank] is not None or real["error"] is not None:
+                return "unknown_omission", True
+            if view["error"] is not None and supplier is view:
+                return "view_unavailable", False
+            if real["movement"] and not real["movement"]["arrived"]:
+                return "unlisted_partial_path", False
+            return "executable_unlisted", False
+        if status == "refusal" and real["error"] is not None and view["error"] is None:
+            return "view_only_hypothesis", False
+        if status == "partial_move_to" and real["movement"] and not real["movement"]["arrived"]:
+            return "partial_path", False
+        return "unknown_" + status, True
+    if c["summary_equal"] and c["log_equal"] and stable(a, b):
+        if a["notes"] != b["notes"] or "notes_drift" in seen:
+            return "notes_only", False
+        if a == b:
+            return "identical", False
+    return "unknown_terminal", True
+
+
+def validate_state(s):
+    require(set(s) == {"game", "log", "log_len", "visible", "notes", "without_notes", "fog_memory"}
+            and uint(s["log_len"]) and all(re.fullmatch("fnv1a64:[a-f0-9]{16}", s[n]) for n in ("game", "log"))
+            and all(re.fullmatch("[a-f0-9]{64}", s[n]) for n in ("visible", "notes", "without_notes", "fog_memory")),
+            "invalid board fingerprint")
+
+
+def common(row, events, run, spec):
+    v, key = row["variant"], row["key"]
+    d = spec["design"]
+    base, arm = row["native_detail"], row["ttm_detail"]
+    require(row["schema"] == "av2.outcome/1" and row["run_sha256"] == run
+            and v == d["variant"] and row["executor"] == d["executor"]
+            and [base["id"], arm["id"]] == d["arms"], "outcome does not belong to run")
+    for label in ("native", "ttm"):
+        summary = row[label]
+        _validate_arm(summary, key["seat"], key["max_turns"], label)
+        detail = row[label + "_detail"]
+        ended = False
+        for h, snap in zip((25, 50, 100, 150, 250), detail["snapshots"], strict=True):
+            require(snap["horizon"] == h and (not ended or snap["terminal"] and not snap["at_risk"])
+                    and (snap["terminal"] or snap["at_risk"])
+                    and (not snap["at_risk"] or h <= summary["turn"]), "invalid snapshot boundary")
+            if snap["terminal"]:
+                require(all(same(snap[f], summary[f]) for f in ("score", "power", "cities"))
+                        and all(same(snap[f], detail[f]) for f in ("alive", "growth", "spend")),
+                        "terminal state not carried")
+            ended = snap["terminal"]
+    check_events(key, v, events)
+    for e in events:
+        left, right = fields(e)["state"]
+        for label, s in (("before", left), ("after", right)):
+            validate_state(s)
+            require(e[label] == {k:s[k] for k in ("game", "log", "visible")}, "detached state")
+        require(e["decision"] <= row["coverage"]["decisions"], "event outside decisions")
+    terminal = events[-1]
+    left, right = fields(terminal)["state"]
+    require(terminal["error"] is None and terminal["turn"] == row["ttm"]["turn"]
+            and terminal["seat"] == key["seat"] and terminal["end_cause"] == arm["end_cause"]
+            and terminal["decision"] == row["coverage"]["decisions"]
+            and left["log_len"] == base["counters"]["successful_orders"]
+            and right["log_len"] == arm["counters"]["successful_orders"]
+            and same(fields(terminal)["summary"], [row["native"], row["ttm"]])
+            and fields(terminal, "captures")["military_provenance"] ==
+            (base["military_provenance"], arm["military_provenance"]), "terminal join")
+    return left
+
+
+def inspect_reference(row, events, cell):
+    c = coverage(row)
+    cov, v, arm = row["coverage"], row["variant"], row["ttm_detail"]
+    require(not arm["overflows"] and not arm["caps"]
+            and c["refusal"] == len(cov["refusals"])
+            and c["summary_equal"] == int(same(row["native"], row["ttm"]))
+            and c["unlisted"] == c["unlisted_executable"] + c["unlisted_short"] + c["unlisted_refused"],
+            "reference accounting")
+    base_len = row["native_detail"]["counters"]["successful_orders"]
+    total = c["successful_orders"]
+    prefix = c["aligned_orders"]
+    require(prefix <= min(total, base_len) and c["log_equal"] == int(prefix == total == base_len)
+            and fields(events[-1])["common_prefix"][1] == prefix, "successful-order prefix")
+    if v == "E0":
+        require(c["summary_equal"] == c["log_equal"] == 1 and not c["skipped_exact"] and not c["refusal"]
+                and c["verified_orders"] == c["exact_applied"] + c["teacher_fallbacks"]
+                and c["sentinels"] == cov["turns"] and c["requested"] == row["native_detail"]["counters"]["replay_applied"],
+                "E0 identity failed")
+    if not v.endswith("-expanded"):
+        require(c["expansion_requests"] == c["expansion_steps"] == c["expansion_arrivals"] == 0,
+                "exact reference substituted a move")
+    statuses = Counter(e["status"] for e in events)
+    require(bool(statuses["first_log_difference"]) == (prefix < total), "missing or false first log break")
+    for reason in (*GAPS, "notes_drift", "first_board_difference"):
+        require(bool(statuses[reason]) == bool(c[reason]), f"missing or false {reason} witness")
+    require(bool(statuses["expansion_step"]) == bool(c["expansion_steps"]), "expansion witness")
+    for e in events:
+        status = e["status"]
+        data = fields(e)
+        require(status not in ("mismatch", "mutable_refusal"), "failed reference")
+        if status == "first_log_difference":
+            require(data["common_prefix"] == (prefix, prefix) and data["log_entry"][0] != data["log_entry"][1],
+                    "wrong first log divergence")
+        if status not in GAPS:
+            continue
+        prior, pending = data["prefix"]
+        probes = data["clone_apply"][1]
+        require(set(probes) == {"real", "view"} and prior["aligned"] <= pending["log_len"]
+                and pending["log_len"] == data["state"][0]["log_len"]
+                and probes["real"]["before"] == data["state"][0]
+                and probes["real"]["after"] == data["state"][1]
+                and e["action"] is not None, "detached reference probes")
+        for role, p in probes.items():
+            validate_state(p["before"])
+            validate_state(p["after"])
+            require(p["error"] is None or p["before"] == p["after"], "mutable refusal")
+            if status == "unlisted":
+                cell[f"first_unlisted_{role}_apply_ok"] += int(p["error"] is None)
+    cell.update(c)
+    cell.update(cases=1, events=len(events), decisions=cov["decisions"], teacher_turns=cov["turns"],
+                fallbacks_capture=cov["capture_fallbacks"], first_unlisted_witnesses=statuses["unlisted"])
+    for name in ("requested", "covered"):
+        cell.update({name+"."+kind:n for kind, n in cov[name].items()})
+    return reference_break(row, events)
+
+
+def run_spec(path, run, variant, split, *, inputs=None, protocol=None):
+    require(re.fullmatch("[a-f0-9]{64}", run) and sha(path) == run, "RunSpec digest")
+    spec = read(path)
+    build, d = spec["build"], spec["design"]
+    require(spec["schema"] == "av2.run/1" and spec["workers"] == 1 and spec["seeds"] == PANEL
+            and spec["command"] == ("causes" if variant == "M" else "reference")
+            and spec["split_sha256"] == split and spec["inputs_sha256"] == (inputs or {})
+            and (protocol is None or spec["protocol_sha256"] == protocol)
+            and re.fullmatch("[a-f0-9]{64}", spec["protocol_sha256"])
+            and spec["build_sha256"] == digest(build) and spec["design_sha256"] == digest(d) == DESIGNS[variant]
+            and spec["seed_plan_sha256"] == digest([PANEL, "C", [False, True], d["config"]])
+            and spec["executor_sha256"] == digest([build["repo_commit"], d["executor"], d["settings"]]),
+            "wrong, stale or mixed run")
+    require(build["clean"] is True and build["submodule_clean"] is True and build["civvis_commit"] == PIN
+            and build["features"] == FEATURES and re.fullmatch("[0-9a-f]{40}", build["repo_commit"])
+            and all(re.fullmatch("[0-9a-f]{64}", build[k]) for k in ("binary_sha256", "cargo_lock_sha256",
+                    "civvis_lock_sha256", "scripts_config_sha256")) and build["rules_fingerprint"]
+            and build["platform"] and build["rustc"], "unclean or unpinned provenance")
+    require(d["variant"] == variant and d["settings"]["starts"] == (
+        ["N", "M", "M-toggle"] if variant == "M" else d["arms"]), "unexpected constructor schedule")
+    if variant == "M":
+        require(d["settings"]["primary"] == list(PRIORITY), "wire priority differs from the reader")
+    return spec
+
+
+def groups(stream, rows):
+    """Consume contiguous event runs in outcome order, preserving both arms for controls."""
+    tail = next(stream, None)
+    for row in rows:
+        group = []
+        while tail is not None and same(tail["key"], row["key"]):
+            group.append(tail)
+            tail = next(stream, None)
+        require(group, f"missing events for {row['key']}")
+        yield row, group
+    require(tail is None, "trailing events")
+
+
+def history():
+    manifest = read(ROOT / "results/action_v2/controls-34e139886c4f/manifest.json")
+    path = ROOT / "results/ttm_basic_t250.jsonl"
+    require(sha(path) == manifest["controls"]["comparison"]["historical_sha256"]
+            and manifest["base"] == BASE and manifest["pin"] == PIN, "frozen Task 16 evidence changed")
+    result = {}
+    for row, key in zip(lines(path), keys(), strict=True):
+        require(all(same(row[k], key[k]) for k in ("seed", "seat", "opp", "fog_honest", "replicate", "max_turns"))
+                and row["civvis_commit"] == PIN and row["contract"] == "civvis-rl/2", "historical key")
+        result[case(key)] = row
+    return manifest, result
+
+
+def controls(root, binding, manifest, frozen):
+    for name in ("pairs", "witnesses"):
+        field = f"controls/{name}.jsonl"
+        binding[field] = sha(root / field)
+        require(binding[field] == manifest[name + "_sha256"], f"wrong reviewed Task 25 {name}")
+    rows = list(lines(root / "controls/pairs.jsonl"))
+    check_keys(rows, keys(fog_only=True))
+    result = {}
+    for row, events in groups(lines(root / "controls/witnesses.jsonl"), rows):
+        k = case(row["key"])
+        require(row["run_sha256"] == manifest["run_sha256"] and row["variant"] == "controls"
+                and row["executor"] == "U" and same(row["native"], frozen[k]["native"]),
+                "Task 25 baseline mismatch")
+        check_terminals(row, events)
+        terminals = {}
+        for arm in ("N", "U"):
+            own = [e for e in events if e["arm"] == arm]
+            require([e["sequence"] for e in own] == list(range(len(own))), "control order")
+            terminals[arm] = next(e for e in own if e["status"] == "full_log_replay")["before"]
+        result[k] = terminals
+    return result
+
+
+def evidence(root):
+    ledger = Ledger(root)
+    ledger.reconcile()
+    manifest, frozen = history()
+    binding = {name:sha(root / name) for name in (
+        "split.json", "protocol.json", "reference/pairs.jsonl", "reference/first.jsonl",
+        "reference/capabilities.json")}
+    protocol = read(root / "protocol.json")
+    require((root / "protocol.sha256").read_text().split() == [binding["protocol.json"], "protocol.json"],
+            "changed protocol")
+    require(protocol["pin"] == PIN and protocol["base"] == BASE and protocol["schema"] == "av2.protocol/1"
+            and binding["split.json"] == manifest["split_sha256"]
+            and read(root / "split.json")["confirmation"]["state"] == "HOLD", "campaign identity")
+    sources = controls(root, binding, manifest, frozen)
+    caps = read(root / "reference/capabilities.json")
+    require(caps["schema"] == "task26.reference-capabilities/1" and caps["pin"] == PIN
+            and caps["constructors"] == 3600 and set(caps["variants"]) == set(VARIANTS)
+            and caps["sha256"] == {n:binding["reference/"+n] for n in ("pairs.jsonl", "first.jsonl")},
+            "incomplete Task 26 projection")
+    specs = {}
+    for variant in VARIANTS:
+        cell = caps["variants"][variant]
+        run = cell["run_sha256"]
+        name = f"reference/{run}/run.json"
+        spec = run_spec(root / name, run, variant, binding["split.json"])
+        require(all(same(cell[k], spec["design"][k]) for k in ("arms", "settings", "executor"))
+                and spec["build"]["rules_fingerprint"] == protocol["initializer"]["rules_fingerprint"],
+                "capability manifest mismatch")
+        binding[name] = run
+        specs[run] = spec
+    require(len(specs) == 9 and len({(s["build_sha256"], s["protocol_sha256"]) for s in specs.values()}) == 1,
+            "mixed Task 26 builds or protocols")
+    pairs = list(lines(root / "reference/pairs.jsonl"))
+    check_keys(pairs, list(keys()) * len(specs))
+    joined = groups(lines(root / "reference/first.jsonl"), pairs)
+    records = defaultdict(dict)
+    endpoints = defaultdict(dict)
+    for run, spec in sorted(specs.items()):
+        variant = spec["design"]["variant"]
+        totals_by_mode = {"fog":Counter(), "full":Counter()}
+        for key in keys():
+            row, events = next(joined)
+            k = case(key)
+            state = common(row, events, run, spec)
+            require(same(row["native"], frozen[k]["native"]), f"reference baseline drift {k}")
+            arm = row["native_detail"]["id"]
+            if k in sources:
+                require(events[-1]["before"] == sources[k][arm], f"detached {arm} control {k}")
+            require(state == endpoints[k].setdefault(arm, state), f"unstable {arm} source {k}")
+            mechanism, blocking = inspect_reference(row, events, totals_by_mode[mode(key)])
+            first = next((e for e in events if e["status"] not in {"verified_order", "teacher_fallback", "terminal"}), None)
+            records[k][variant] = dict(run_sha256=run, mechanism=mechanism, blocking=blocking,
+                                       aligned_orders=row["ttm_detail"]["counters"]["aligned_orders"],
+                                       summary_equal=same(row["native"], row["ttm"]),
+                                       log_equal=bool(row["ttm_detail"]["counters"]["log_equal"]),
+                                       first=location(first), terminal_sequence=events[-1]["sequence"],
+                                       first_gap=location(next((e for e in events if e["status"] in GAPS), None)),
+                                       first_log=location(next((e for e in events if e["status"] == "first_log_difference"), None)),
+                                       verdict=row["ttm"]["verdict"])
+        require(same(totals_by_mode, caps["variants"][variant]["modes"]), "Task 26 mode totals differ")
+    require(next(joined, None) is None, "extra reference cases")
+    for k, arms in endpoints.items():
+        if not stable(arms["N"], arms["U"]):
+            records[k]["E0"].update(blocking=True, mechanism="N_U_drift")
+    return binding, frozen, records, endpoints
+
+
+def location(e):
+    if e is None:
+        return None
+    return {k:e[k] for k in ("arm", "sequence", "turn", "seat", "decision", "plan", "order_offset", "action", "status")}
+
+
+def request_join(e, r, data, decisions):
+    """Join sampled witnesses by chronological step, including unsampled producers."""
+    step = r["step"]
+    links = [v for v in r["links"].values() if v is not None]
+    require(all(uint(v["step"]) and 0 < v["step"] < step for v in links)
+            and all(v is None or uint(v) and 0 < v < step for v in (r["prior"], r["local"]))
+            and (r["prior_auto"] is None or 0 < r["prior_auto"]["step"] < step), "forward producer")
+    parent = e["parent"]
+    require((not links and parent is None) or any(v["step"] == parent for v in links), "unlinked producer")
+    previous = step
+    for i, source in enumerate(r["ancestors"]):
+        require(source["step"] == parent and 0 < parent < previous
+                and (i > 0 or source in links), "out-of-order ancestry")
+        previous, parent = parent, source.get("parent")
+    require(parent is None and previous == r["root"]["step"], "detached root")
+    require((e["index"] is None) == (not r["choices"])
+            and len(r["choices"]) == len(r["decisions"])
+            and (not r["choices"] or r["choices"][0][0] == e["index"])
+            and ("advanced" in r["flags"]) == (e["prefix_len"] == 0), "unobserved learner selection")
+    last = step - 1
+    for i, ((idx, action, error), (s, decision, count)) in enumerate(zip(r["choices"], r["decisions"], strict=True)):
+        require(uint(idx) and idx < count <= 512 and last < s and decision == e["decision"] + i < decisions
+                and (i or (s == step and count == e["prefix_len"]))
+                and (error is None or i == len(r["choices"])-1)
+                and (same(action, e["action"]) or "expansion" in r["flags"] and action["type"] == "move"
+                     and action["unit"] == e["action"]["unit"]), "unbound expansion decision")
+        last = s
+    if "advanced" not in r["flags"]:
+        require(set(data["clone_apply"][1]) == {"real", "view"}
+                and re.fullmatch("[0-9a-f]{64}", r["tensor_sha256"]), "missing offline checks")
+
+
+def hypothesis(fog):
+    measured = [fog["attack.unowned"], fog["attack.missed"]]
+    return dict(historical=[677, 687], observed=measured, matches=measured == [677, 687],
+                absent_only=[fog["attack.absent_unowned"], fog["attack.absent"]])
+
+
+def frozen_pair(row, expected):
+    for field in ("native", "ttm", "coverage"):
+        require(same(row[field], expected[field]), f"Task 16 drift in {field} for {row.get('key')}")
+
+
+def inspect_m(row, events):
+    counts = check_m(row)
+    requests = {}
+    switches = []
+    first = effect = last_location = None
+    statuses = Counter(e["status"] for e in events)
+    prefix = counts["aligned_orders"]
+    require(prefix <= min(counts["successful_orders"], row["native_detail"]["counters"]["successful_orders"])
+            and fields(events[-1])["aligned"][1] == prefix
+            and statuses["native_first_log"] == int(prefix < counts["successful_orders"])
+            and all(statuses[k] == counts[k] <= 1 for k in
+                    ("native_first_log", "native_first_boundary", "native_notes_drift")),
+            "wrong native boundary or success prefix")
+    for e in events:
+        data = fields(e)
+        if e["status"] == "request":
+            r = data["request"][1]
+            step = r["step"]
+            flags = r["flags"]
+            require(uint(step) and step > max(requests, default=0)
+                    and uint(e["plan"]) and e["plan"] < row["coverage"]["turns"]
+                    and r["primary"] == next((p for p in PRIORITY if p in flags), None)
+                    and counts["kind."+r["kind"]+"."+r["primary"]] > 0
+                    and len(flags) == len(set(flags)) and all(counts["flag."+s] > 0 for s in flags)
+                    and (e["parent"] is None or 0 < e["parent"] < step)
+                    and r["root"]["step"] <= step
+                    and all(v is None or v["step"] < step for v in r["links"].values()),
+                    "wrong request step, source or disposition")
+            position = e["plan"], e["order_offset"]
+            require(last_location is None or position > last_location, "duplicate or reordered plan request")
+            last_location = position
+            if r["first"]:
+                require(first is None and counts["first_game."+r["primary"]] == 1, "wrong first break")
+                first = step
+            if r["consequential"]:
+                require(effect is None and counts["consequential_game."+r["primary"]] == 1
+                        and data["survival"][1]["consequential"], "wrong consequential break")
+                effect = step
+            request_join(e, r, data, row["coverage"]["decisions"])
+            requests[step] = e
+        elif e["status"] == "native_first_log":
+            require(data["aligned"][0] == prefix and data["entry"][0] != data["entry"][1]
+                    and same(data["entry"][1], [e["seat"], e["action"]]), "false native first difference")
+        elif e["status"] in ("counterfactual", "unknown_counterfactual"):
+            switches.append(e)
+        else:
+            require(e["status"] in {"native_notes_drift", "native_first_boundary", "autopilot", "cap_end",
+                                     "auto_single", "dead_end", "terminal", "synthetic_ends", "capture_fallbacks"},
+                    "unknown M event")
+    for name in ("cap_end", "auto_single", "dead_end", "autopilot", "synthetic_ends", "capture_fallbacks"):
+        key = name if name in {"synthetic_ends", "capture_fallbacks"} else "automatic." + name
+        require(statuses[name] == int(bool(counts[key])), "missing or duplicate automatic or fallback")
+    require(len(switches) == 1 and fields(events[-1])["first"] == (first, effect)
+            and bool(first) == bool(sum(totals(counts, "first_game.").values()))
+            and bool(effect) == bool(sum(totals(counts, "consequential_game.").values())),
+            "detached first witness")
+    e = switches[0]
+    data = fields(e)
+    require(data["state"][0] == fields(events[-1])["state"][1], "detached counterfactual terminal")
+    if e["status"] == "counterfactual":
+        trigger = requests.get(e["parent"])
+        require(trigger and same(trigger["action"], e["action"])
+                and fields(trigger)["state"][0] == data["switch"][0]
+                and trigger["turn"] == e["turn"] and same(data["summary"][0], row["ttm"])
+                and all(all(pair) for pair in (data["next_order"], data["next_turn"])),
+                "counterfactual prefix or continuation mismatch")
+        left, right = data["aligned_prefix"]
+        request = fields(trigger)["request"][1]
+        require(request["aligned_prefix"] and same(left, right) and left["step"] == e["parent"]
+                and left["turn"] == e["turn"] and left["orders"] == e["order_offset"]
+                and left["pending"] == data["switch"][1]["pending"]
+                and left["tensors"] == request["tensor_sha256"] and left["decision"] == trigger["decision"]
+                and same(data["next_order"][1]["action"], e["action"])
+                and all(o["decision"] == left["decision"] for o in data["next_order"]),
+                "counterfactual changed the pre-state or failed to intervene")
+        for boundary in ("next_order", "next_turn"):
+            for value in data[boundary]:
+                validate_state(value["state"])
+        gate = data["switch"][1]["gate"]
+        require(gate in {"move_to_endpoint", "site", "family", "overflow", "same_front", "repeat_city"},
+                "unknown intervention")
+    else:
+        require(e["before"] == e["after"], "unperturbed replay drift")
+        gate = "unknown"
+    return dict(first=first, consequential=effect, gate=gate, step=e["parent"],
+                terminal_changed=gate != "unknown" and not same(*data["summary"]),
+                next_order_changed=gate != "unknown" and not same(*data["next_order"]),
+                next_turn_changed=gate != "unknown" and not same(*data["next_turn"]),
+                terminal_board_changed=gate != "unknown" and not stable(*data["state"]),
+                native_order_prefix=prefix, native_first=next((location(x) for x in events if x["status"].startswith("native_")), None))
+
+
+def shards(directory):
+    require(not list(directory.glob("*.partial")), "partial M shards")
+    require({p.name for p in directory.iterdir() if p.is_dir()} == set(map(str, PANEL)), "M map set")
+    expected = list(keys())
+    for i, seed in enumerate(PANEL):
+        path = directory / str(seed)
+        names = ("outcomes.jsonl", "uses.jsonl", "events.jsonl", "samples.jsonl")
+        require(read(path / "sha256.json") == {n:sha(path / n) for n in names}
+                and not (path / "samples.jsonl").stat().st_size, "changed shard or learner sample")
+        rows = list(lines(path / "outcomes.jsonl"))
+        check_keys(rows, expected[i*4:i*4+4])
+        require(same(list(lines(path / "uses.jsonl")), [r["key"] for r in rows]), "use order")
+        yield from groups(lines(path / "events.jsonl"), rows)
+
+
+def schedule():
+    for key in keys():
+        for stage in ("N", "M", "M-toggle"):
+            yield dict(seed=key["seed"], role="dev", stage=stage, seat=key["seat"], fog=key["fog_honest"])
+
+
+def bind(root):
+    """Never create or replace projections, shards, reservations or game outputs."""
+    binding, _, _, _ = evidence(root)
+    path = root / BINDING
+    with path.open("xb") as f:
+        f.write(compact(binding, sort=True) + b"\n")
+    return sha(path)
+
+
+def report_text(matrix):
+    fog = matrix["modes"]["fog"]
+    verdict = "matches" if matrix["hypothesis"]["matches"] else "differs from"
+    result = [
+        "# Task 27 · Basic 250 development audit", "",
+        f"Run `{matrix['run_sha256']}` · **{matrix['reference_gate']}** for reference attribution. "
+        "Confirmation remains on HOLD.", "",
+        f"On fog, {fog['attack.unowned']} of {fog['attack.missed']} missed melee orders "
+        f"lacked an owned unit. This {verdict} the historical 677 of 687. "
+        f"Excluding refused attempts gives {fog['attack.absent_unowned']} of {fog['attack.absent']}. "
+        "The actor test uses the authoritative board at request time. A matching number can still "
+        "identify a different birth.", "",
+        "All 200 native and M summaries and Task 16 coverage records matched the frozen pairs. "
+        "Legacy coverage includes expansion arrivals measured after advance. Exact effects exclude "
+        "substitutions, partial movement and no-ops.", "",
+        "| Mode | Cases | Turns | Requests | Legacy covered | Exact applied | Effects | Expansion steps | "
+        "Pre-advance arrivals | Advanced tails | Decisions | Refusals |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for label, c in matrix["modes"].items():
+        result.append(f"| {label} | " + " | ".join(str(c[k]) for k in (
+            "cases", "turns", "requested", "covered", "exact_applied", "effect", "expansion_steps",
+            "pre_advance_arrivals", "primary.advanced", "decisions", "refusals")) + " |")
+    result.extend(["", "## First breaks", "",
+                   "The first request difference includes changed or skipped orders. A consequential "
+                   "difference needs a surviving change at an aligned boundary or a changed termination. "
+                   "Private AI attempts remain unknown. Prior drift and post-treatment misses are separate flags. "
+                   "Producer links identify dependencies. Only a matched one-change replay tests a terminal effect.",
+                   "", "| Mode | Primary | Requests | First in game | First in turn | Consequential in game |",
+                   "|---|---|---:|---:|---:|---:|"])
+    for label, c in matrix["modes"].items():
+        for name in PRIORITY:
+            if c["primary."+name]:
+                result.append(f"| {label} | {name} | " + " | ".join(str(c[p+"."+name]) for p in
+                              ("primary", "first_game", "first_turn", "consequential_game")) + " |")
+    result.extend(["", "## Matched interventions", "",
+                   "At most one eligible request is changed per case. A movement endpoint bundles "
+                   "admission and enumeration. Unknown means no eligible switch. Counts of changed "
+                   "summaries are paired observations, without an assumed effect on later orders.", "",
+                   "| Mode | Gate | Cases | Next order changed | Next turn changed | Terminal summary changed |",
+                   "|---|---|---:|---:|---:|---:|"])
+    for label, c in matrix["modes"].items():
+        for name, n in sorted(totals(c, "branches.").items()):
+            counts = [str(c[part+"."+name]) if name != "unknown" else "—"
+                      for part in ("next_order_changed", "next_turn_changed", "terminal_changes")]
+            result.append(f"| {label} | {name} | {n} | " + " | ".join(counts) + " |")
+    result.extend(["", "## Attack dependencies", "",
+                   "The producer records the birth of the requested actor along the projected plan. "
+                   "Unresolved births are explicit. A later loss can supersede the birth as the nearest cause.",
+                   "", "| Mode | Producer | Requests | Missed |", "|---|---|---:|---:|"])
+    for label, c in matrix["modes"].items():
+        for name, n in sorted(totals(c, "attack.birth.").items()):
+            result.append(f"| {label} | {name} | {n} | {c['attack.miss_birth.'+name]} |")
+    result.extend(["", "## Production gates", "",
+                   "Item and site membership use the same city and typed item, including formation tier. "
+                   "Gates overlap. Effects here come from an isolated application on the real prefix.", "",
+                   "| Gate | Full | Fog |", "|---|---:|---:|"])
+    for name in sorted(set().union(*(totals(c, "production.") for c in matrix["modes"].values()))):
+        if name.startswith("cross."):
+            continue  # retain the full cross-tab in matrix.json
+        result.append(f"| {name} | " + " | ".join(str(c["production."+name]) for c in matrix["modes"].values()) + " |")
+    result.extend(["", "## Reference residuals", "",
+                   f"{len(matrix['blockers'])} case and variant joins require investigation. "
+                   "The matrix lists every blocking key. An observed omission explains the first break only. "
+                   "Subsequent differences in winners or trajectories require separate interventions.",
+                   "Task 25’s two all-seat reconstruction failures remain diagnosed separately. "
+                   "The runs here used actual BasicAI batches.", "",
+                   "| Variant | Mode | First mechanism | Cases |", "|---|---|---|---:|"])
+    for key, count in sorted(matrix["reference"].items()):
+        variant, label, mechanism = key.split(".")
+        result.append(f"| {variant} | {label} | {mechanism} | {count} |")
+    result.extend(["", "## Reading the evidence", "",
+                   "Each chains.jsonl record carries a full key, run digests, the first reference event locations, "
+                   "request steps, observed choices, producer links and one comparison or an explicit unknown. "
+                   "Use the embedded offline command for the corresponding witnesses. "
+                   "A fresh simulation requires a new campaign reservation. Counts are descriptive, with both "
+                   "seats clustered on 50 development maps. No labels are learner inputs.", ""])
+    return "\n".join(result)
+
+
+def report(root, witness=None):
+    binding, frozen, records, endpoints = evidence(root)
+    require(read(root / BINDING) == binding, "input projection changed after binding")
+    binding[BINDING] = sha(root / BINDING)
+    dest = root / "causes"
+    runs = [p for p in dest.iterdir() if p.is_dir()]
+    require(len(runs) == 1 and re.fullmatch("[a-f0-9]{64}", runs[0].name), "expected one complete M run")
+    directory = runs[0]
+    run = directory.name
+    spec = run_spec(directory / "run.json", run, "M", binding["split.json"], inputs=binding,
+                    protocol=digest(read(root / "protocol.json")))
+    require(spec["build"]["rules_fingerprint"] ==
+            read(root / "protocol.json")["initializer"]["rules_fingerprint"], "rules mismatch")
+    if witness is None:
+        require(all(not (dest / name).exists() for name in OUTPUTS), "refusing to overwrite evidence")
+    modes = {"full":Counter(), "fog":Counter()}
+    matrix = dict(schema="task27.matrix/1", pin=PIN, run_sha256=run, build=spec["build"],
+                  inputs_sha256=binding, modes=modes, reference=Counter(), blockers=[],
+                  priority=PRIORITY, confirmation="HOLD", private_ai_attempts="unknown",
+                  historical_sha256=sha(ROOT / "results/ttm_basic_t250.jsonl"))
+    chosen = None
+    with TemporaryDirectory(dir=dest) as temporary:
+        staging = Path(temporary)
+        with (staging / "chains.jsonl").open("xb") as chains:
+            for row, events in shards(directory):
+                key = row["key"]
+                k = case(key)
+                require(common(row, events, run, spec) == endpoints[k]["N"], f"wrong N source {k}")
+                frozen_pair(row, frozen[k])
+                result = inspect_m(row, events)
+                cov = row["coverage"]
+                arm = row["ttm_detail"]
+                c = modes[mode(key)]
+                c.update(arm["counters"])
+                c.update(cases=1, decisions=cov["decisions"], covered=sum(cov["covered"].values()),
+                         refusals=len(cov["refusals"]), legacy_progress=cov["move_to_progress"],
+                         overflows=arm["overflows"], caps=arm["caps"])
+                c["branches."+result["gate"]] += 1
+                c["terminal_changes."+result["gate"]] += int(result["terminal_changed"])
+                for scope in ("next_order_changed", "next_turn_changed", "terminal_board_changed"):
+                    c[scope+"."+result["gate"]] += int(result[scope])
+                for name in ("requested", "covered", "produce"):
+                    c.update({name+"."+item:n for item, n in cov[name].items()})
+                for v, ref in records[k].items():
+                    matrix["reference"][f"{v}.{mode(key)}.{ref['mechanism']}"] += 1
+                    if ref["blocking"]:
+                        matrix["blockers"].append(dict(key=key, variant=v, reason=ref["mechanism"], first=ref["first"]))
+                command = f'python -m scripts.av2.causes --root "$OUT" --witness {k[0]} {k[1]} {k[2]}'
+                chain = dict(schema="task27.chain/1", key=key, arm="M", run_sha256=run, replay=command,
+                             reference=records[k], comparison=result, events=events,
+                             native=row["native"], ttm=row["ttm"], coverage=cov, counters=arm["counters"])
+                if witness == k:
+                    chosen = chain
+                chains.write(compact(chain, sort=True) + b"\n")
+        require(all(c["cases"] == 100 for c in modes.values())
+                and sum(matrix["reference"].values()) == 1800, "incomplete matrix")
+        if witness is not None:
+            require(chosen is not None, "witness outside C")
+            chosen["reference_events"] = [e for e in lines(root / "reference/first.jsonl") if case(e["key"]) == witness]
+            return chosen
+        fog = modes["fog"]
+        matrix.update(hypothesis=hypothesis(fog),
+                      reference_gate="HOLD" if matrix["blockers"] else "no unexplained reference break",
+                      chains_sha256=sha(staging / "chains.jsonl"))
+        (staging / "report.md").write_text(report_text(matrix))
+        (staging / "matrix.json").write_text(json.dumps(matrix, indent=2, sort_keys=True, allow_nan=False) + "\n")
+        for name in OUTPUTS:
+            (dest / name).hardlink_to(staging / name)
+    return dict(run_sha256=run, reference_gate=matrix["reference_gate"], blockers=len(matrix["blockers"]),
+                hypothesis=matrix["hypothesis"])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, required=True)
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--bind", action="store_true")
+    actions.add_argument("--witness", nargs=3, metavar=("SEED", "SEAT", "MODE"))
+    actions.add_argument("--schedule", action="store_true", help="project a fresh one-worker run only")
+    args = parser.parse_args()
+    if args.bind:
+        print(bind(args.root))
+    elif args.schedule:
+        binding, *_ = evidence(args.root)
+        require(read(args.root / BINDING) == binding and not (args.root / "causes").exists(),
+                "a fresh, bound campaign is required")
+        for start in schedule():
+            print(compact(start).decode())
+    else:
+        k = None
+        if args.witness:
+            seed, seat, label = args.witness
+            k = int(seed), int(seat), label
+        result = report(args.root, k)
+        print(compact(result, sort=True).decode())
+        if result.get("blockers"):
+            raise SystemExit(2)
+
+
+if __name__ == "__main__":
+    main()
