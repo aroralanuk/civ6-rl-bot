@@ -860,6 +860,49 @@ def melee_witness(e, r, flags, sampled):
     return evidence["birth_source"], reason
 
 
+PARTNERS = {"link_units": "with", "combine_units": "with", "swap": "other", "condemn_heretic": "target_unit"}
+
+
+def partner_witness(e, r, flags):
+    """Match both pre-action partner lifetimes to the requested tuple."""
+    action = e["action"]
+    partner = action.get(PARTNERS[r["kind"]])
+    require(uint(partner) and uint(action.get("unit")) and uint(e["seat"])
+            and action["type"] == r["kind"], "incorrect partner operand")
+    evidence = fields(e, "units")
+    require("partner_inputs" in evidence, "missing partner evidence")
+    planned, observed = evidence["partner_inputs"]
+    advanced = "advanced" in flags
+    require(isinstance(observed, dict) and (planned is not None or
+            not r["reconstructed"] and not r["aligned_prefix"] and not r["links"]),
+            "missing partner projection")
+    sources = []
+    for side in (planned, observed):
+        if side is None:
+            continue
+        require(isinstance(side, dict) and set(side) == {"id", "owner", "birth", "source"}
+                and same(side["id"], partner) and (side["owner"] is None or uint(side["owner"])),
+                "wrong partner identity")
+        birth, source = side["birth"], side["source"]
+        if birth is None:
+            require(source is None, "producer without partner birth")
+            continue
+        require(side["owner"] is not None and not (advanced and side is observed)
+                and isinstance(birth, dict) and uint(birth.get("step")) and 0 < birth["step"] < r["step"]
+                and isinstance(source, dict) and same(source.get("step"), birth["step"]),
+                "unbound partner birth")
+        sources.append(source)
+    missing = observed["owner"] is None
+    collision = not missing and planned is not None and not same(planned["birth"], observed["birth"])
+    friendly = observed["owner"] == e["seat"]
+    wrong_owner = not missing and friendly == (r["kind"] == "condemn_heretic")
+    require(("missing_target" in flags) == (not advanced and missing)
+            and ("partner_collision" in flags) == (not advanced and collision)
+            and ("wrong_target" in flags) == (not advanced and (collision or wrong_owner)),
+            "wrong partner disposition")
+    return sources
+
+
 def invalidated_consumer(flags, reconstructed, difference):
     """Mirror the Rust sampler, after joining the probes and operand flags."""
     return (difference and reconstructed and "advanced" not in flags
@@ -965,6 +1008,8 @@ def check_samples(row, events, counts):
             births, reason = melee_witness(e, r, flags, sampled)
             if reason is not None:
                 melee[reason] += 1
+        elif current and kind in PARTNERS:
+            births = partner_witness(e, r, flags)
         for source in [r["root"], r["prior_auto"], *r["links"].values(), *r["ancestors"], *births]:
             if source is not None:
                 require(same(descriptions.setdefault(source["step"], source), source),

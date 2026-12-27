@@ -1439,3 +1439,64 @@ def test_lost_projection_stays_unknown_through_advanced_tail():
         r["flags"].append("unknown_prefix")
         counts["flag.unknown_prefix"] += 1
     c.check_samples(row, events, counts)
+
+
+def partner_request(kind="link_units", field="with"):
+    source = {"step": 4, "kind": "buy", "action": {"type": "buy", "unit": "battering_ram"}}
+    planned = dict(id=19, owner=0, birth=dict(step=4, owner=0, kind="battering_ram", pos=[3, 5]), source=source)
+    observed = dict(id=19, owner=None, birth=None, source=None)
+    e = dict(action={"type": kind, "unit": 12, field: 19}, seat=0,
+             units=[dict(field="partner_inputs", before=planned, after=observed)])
+    r = dict(step=7, kind=kind, reconstructed=True, aligned_prefix=False, links={"birth": source})
+    return e, r, planned, observed
+
+
+@pytest.mark.parametrize("kind,field", [
+    ("link_units", "with"), ("combine_units", "with"), ("swap", "other"), ("condemn_heretic", "target_unit")
+])
+def test_partner_lifetime_is_separate_from_presence_and_owner(kind, field):
+    e, r, planned, observed = partner_request(kind, field)
+    planned["owner"] = int(kind == "condemn_heretic")
+    assert c.partner_witness(e, r, {"missing_target"}) == [planned["source"]]
+    observed.update(deepcopy(planned))
+    r["links"] = {}
+    assert len(c.partner_witness(e, r, set())) == 2
+    observed["owner"] = 1 - planned["owner"]
+    c.partner_witness(e, r, {"wrong_target"})
+    observed["owner"] = planned["owner"]
+    observed["birth"]["step"] = observed["source"]["step"] = 5
+    c.partner_witness(e, r, {"partner_collision", "wrong_target"})
+    with pytest.raises(ValueError):
+        c.partner_witness(e, r, {"wrong_target"})
+
+
+@pytest.mark.parametrize("mutation", [
+    lambda e,r,p,o: e["units"].clear(),
+    lambda e,r,p,o: o.update(id=18),
+    lambda e,r,p,o: e["action"].update({"with": True}),
+    lambda e,r,p,o: p.update(owner=False),
+    lambda e,r,p,o: p.update(source=None),
+    lambda e,r,p,o: p["birth"].update(step=7),
+    lambda e,r,p,o: o.update(source=p["source"], birth=p["birth"]),
+    lambda e,r,p,o: e["units"][0].update(before=None),
+    lambda e,r,p,o: o.update(owner=0),
+])
+def test_reject_detached_partner_evidence(mutation):
+    args = partner_request()
+    mutation(*args)
+    with pytest.raises(ValueError):
+        c.partner_witness(*args[:2], {"missing_target"})
+
+
+def test_lost_partner_projection_and_advanced_tail_do_not_imply_a_collision():
+    e, r, planned, observed = partner_request()
+    r.update(reconstructed=False, links={})
+    e["units"][0]["before"] = None
+    observed.update(deepcopy(planned))
+    assert c.partner_witness(e, r, {"unknown_prefix"}) == [observed["source"]]
+    with pytest.raises(ValueError):
+        c.partner_witness(e, r, {"unknown_prefix", "wrong_target", "partner_collision"})
+    with pytest.raises(ValueError):
+        c.partner_witness(e, r, {"unknown_prefix", "advanced"})
+    observed.update(birth=None, source=None, owner=None)
+    assert c.partner_witness(e, r, {"unknown_prefix", "advanced"}) == []

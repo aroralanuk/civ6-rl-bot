@@ -1,7 +1,7 @@
 //! Exercise both unit operands on copies of the existing production fixture.
 use civvis::game::{Action, Game};
 use civvis::name::Name;
-use civvis_ttm::lab::attribution::{links, ownership as flags, Lineage};
+use civvis_ttm::lab::attribution::{links, ownership as flags, partner_evidence, Lineage};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn purchase(game: &Game, city: u32, kind: &str) -> (Game, Lineage, u32) {
@@ -33,6 +33,29 @@ pub fn check(game: &Game, city: u32, unit: u32) {
     let inputs = |actual: &Game, real: &Lineage| links(&link, &bought, actual, &planned, real, 0);
     let empty = Lineage::default();
     let birth = BTreeMap::from([("birth", Some(4))]);
+    let sources = BTreeMap::from([(
+        4,
+        serde_json::json!({"step":4, "kind":"buy", "action":{"type":"buy","unit":"battering_ram"}}),
+    )]);
+    let input = Some((&bought, &planned));
+    let observed = (&funded, Some(&empty));
+    let event = partner_evidence(&link, input, observed, 5, &sources)
+        .unwrap()
+        .unwrap();
+    assert_eq!(event.before["birth"]["step"], 4);
+    assert_eq!(event.before["source"], sources[&4]);
+    assert!(event.after["owner"].is_null());
+    assert!(partner_evidence(&link, input, observed, 4, &sources).is_err());
+    assert!(partner_evidence(&link, input, observed, 5, &BTreeMap::new()).is_err());
+    let cutoff = partner_evidence(&link, None, (&bought, None), 5, &sources)
+        .unwrap()
+        .unwrap();
+    assert!(cutoff.before.is_null() && cutoff.after["birth"].is_null());
+    assert_eq!(cutoff.after["owner"], 0);
+    eprintln!(
+        "av2_partner {}",
+        serde_json::json!({"seat":0,"action":link,"units":[event]})
+    );
     let missing = BTreeSet::from(["missing_target"]);
     let collision = BTreeSet::from(["partner_collision", "wrong_target"]);
     assert_eq!(flags(&funded, 0, &link, Some(&planned), &empty), missing);

@@ -2054,6 +2054,13 @@ impl Driver<'_> {
         let live_birth = unit(a)
             .filter(|_| !advanced)
             .and_then(|id| self.actual.units.get(&id).cloned());
+        let partner = partner_evidence(
+            a,
+            plan.known.then_some((&plan.game, &plan.lineage)),
+            (&before, (!advanced).then_some(&self.actual)),
+            step,
+            &self.sources,
+        )?;
         let links = if plan.known && !advanced {
             links(a, &plan.game, &before, &plan.lineage, &self.actual, seat)
         } else {
@@ -2476,24 +2483,14 @@ impl Driver<'_> {
                 if melee {
                     // Origins belong to the two pre-action trajectories.
                     // Matching origins carry no implication of a causal edge.
-                    let source = |b: &Option<Birth>| -> Result<Value> {
-                        match b {
-                            Some(b) if b.step < step => self
-                                .sources
-                                .get(&b.step)
-                                .cloned()
-                                .ok_or_else(|| "missing melee birth source".into()),
-                            Some(_) => Err("forward melee birth source".into()),
-                            None => Ok(Value::Null),
-                        }
-                    };
                     e.units.push(change(
                         "birth_source",
-                        source(&birth)?,
-                        source(&live_birth)?,
+                        birth_source(birth.as_ref(), step, &self.sources)?,
+                        birth_source(live_birth.as_ref(), step, &self.sources)?,
                     ));
                 }
             }
+            e.units.extend(partner);
             if let Some(id) = city(a) {
                 e.queues.push(change(
                     "city",
@@ -3056,6 +3053,47 @@ fn secondary_unit(action: &Action) -> Option<u32> {
         CondemnHeretic { target_unit, .. } => Some(target_unit),
         _ => None,
     }
+}
+
+fn birth_source(birth: Option<&Birth>, step: u64, sources: &BTreeMap<u64, Value>) -> Result<Value> {
+    match birth {
+        Some(b) if b.step < step => sources
+            .get(&b.step)
+            .cloned()
+            .ok_or_else(|| "missing unit birth source".into()),
+        Some(_) => Err("forward unit birth source".into()),
+        None => Ok(Value::Null),
+    }
+}
+
+/// Compare pre-action operands. A lost projection has no planned input.
+/// After automatic advance the frozen board still supplies the owner,
+/// but the current live lineage may already contain later births or losses.
+pub fn partner_evidence(
+    action: &Action,
+    planned: Option<(&Game, &Lineage)>,
+    observed: (&Game, Option<&Lineage>),
+    step: u64,
+    sources: &BTreeMap<u64, Value>,
+) -> Result<Option<Change>> {
+    let Some(id) = secondary_unit(action) else {
+        return Ok(None);
+    };
+    let input = |game: &Game, lineage: Option<&Lineage>| -> Result<Value> {
+        let owner = game.units.get(&id).map(|u| u.owner);
+        let birth = lineage.and_then(|l| l.units.get(&id));
+        let source = birth_source(birth, step, sources)?;
+        Ok(json!({"id":id, "owner":owner, "birth":birth, "source":source}))
+    };
+    let expected = match planned {
+        Some((g, l)) => input(g, Some(l))?,
+        None => Value::Null,
+    };
+    Ok(Some(change(
+        "partner_inputs",
+        expected,
+        input(observed.0, observed.1)?,
+    )))
 }
 
 fn operand_movement_changed(
