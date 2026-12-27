@@ -767,6 +767,43 @@ fn observed_checkpoint(g: &Game) {
     }
 }
 
+// Distinguish private planner notes from genuine replay drift on a
+// matched board. Only the disposable comparison loses its note fields.
+// No change to the native commit rule follows from this experiment.
+fn fork_notes(g: &Game) {
+    use civvis::ai::Ai;
+    use civvis_ttm::lab::native::Fingerprint;
+
+    let mut planner = AdvancedAi::new();
+    planner.set_fog_honest(true);
+    let mut planned = g.clone();
+    planner.take_turn(&mut planned, 0);
+    let mut replay = g.clone();
+    for (issuer, order) in planned.log.since(g.log.len()) {
+        assert_eq!(*issuer, 0);
+        replay.apply(*issuer, order).unwrap();
+    }
+    let actual = View::observe(&replay, 0);
+    let (p, r) = (Fingerprint::of(&planned, 0), Fingerprint::of(&replay, 0));
+    assert!(p.log_len > g.log.len());
+    assert_eq!((p.log_len, p.log, p.game), (r.log_len, r.log, r.game));
+    assert_eq!(p.fog_memory, r.fog_memory);
+    assert_eq!(p.view_without_notes, r.view_without_notes);
+    assert_ne!(p.notes, r.notes);
+    assert!(!executor::native_checkpoint_matches(&planned, &replay, &actual).unwrap());
+    let mut comparison = planned.clone();
+    for player in comparison.players.iter_mut() {
+        let notes = player.counters.notes().keys().cloned().collect::<Vec<_>>();
+        for note in notes {
+            player.counters.remove(&note);
+        }
+    }
+    assert!(executor::native_checkpoint_matches(&comparison, &replay, &actual).unwrap());
+    comparison.players[0].gold -= 1.;
+    assert!(!executor::native_checkpoint_matches(&comparison, &replay, &actual).unwrap());
+    eprintln!("native_checkpoint orders={} log=equal gameplay=equal fog=equal notes=different strict=reject without_notes=match debit=reject", p.log_len - g.log.len());
+}
+
 fn verify_close(g: &Game) {
     use civvis::ai::Ai;
 
@@ -834,6 +871,7 @@ fn empty_duplicate_refused_and_masked_requests_are_bounded() {
     let g = board(B);
     verify_close(&g);
     observed_checkpoint(&g);
+    fork_notes(&g);
     let unit = warrior(&g, 0);
     let a = Action::Fortify { unit };
     let menu = vec![a.clone(), Action::EndTurn];
