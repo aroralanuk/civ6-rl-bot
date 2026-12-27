@@ -1018,6 +1018,24 @@ fn mandatory_choices_require_progress_priority_and_a_hard_stop() {
 #[test]
 fn v_is_invariant_to_unseen_board_and_allocator_changes() {
     let g = board(B);
+    // The unsliced diagnostic has no finite padding budget. Use two
+    // identical entries to check that aliases refer to the exposed prefix.
+    let offer = civvis_env::trace::Offer {
+        turn: civvis_env::plugin::TurnState {
+            turn: g.turn,
+            seat: 0,
+            ..Default::default()
+        },
+        menu: vec![Action::EndTurn, Action::EndTurn],
+        view: Some(Box::new(g.player_decision_view(0))),
+    };
+    let check = |k_max| {
+        let cfg = EnvConfig { k_max, ..config() };
+        executor::menu_aliases(&cfg, &offer).unwrap()
+    };
+    assert_eq!(check(1), [false]);
+    assert_eq!(check(512), [true, true]);
+    assert_eq!(check(usize::MAX), check(512));
     let mut altered = g.clone();
     let other = warrior(&g, 1);
     assert!(!g.player_visibility(0).contains(&g.units[&other].pos));

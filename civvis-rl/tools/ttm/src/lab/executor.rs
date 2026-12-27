@@ -1429,7 +1429,9 @@ fn changes(event: &mut Event, a: &Game, b: &Game) {
 /// Diagnostic only. Check the actual M encoder on the recorded public
 /// prefix. The shared global and spatial tensors are identical across all
 /// rows of this decision. Do not let an alias influence a teacher choice.
-fn aliases(cfg: &EnvConfig, offer: &trace::Offer) -> Result<Vec<bool>> {
+/// Offline M diagnostics only. There is no batch row to pad here. In the
+/// unsliced control k_max can be a sentinel, never an allocation length.
+pub fn menu_aliases(cfg: &EnvConfig, offer: &trace::Offer) -> Result<Vec<bool>> {
     let game = offer.view.as_deref().ok_or("missing M player view")?;
     let ctx = DecisionCtx {
         game,
@@ -1440,9 +1442,9 @@ fn aliases(cfg: &EnvConfig, offer: &trace::Offer) -> Result<Vec<bool>> {
     };
     let menu = &offer.menu[..offer.menu.len().min(cfg.k_max)];
     let spec = DominationEncoder.spec(cfg);
-    let mut ids = vec![0; cfg.k_max];
-    let mut tiles = vec![0; 4 * cfg.k_max];
-    let mut features = vec![0.; spec.feat_dim * cfg.k_max];
+    let mut ids = vec![0; menu.len()];
+    let mut tiles = vec![0; 4 * menu.len()];
+    let mut features = vec![0.; spec.feat_dim * menu.len()];
     DominationEncoder.encode(
         &ctx,
         menu,
@@ -1577,7 +1579,7 @@ impl<'a> Audit<'a> {
                         if !self.offered.is_empty() || u64::from(*decision) != self.decisions {
                             return Err("unconsumed or misordered executor offer".into());
                         }
-                        self.aliases = aliases(self.cfg, offer)?;
+                        self.aliases = menu_aliases(self.cfg, offer)?;
                         self.offered = offer.menu[..self.aliases.len()].to_vec();
                         *self.counters.entry("ambiguous_menus".into()).or_default() +=
                             u64::from(self.aliases.contains(&true));
