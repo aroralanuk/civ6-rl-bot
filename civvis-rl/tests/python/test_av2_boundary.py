@@ -1,0 +1,132 @@
+"""No constructors. Bind both reconstructions to the exact same archived batch."""
+from copy import deepcopy
+
+import pytest
+
+from scripts.av2 import boundary as b
+
+
+def evidence():
+    key = dict(seed=10003, seat=1, study="C", fog_honest=False, opp="Basic", free_cities="Basic",
+               replicate=0, max_turns=250, opponent_seed_salt=0)
+    actions = [[1, {"type":"end_turn"}]]
+    base = dict(log_len=11, game="fnv1a64:"+"1"*16, log="fnv1a64:"+"2"*16,
+                notes="3"*64, fog_memory="4"*64, visible="5"*64, without_notes="6"*64)
+    pre = dict(base, log_len=10, log="fnv1a64:"+"0"*16)
+    base["log"] = b.log_after(pre["log"],actions)
+    scalar = dict(base, notes="7"*64, visible="8"*64, without_notes="9"*64, fog_memory="a"*64)
+    target = dict(key=key, turn=36, native=base, scalar=scalar, terminal=dict(base, log_len=80),
+                  arms=["E+-exact","E+-expanded"])
+    out = dict(key=key, turn=36, native=base, terminal=dict(base, log_len=80), before=pre, prefix=pre,
+               rolling=scalar, immediate=scalar, deferred=base, actions=actions,
+               fallback=False, native_only=[], native_only_memory=[],
+               action_sha256=b.causes.digest(actions), previous_differences=0,
+               memory=[dict(seat=0,field="remembered_tiles")], gameplay=[])
+    return target, {k:deepcopy(v) for k,v in out.items()}
+
+
+def test_deferred_observation_requires_paired_evidence():
+    target, out = evidence()
+    assert b.compare(target,out) == "deferred_visibility"
+    out["immediate"]["notes"] = "b"*64
+    out["immediate"]["visible"] = "c"*64
+    assert b.compare(target,out) == "deferred_visibility"
+
+
+@pytest.mark.parametrize("field", ["before", "prefix", "immediate", "deferred", "rolling", "native", "terminal"])
+@pytest.mark.parametrize("key", ["game", "fog_memory", "log", "without_notes"])
+def test_any_material_change_keeps_blocker(field,key):
+    target, out = evidence()
+    out[field] = dict(out[field], **{key:"fnv1a64:"+"e"*16 if key in ("game","log") else "e"*64})
+    assert b.compare(target,out) == "unexplained"
+
+
+@pytest.mark.parametrize("failure", ["seat","orders","digest","prior","log_len","memory","gameplay","turn"])
+def test_no_substitution_of_case_order_or_actual_cause(failure):
+    target, out = evidence()
+    if failure == "seat":
+        out["key"]["seat"] = 0
+    if failure == "orders":
+        out["actions"][0][0] = 0
+    if failure == "digest":
+        out["action_sha256"] = "a"*64
+    if failure == "prior":
+        out["previous_differences"] = 1
+    if failure == "log_len":
+        out["before"]["log_len"] += 1
+    if failure == "memory":
+        out["memory"] = []
+    if failure == "gameplay":
+        out["gameplay"] = ["/players/0/x"]
+    if failure == "turn":
+        out["turn"] = 35
+    assert b.compare(target,out) == "unexplained"
+
+
+def test_a_gameplay_difference_needs_an_actual_field_witness():
+    target, out = evidence()
+    target["scalar"]["game"] = "fnv1a64:"+"a"*16
+    for arm in ("rolling", "immediate"):
+        out[arm]["game"] = target["scalar"]["game"]
+    assert b.compare(target,out) == "unexplained"
+    out["gameplay"] = ["/players/0/x"]
+    assert b.compare(target,out) == "deferred_visibility_and_gameplay"
+
+
+def test_action_bytes_are_bound_to_the_log_even_with_new_digest():
+    target, out = evidence()
+    out["actions"][0][1] = {"type":"produce", "city":1, "item":{"unit":"warrior"}}
+    out["action_sha256"] = b.causes.digest(out["actions"])
+    assert b.compare(target, out) == "unexplained"
+
+
+def test_fallback_log_end_must_be_outside_the_deferred_batch():
+    target, out = evidence()
+    out["actions"] = [[1, {"type":"fortify", "unit":3}]]
+    out["action_sha256"] = b.causes.digest(out["actions"])
+    h = b.log_after(out["before"]["log"], out["actions"] + [[1, {"type":"end_turn"}]])
+    for record in (target["native"], target["scalar"], out["native"], out["rolling"],
+                   out["immediate"], out["deferred"]):
+        record.update(log_len=12, log=h)
+    assert b.compare(target, out) == "unexplained"
+    out["fallback"] = True
+    assert b.compare(target, out) == "deferred_visibility"
+
+
+@pytest.mark.parametrize("field", ["native_only","native_only_memory"])
+def test_unlogged_native_write_cannot_be_explained_by_flush(field):
+    target, out = evidence()
+    out[field] = ["/players/0/city_directives"]
+    assert b.compare(target,out) == "unexplained"
+
+
+def test_constructor_evidence_requires_exactly_one_marker_for_that_key():
+    target, _ = evidence()
+    start = b"av2_boundary start 10003 1 36\n"
+    assert b.marker(start, target)
+    for invalid in (b"", start*2, start[:-1], start.replace(b"1 36", b"0 36"),
+                    start.replace(b"36",b"37"), start.replace(b"10003",b"10004")):
+        assert not b.marker(invalid,target)
+
+
+def test_reject_replaced_reference_before_loading_games(tmp_path):
+    path = tmp_path / "first.jsonl"
+    path.write_text("{}\n")
+    with pytest.raises(ValueError, match="archived Task 26"):
+        b.targets(path)
+
+
+def test_order_wire_preserves_serde_struct_order_and_rejects_shadow_fields(tmp_path):
+    path = tmp_path / "proof.json"
+    actions = [[1, {"type":"attack", "unit":4, "to":[1,2]}]]
+    wire = b.compact(actions).decode()
+    path.write_bytes(b.compact({"wire":wire}))
+    assert b.compact(b.proof(path)["actions"]).decode() == wire
+    reordered = [[1, {"unit":4, "type":"attack", "to":[1,2]}]]
+    prev = "fnv1a64:0000000000000000"
+    assert b.log_after(prev, actions) != b.log_after(prev, reordered)
+    for item in ({"wire":wire, "actions":[]}, {"wire":'[[1,{"type":"a","type":"b"}]]'},
+                 {"wire":wire+" "}):
+        path.write_bytes(b.compact(item))
+        with pytest.raises(ValueError):
+            b.proof(path)
