@@ -39,7 +39,14 @@ fn both_seats_share_a_native_trace_across_legacy_full_and_observed_menus() {
             free_cities: Basic,
         };
 
-        for label in ["M", "F", "F-V-2-checkpoint"] {
+        for label in [
+            "M",
+            "F",
+            "F-V-2-checkpoint",
+            "F-V-0-checkpoint",
+            "F-R-2-checkpoint",
+            "F-R-0-checkpoint",
+        ] {
             let design = designs
                 .iter()
                 .find(|d| d.variant == label && d.config.seats[1] == Basic)

@@ -1296,7 +1296,14 @@ pub fn menu_fixture(key: &CaseKey, d: &Design, sink: &mut dyn TraceSink) -> Resu
         || !key.fog_honest
         || key.opp != SeatKind::Basic
         || key.max_turns != HORIZON
-        || !matches!(d.variant.as_str(), "M" | "F" | "F-V-2-checkpoint")
+        || !matches!(
+            d.variant.as_str(),
+            "M" | "F"
+                | "F-V-2-checkpoint"
+                | "F-V-0-checkpoint"
+                | "F-R-2-checkpoint"
+                | "F-R-0-checkpoint"
+        )
     {
         return Err("outside the menu comparison fixture".into());
     }
