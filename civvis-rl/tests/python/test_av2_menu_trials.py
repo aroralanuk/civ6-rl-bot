@@ -1,4 +1,4 @@
-"""Three full engineering histories for the first newly opened production choice."""
+"""Three-turn engineering histories for the first newly opened production choice."""
 import gzip
 from pathlib import Path
 
@@ -40,3 +40,81 @@ def test_founding_refresh_changes_the_first_order_at_the_same_pending_menu():
     assert revised["events"][-1]["after"] == peer["events"][-1]["after"]
     assert archived["events"][-1]["after"]["game"] != revised["events"][-1]["after"]["game"]
     assert archived["row"]["ttm"] == revised["row"]["ttm"] == peer["row"]["ttm"]
+
+
+def _capped_histories():
+    # Keep all 36 current cases and only the eight different earlier ones.
+    # The control commitment was computed from the prior release (a14ebc1).
+    root = Path(__file__).resolve().parents[2]
+    path = root / "results/action_v2/founding-1ede8900778d/predictions.json"
+    assert causes.sha(path) == "1ede8900778d95a93fd385e3d2b0e8015407b5aa33e553b1c536d565ac3d60ac"
+    forecast = causes.unique((tuple(r["key"]), r) for r in causes.read(path)["refreshes"])
+
+    def keyed(case):
+        row = case["row"]
+        return (row["variant"], row["key"]["seed"], row["key"]["seat"]), case
+
+    with gzip.open(root / "tests/fixtures/av2_founding_m.jsonl.gz") as stream:
+        cases = causes.unique(keyed(causes.decode(next(stream))) for _ in range(36))
+        previous = causes.unique(keyed(causes.decode(line)) for line in stream)
+    assert previous.keys() == forecast.keys() and len(previous) == 8
+    controls = sorted(cases.keys() - forecast.keys())
+    assert len(controls) == 28
+    assert iv.fingerprint([cases[k] for k in controls]) == (
+        "58f46ffacab028f4fda7112ccb80fdc27d8d6b80dc57875f7828a964ebf20c31")
+    iv.check_origins(cases)
+    return cases, previous, forecast
+
+
+def test_capped_menu_matches_the_eight_pre_run_forecasts_and_28_controls():
+    cases, previous, forecast = _capped_histories()
+    end = {"type": "end_turn"}
+    for k, expected in forecast.items():
+        assert iv.fingerprint(previous[k]) == expected["previous"]
+        old, new = (iv.verified_transcript(panel[k]) for panel in (previous, cases))
+        i, t, p = (expected[field] for field in ("decision", "turn", "plan"))
+        split = iv.first_split(old, new)
+        assert (split["relation"], split["decision"]) == ("different_choice", i)
+        a, b = split["left"], split["right"]
+        assert a["before"] == b["before"] == expected["before"]
+        assert a["menu"] == b["menu"] == expected["menu"]
+        assert (a["action"], a["plan"], b["plan"]) == (end, p, p + 1)
+        assert iv.fingerprint(a["proposal"]) == expected["first_plan"]
+        assert iv.proposal(new[1], t, p) == [
+            *a["proposal"][:-1], dict(a["proposal"][-1], status="production_opened")]
+        scout = dict(type="produce", city=expected["city"], item={"unit": "scout"})
+        assert b["action"] == scout == b["menu"][b["index"]]
+        assert [e["turn"] for e in old[0] if e["action"] == scout] == [t + 1]
+        assert new[0][i]["queues"] == [dict(field=str(scout["city"]), before=[], after=[scout["item"]])]
+        following = new[0][i + 1]["automatic_before"][0]
+        assert (following["turn"], following["source"], following["action"]) == (t, "automatic", end)
+        assert following["before"] == new[0][i]["after"] and not following["refused"]
+        assert len(new[0]) == len(old[0]) == 9
+        assert cases[k]["row"]["ttm"] == previous[k]["row"]["ttm"]
+        assert cases[k]["events"][-1]["after"]["game"] != previous[k]["events"][-1]["after"]["game"]
+        peer = cases[k[0].replace("-V-", "-R-"), k[1], k[2]]
+        assert iv.first_split(new, iv.verified_transcript(peer)) == dict(relation="matched_choices", decisions=9)
+        assert cases[k]["events"][-1]["after"] == peer["events"][-1]["after"]
+
+
+def test_remaining_scout_disagreements_are_on_the_last_permitted_plan():
+    cases, _, _ = _capped_histories()
+    review = iv.diagnose(cases)
+    assert (review["cases"], review["extra_plans"], review["recovered"]) == (36, 38, 32)
+    assert sum(c["row"]["coverage"]["decisions"] for c in cases.values()) == 337
+    splits = [r for r in review["peer_splits"] if r["relation"] != "matched_choices"]
+    assert len(review["peer_splits"]) == 16 and len(splits) == 5
+    expected = {(seed, seat, "M-V-0-checkpoint") for seed in iv.SEEDS for seat in range(2)}
+    expected.add((100123, 1, "M-V-1-checkpoint"))
+    assert {(r["seed"], r["seat"], r["right_variant"]) for r in splits} == expected
+    variants = iv.contrast_plan()["variants"]
+    for split in splits:
+        r, v = split["left"], split["right"]
+        assert split["relation"] == "different_choice"
+        assert r["before"] == v["before"] and r["menu"] == v["menu"]
+        # City IDs are local to a history. One later founding has ID 6.
+        assert r["action"] == v["menu"][r["index"]]
+        assert r["action"]["type"] == "produce" and r["action"]["item"] == {"unit": "scout"}
+        assert v["action"] == {"type": "end_turn"}
+        variant = split["right_variant"]
+        assert v["plan"] == 1 + variants[variant]["extra"]
