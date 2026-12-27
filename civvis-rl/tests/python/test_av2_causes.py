@@ -504,7 +504,7 @@ def synthetic_case():
     events.extend([dict(status="unknown_counterfactual", before=state, after=state, parent=None,
                         resources=[resource("state",state,state)]),
                    dict(status="terminal", resources=[resource("first",None,1),
-                       resource("aligned",None,2), resource("state",state,state)])])
+                       resource("aligned",2), resource("state",state,state)])])
     return row,events
 
 
@@ -1573,3 +1573,51 @@ def test_native_m_log_cannot_contradict_its_retained_expansion(damage):
         data["aligned"]["after"] = True
     with pytest.raises(ValueError):
         inspect_release(row, events)
+
+
+def test_m_ai_offset_indexes_the_log_entry_but_effects_belong_to_the_whole_batch():
+    row, events = m_from_release()
+    log = events[1]
+    parts = {x["field"]: x for x in log["resources"]}
+    log.update(seat=0, source="ai_log", order_offset=2)
+    parts["entry"]["after"][0] = 0
+    parts["state"]["before"]["log_len"] -= 2
+    parts["state"]["after"]["log_len"] += 1
+    native = parts["entry"]["before"]
+    c.check_native_m_log(row, [log], log, native)
+    assert c.location(log)["state_scope"] == "ai_batch"
+    for change in (dict(seat=1), dict(order_offset=0), dict(source="learner_attempt")):
+        with pytest.raises(ValueError):
+            c.check_native_m_log(row, [log], dict(log, **change), native)
+
+
+@pytest.mark.parametrize("fallback", [False, True])
+def test_m_single_step_witness_joins_an_automatic_or_selected_end(fallback):
+    row, events = m_from_release()
+    log, actual = events[1], events[4]
+    step = c.fields(actual)["step"][1]
+    before, after = c.fields(actual)["state"]
+    row["ttm_detail"]["counters"]["aligned_orders"] = before["log_len"]
+    log.update(decision=actual["decision"], action=actual["action"], source="automatic",
+               before=actual["before"], after=actual["after"])
+    if fallback:
+        actual.update(source="fallback", status="synthetic_ends")
+        log["source"] = "learner_attempt"
+    parts = {x["field"]: x for x in log["resources"]}
+    parts["aligned"].update(before=before["log_len"], after=step)
+    parts["entry"].update(after=[actual["seat"], actual["action"]])
+    parts["state"].update(before=before, after=after)
+    native = parts["entry"]["before"]
+    c.check_native_m_log(row, [actual, log], log, native)
+    with pytest.raises(ValueError):
+        c.check_native_m_log(row, [dict(actual, decision=0), log], log, native)
+
+
+def test_lone_native_tail_needs_an_entry_even_with_no_differing_m_order():
+    row, events = synthetic_case()
+    row["native_detail"]["counters"]["successful_orders"] += 1
+    with pytest.raises(ValueError):
+        c.inspect_m(row, events)
+    tail = next(x for x in events[-1]["resources"] if x["field"] == "aligned")
+    tail["before"] = [0, {"type": "end_turn"}]
+    assert c.inspect_m(row, events)["native_first"] is None

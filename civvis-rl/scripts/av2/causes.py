@@ -1335,6 +1335,74 @@ def validate_continuation(trigger, e, data, gate, limit):
                             "turn boundary disagrees with first order")
 
 
+def check_native_m_log(row, events, e, expected):
+    """Join the first changed successful M order to the native tail and any retained step.
+
+    M stores the log entry before emitting its covering request. The first
+    expanded Move can differ from the request's MoveTo. AI snapshots cover
+    the batch, whereas a single Env attempt brackets exactly one order.
+    """
+    data = fields(e)
+    prefix, step = data["aligned"]
+    native, actual = data["entry"]
+    counts = row["ttm_detail"]["counters"]
+    source = e["source"]
+    require(uint(step) and step > 0 and same(prefix, counts["aligned_orders"])
+            and same(native, expected) and reference.is_log_entry(actual)
+            and not same(native, actual) and same(actual, [e["seat"], e["action"]]),
+            "false native first difference")
+    require(source in {"ai_log", "learner_attempt", "automatic"} and e["origin"] == "observed"
+            and all(e[k] is None for k in ("refused", "error", "index", "full_rank", "plan",
+                                           "parent", "frame", "end_cause"))
+            and same(e["prefix_len"], 0) and (source == "ai_log") == (e["seat"] != row["key"]["seat"]),
+            "invalid native M log source")
+    start, end = reference.log_lengths(e)
+    require(end <= counts["successful_orders"], "M log entry past the terminal boundary")
+    if source == "ai_log":
+        location(e)  # Only the offset within the enclosing AI batch is entry-specific.
+        require(counts.get("ai_batches", 0) > 0, "missing opponent batch")
+    else:
+        require(start == prefix and end == start + 1 and same(e["order_offset"], 0),
+                "detached M attempt span")
+        if source == "learner_attempt":
+            require(e["decision"] < row["coverage"]["decisions"], "missing learner decision")
+        else:
+            require(sum(totals(counts, "automatic.").values()) > 0, "missing automatic attempt")
+
+    # The stream is sparse. Some changed log entries have no retained
+    # request. Where both exist, join on either identifier to catch a
+    # shifted decision as well as a changed step.
+    for event in events:
+        parts = fields(event)
+        if event["status"] == "request":
+            request = parts["request"][1]
+            decisions = request["decisions"]
+            if request["step"] == step:
+                require(decisions and decisions[0][0] == step, "M log names a skipped request")
+            for i, ((sub, decision, _), (_, action, error)) in enumerate(
+                    zip(decisions, request["choices"], strict=True)):
+                if sub != step and (source != "learner_attempt" or decision != e["decision"]):
+                    continue
+                require(source == "learner_attempt" and sub == step and decision == e["decision"]
+                        and event["turn"] == e["turn"] and error is None and same(action, e["action"]),
+                        "M log contradicts retained choice")
+                # Intermediate snapshots of a multi-step move are not recorded.
+                for side, boundary in enumerate((i == 0, i == len(decisions) - 1)):
+                    if boundary:
+                        require(same(data["state"][side], parts["state"][side]),
+                                "M log contradicts request boundary")
+        elif "step" in parts:
+            fallback = event["status"] in {"synthetic_ends", "capture_fallbacks"}
+            if parts["step"][1] == step or (fallback and source == "learner_attempt"
+                                             and event["decision"] == e["decision"]):
+                # Env receives synthetic/capture fallbacks through step(index).
+                require(source == ("learner_attempt" if fallback else "automatic")
+                        and same(parts["step"][1], step) and same(parts["state"], data["state"])
+                        and event["turn"] == e["turn"] and same(event["action"], e["action"])
+                        and event["error"] is None and event["decision"] == e["decision"],
+                        "M log contradicts retained automatic or fallback order")
+
+
 def inspect_m(row, events, *, legacy=False):
     counts = check_m(row)
     require(not any(k.startswith(("branches.", "next_order_", "next_turn_", "terminal_")) for k in counts),
@@ -1349,8 +1417,11 @@ def inspect_m(row, events, *, legacy=False):
     first = effect = last_location = None
     statuses = Counter(e["status"] for e in events)
     prefix = counts["aligned_orders"]
-    require(prefix <= min(counts["successful_orders"], row["native_detail"]["counters"]["successful_orders"])
-            and fields(events[-1])["aligned"][1] == prefix
+    expected, aligned = fields(events[-1])["aligned"]
+    native_orders = row["native_detail"]["counters"]["successful_orders"]
+    require(prefix <= min(counts["successful_orders"], native_orders)
+            and same(aligned, prefix)
+            and (expected is None if prefix == native_orders else reference.is_log_entry(expected))
             and statuses["native_first_log"] == int(prefix < counts["successful_orders"])
             and all(statuses[k] == counts[k] <= 1 for k in
                     ("native_first_log", "native_first_boundary", "native_notes_drift")),
@@ -1383,9 +1454,7 @@ def inspect_m(row, events, *, legacy=False):
             request_join(e, r, data, row["coverage"]["decisions"])
             requests[step] = e
         elif e["status"] == "native_first_log":
-            location(e)
-            require(data["aligned"][0] == prefix and data["entry"][0] != data["entry"][1]
-                    and same(data["entry"][1], [e["seat"], e["action"]]), "false native first difference")
+            check_native_m_log(row, events, e, expected)
         elif e["status"] in ("counterfactual", "unknown_counterfactual"):
             switches.append(e)
         else:
