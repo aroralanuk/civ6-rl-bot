@@ -1,6 +1,9 @@
 //! Guarded engineering fixture for the lab-only Task 29 U executor.
 #![cfg(feature = "v2-lab")]
 
+#[path = "support/av2_founding.rs"]
+mod av2_founding;
+
 use civvis::ai::{AdvancedAi, Ai, BasicAi};
 use civvis::game::{Action, Game};
 use civvis::name::Name;
@@ -375,6 +378,7 @@ fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
     let mut game = cfg.build(100123).unwrap();
     game.set_fog_memory(true);
     game.set_war_ledger(false);
+    av2_founding::check(&game);
     assert!(ReplayTeacher::new(2, control("U")).is_err());
     let parity = [0, 1].map(|seat| teacher_round_trip(&game, seat));
     eprintln!("av2_replay parity {}", serde_json::json!(parity));
