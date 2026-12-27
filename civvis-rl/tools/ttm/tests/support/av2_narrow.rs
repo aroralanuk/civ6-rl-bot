@@ -123,6 +123,26 @@ impl MenuSource for Restore {
         self.0.auto_actions(ctx)
     }
     fn candidates(&self, ctx: &DecisionCtx<'_>, out: &mut Vec<Action>) -> MenuOutcome {
-        self.0.candidates(ctx, out)
+        let result = self.0.candidates(ctx, out);
+        if result == MenuOutcome::Ready
+            && out.first() == Some(&Action::EndTurn)
+            && ctx.turn.orders < ctx.cfg.order_cap
+        {
+            // Fixed treatment for any one-city decision. No witness, actor,
+            // true-state eligibility, or post-application result is an input.
+            let view = ctx.view.expect("V1 requires the player's view");
+            let public =
+                view.legal_actions_within(ctx.seat, civvis::game::ActionFamilies::PURCHASES);
+            for order in public {
+                if matches!(&order, Action::Buy { unit, formation: 0, currency, .. }
+                    if unit.as_str() == "warrior" && currency == "gold")
+                    && !ctx.turn.refused.contains(&order)
+                    && !out.contains(&order)
+                {
+                    out.push(order);
+                }
+            }
+        }
+        result
     }
 }

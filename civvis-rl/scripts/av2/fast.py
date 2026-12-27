@@ -48,9 +48,10 @@ CHECKS = {
          python_test("reference_effects")],
     27: [rust_test("causes"), python_test("causes")],
     28: [rust_test("executor")],
-    # Task 29 uses 29 engineering starts. Replay uses 100123 once and the
+    # Task 29 uses 37 engineering starts. Replay uses 100123 once and the
     # menu trial runs N with L, L, V, V, R, R per seat on that map (24).
-    # The opening runs seats 0 and 1 on 100123 then 100139 (4).
+    # Opening uses seats 0 and 1 on 100123 then 100139 (4), followed by
+    # the same keys with M and the one-offer menu interleaved (8).
     29: [rust_test("interventions"), rust_test("contrasts"), rust_test("replay"),
          rust_test("menu_trials"), rust_test("opening"),
          python_test("interventions"), python_test("faith"), python_test("purchase_opening"),
