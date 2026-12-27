@@ -109,6 +109,7 @@ fn reference_streams(
     input: &Inputs,
     specs: &BTreeMap<String, RunSpec>,
     hashes: &BTreeMap<String, String>,
+    mut reviewed: visibility::Review,
 ) -> Result<()> {
     let open = |name: &str| fs::File::open(input.root.join(name)).map(BufReader::new);
     let pairs = "reference/pairs.jsonl";
@@ -148,12 +149,12 @@ fn reference_streams(
                         || e.arm != spec.design.variant
                         || e.schema != EVENT
                         || e.sequence != seq
-                        || matches!(
-                            e.status.as_str(),
-                            "mismatch" | "mutable_refusal" | "first_board_difference"
-                        )
+                        || matches!(e.status.as_str(), "mismatch" | "mutable_refusal")
                     {
                         return Err("misordered or failed reference event".into());
+                    }
+                    if e.status == "first_board_difference" {
+                        reviewed.account(&serde_json::from_slice(&buf)?)?;
                     }
                     if e.status == "terminal" {
                         if e.error.is_some() {
@@ -173,7 +174,7 @@ fn reference_streams(
     {
         return Err("extra or changed reference data".into());
     }
-    Ok(())
+    reviewed.finish()
 }
 
 /// Frozen d9e6289 calibration. The digest covers all nine sorted RunSpec IDs,
@@ -295,8 +296,8 @@ fn plans(input: &Inputs) -> Result<Vec<Plan>> {
         .contains_key(visibility::FILE)
         .then(|| read(visibility::FILE))
         .transpose()?;
-    visibility::check(&hashes, workers == 6, replay.as_deref())?;
-    reference_streams(input, &specs, &hashes)?;
+    let reviewed = visibility::check(&hashes, workers == 6, replay.as_deref())?;
+    reference_streams(input, &specs, &hashes, reviewed)?;
     for file in [
         "controls/pairs.jsonl",
         "controls/witnesses.jsonl",
