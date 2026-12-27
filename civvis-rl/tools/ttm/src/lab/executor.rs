@@ -1101,20 +1101,33 @@ fn strike_target(action: &Action) -> Option<Pos> {
     }
 }
 
-// A changed combat roll can affect the two participants. Any other
-// replacement, death, ownership or readiness change invalidates the reserve.
+// A changed combat roll may affect the two participants. Compare the rest
+// of the observed board, even when the first mismatch hid a second one.
 fn unchanged_support(before: &View, after: &View, action: &Action, target: u32) -> bool {
+    let mut support = before.game().clone();
     let attacker = match *action {
         Action::Attack { unit, .. } | Action::Ranged { unit, .. } => Some(unit),
-        _ => None,
+        Action::CityStrike { city, .. } => {
+            let Some(c) = support.cities.get_mut(&city) else {
+                return false;
+            };
+            c.struck = true;
+            None
+        }
+        _ => return false,
     };
-    before.game().units.iter().all(|(id, u)| {
-        *id == target || Some(*id) == attacker || after.game().units.get(id) == Some(u)
-    }) && after
-        .game()
-        .units
-        .keys()
-        .all(|id| before.game().units.contains_key(id))
+    for id in std::iter::once(target).chain(attacker) {
+        let Some(original) = support.units.remove(&id) else {
+            return false;
+        };
+        if let Some(actual) = after.game().units.get(&id) {
+            if (actual.owner, actual.kind) != (original.owner, original.kind) {
+                return false;
+            }
+            support.units.insert(id, actual.clone());
+        }
+    }
+    Bindings::new(before).check(&support, after).is_ok()
 }
 
 fn same_target(initial: &View, now: &View, id: u32) -> bool {

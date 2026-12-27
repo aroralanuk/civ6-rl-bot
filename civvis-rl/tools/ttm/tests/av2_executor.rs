@@ -401,6 +401,60 @@ fn war(mut g: Game) -> (Game, u32, u32) {
     (g, city, enemy)
 }
 
+fn check_reserve_after_purchase(prediction: &Game, purchased: u32, existing: u32, enemy: u32) {
+    // Begin a fresh frame on the post-purchase board, so both attackers
+    // already have observed handles. A surviving defender can justify the
+    // reserve, but the simultaneous unexpected debit must cancel it.
+    let target = prediction.units[&enemy].pos;
+    let attack = Action::Attack {
+        unit: purchased,
+        target,
+    };
+    let backup = Action::Attack {
+        unit: existing,
+        target,
+    };
+    fn survival<const DEBIT: bool>(game: &mut Game, action: &Action) -> bool {
+        if let Action::Attack { unit, .. } = action {
+            game.units.get_mut(unit).unwrap().attacks_left = 0;
+            if DEBIT {
+                game.players[0].gold -= 1.0;
+            }
+            return false;
+        }
+        apply(game, action)
+    }
+    for debit in [false, true] {
+        let mut drift = Script::new(
+            prediction.clone(),
+            vec![vec![attack.clone()], vec![backup.clone(), Action::EndTurn]],
+        );
+        drift.update = if debit {
+            survival::<true>
+        } else {
+            survival::<false>
+        };
+        let report = teacher(0)
+            .observed_turn(&mut drift, |_, _| {
+                Frame::conditional(
+                    vec![(enemy, vec![attack.clone()]), (enemy, vec![backup.clone()])],
+                    [],
+                )
+            })
+            .unwrap();
+        if debit {
+            assert_eq!(drift.taken, [attack.clone(), Action::EndTurn], "{report:?}");
+        } else {
+            assert_eq!(
+                drift.taken,
+                [attack.clone(), backup.clone(), Action::EndTurn],
+                "{report:?}"
+            );
+        }
+        assert_eq!((report.rollbacks, report.cancelled), (1, u64::from(debit)));
+    }
+}
+
 #[test]
 fn government_buy_attack_rebinds_only_a_verified_birth() {
     let (g, city, enemy) = war(board(A));
@@ -427,6 +481,8 @@ fn government_buy_attack_rebinds_only_a_verified_birth() {
         unit: predicted,
         target,
     };
+    check_reserve_after_purchase(&prediction, predicted, warrior(&g, 0), enemy);
+
     fn offer_born(g: &Game, menu: &mut Vec<Action>) {
         if let Action::Attack { target, .. } = menu[0] {
             menu.extend(
