@@ -16,7 +16,9 @@ def sample():
     cov = dict(requested={"attack": 3, "move_to": 1, "end_turn": 1},
                covered={"attack": 1, "move_to": 1}, produce={}, decisions=2, turns=1,
                move_to_progress=1, capture_fallbacks=0, refusals=[])
-    counts = {"requested": 5, "primary.missing": 2, "primary.advanced": 1,
+    counts = {"attribution_diagnostics": 2, "applied_kind.attack": 1, "attack.historical_missing": 2,
+              "attack.absent": 2, "attack.absent_unowned": 2,
+              "requested": 5, "primary.missing": 2, "primary.advanced": 1,
               "primary.exact": 1, "primary.unlisted": 1, "flag.missing": 2, "flag.advanced": 1,
               "flag.unlisted": 1, "flag.exact": 1, "exact_applied": 1, "skipped_exact": 4,
               "effect": 1, "expansion_requests": 1, "expansion_steps": 1, "expansion_arrivals": 1,
@@ -31,6 +33,39 @@ def sample():
 
 def test_denominators_keep_substitutes_separate_and_count_tails():
     c.check_m(sample())
+
+
+@pytest.mark.parametrize("mutation", [
+    {"exact_applied": 2, "expansion_arrivals": 0, "skipped_exact": 3, "expansion_steps": 0,
+     "partial_expansions": 1},
+    {"applied_kind.attack": 0, "applied_kind.move_to": 1},
+    {"attack.miss_birth.buy": 1, "attack.miss_birth.trained": 1},
+    {"attack.cutoff_unowned": 1}, {"attack.overflow_unowned": 1},
+    {"attack.historical_missing": 1}, {"production.same_front": 1},
+    {"attack.absent": 1}, {"attribution_diagnostics": 3},
+])
+def test_independent_margins_cannot_hide_inconsistent_subsets(mutation):
+    row = sample()
+    row["ttm_detail"]["counters"].update(mutation)
+    with pytest.raises(ValueError):
+        c.check_m(row)
+
+
+def test_cross_tab_matches_all_four_production_axes():
+    row = sample()
+    counts = row["ttm_detail"]["counters"]
+    counts.update({"requested": 6, "skipped_exact": 5, "four_checks": 5,
+                   "primary.missing": 3, "kind.produce.missing": 1, "flag.missing": 3,
+                   "production.cross.unit.absent.absent.missing": 1, "production.real.absent": 1,
+                   "production.view.absent": 1, "production.primary.missing": 1,
+                   "production.changes.0": 1, "production.family.unit": 1})
+    row["coverage"]["requested"]["produce"] = 1
+    row["coverage"]["produce"]["scout"] = 1
+    c.check_m(row)
+    del counts["production.cross.unit.absent.absent.missing"]
+    counts["production.cross.wonder.present.invisible.exact"] = 1
+    with pytest.raises(ValueError):
+        c.check_m(row)
 
 
 @pytest.mark.parametrize("field", [
@@ -129,6 +164,9 @@ def test_only_the_version_marker_may_change_a_frozen_design(tmp_path, monkeypatc
     d.update(variant="M", executor="L", arms=["N", "M"],
              settings=dict(starts=["N", "M", "M-toggle"], primary=list(c.PRIORITY)))
     monkeypatch.setitem(c.DESIGNS, "M", c.digest(d))
+    with pytest.raises(ValueError):
+        validate(1)
+    d["settings"]["attribution_diagnostics"] = 2
     validate(1)
     with pytest.raises(ValueError):
         validate(6)
@@ -220,7 +258,7 @@ def test_reference_requires_a_matching_successful_order_prefix():
     gap = dict(status="unlisted", action=action, resources=[
         prefix, dict(field="clone_apply", before=None, after=dict(real=probe, view=probe))])
     terminal = dict(status="terminal", resources=[dict(field="state", before={}, after={})])
-    row = dict(variant="F-exact", key=dict(seat=0), ttm_detail=dict(counters={}))
+    row = dict(variant="F-exact", key=dict(seat=0), ttm_detail=dict(counters={"aligned_orders": 1}))
     assert c.reference_break(row, [gap, terminal]) == ("executable_unlisted", False)
     row["variant"] = "F+-exact"
     assert c.reference_break(row, [gap, terminal])[1]
@@ -228,6 +266,26 @@ def test_reference_requires_a_matching_successful_order_prefix():
     assert c.reference_break(row, [gap, terminal]) == ("unknown_post_treatment", True)
     prefix["before"].update(aligned=1, next=[1, action])
     assert c.reference_break(row, [gap, terminal])[1]
+
+
+def test_shared_partial_move_does_not_explain_a_later_unrelated_log_difference():
+    action = dict(type="move_to", unit=7, to=[2, 3])
+    prefix = dict(field="prefix", before=dict(aligned=7, next=[0, action]), after=dict(log_len=7))
+    probe = dict(error=None, raw_rank=1, plus_rank=3, movement=dict(arrived=False))
+    gap = dict(status="partial_move_to", action=action, resources=[
+        prefix, dict(field="clone_apply", before=None, after=dict(real=probe, view=probe))])
+    entry = dict(field="log_entry", before=[1, dict(type="end_turn")], after=[1, dict(type="fortify",unit=3)])
+    difference = dict(status="first_log_difference", resources=[entry])
+    terminal = dict(status="terminal", resources=[dict(field="state", before={}, after={})])
+    row = dict(variant="F-exact", key=dict(seat=0), ttm_detail=dict(counters={"aligned_orders": 9}))
+    events = [gap, difference, terminal]
+    assert c.reference_break(row, events) == ("unknown_success_prefix", True)
+    assert c.break_witness(row, events) is difference
+    prefix["before"]["aligned"] = prefix["after"]["log_len"] = 9
+    assert c.reference_break(row, events)[1]
+    entry["before"] = [0, action]
+    assert c.reference_break(row, events) == ("partial_path", False)
+    assert c.break_witness(row, events) is gap
 
 
 def test_groups_consume_one_stream_without_reordering_or_discarding_suffixes():
@@ -256,12 +314,19 @@ def test_step_join_and_ancestry_reject_future_unobserved_and_inconsistent_source
             c.request_join(e, dict(r, **bad), c.fields(e), 2)
 
 
-def test_frozen_comparison_includes_refused_melee_and_all_coverage_fields():
+def test_historical_numerator_excludes_ended_past_k_and_refused_melee():
     fog = c.Counter({"attack.missed": 687, "attack.unowned": 677, "attack.absent": 686,
                      "attack.absent_unowned": 676})
-    assert c.hypothesis(fog)["matches"]
-    fog["attack.unowned"] -= 1
+    assert c.hypothesis(fog)["matches"] is None
+    fog.update({"attribution_diagnostics": 2, "attack.historical_missing": 675,
+                "attack.overflow_unowned": 1, "attack.cutoff_unowned": 2})
     assert not c.hypothesis(fog)["matches"]
+    assert c.hypothesis(fog)["observed"] == [675, 687]
+    fog.update({"attack.historical_missing": 2, "attack.unowned": 2, "attack.absent_unowned": 2})
+    assert c.hypothesis(fog)["matches"]
+
+
+def test_frozen_comparison_includes_all_coverage_fields():
     row = dict(native={}, ttm={}, coverage=sample()["coverage"])
     c.frozen_pair(row, deepcopy(row))
     for name in row:

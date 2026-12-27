@@ -190,6 +190,8 @@ def check_m(row):
     require(c["expansion_requests"] == by_kind["move_to"]
             and c["expansion_arrivals"] + c["partial_expansions"] == cov["move_to_progress"]
             and max(c["pre_advance_arrivals"], cov["move_to_progress"]) <= c["expansion_requests"]
+            and c["pre_advance_arrivals"] <= cov["move_to_progress"]
+            <= c["expansion_steps"] - c["expansion_refusals"]
             and c["refused_requests"] + c["expansion_refusals"] == len(cov["refusals"])
             and c["exact_applied"] + c["refused_requests"] + c["expansion_steps"]
             + c["synthetic_ends"] + c["capture_fallbacks"] == cov["decisions"]
@@ -199,16 +201,65 @@ def check_m(row):
             and c["attack.absent_unowned"] <= min(c["attack.unowned"], c["attack.absent"])
             and c["attack.absent"] <= c["attack.missed"], "melee denominator")
     require(sum(totals(c, "attack.birth.").values()) == by_kind["attack"]
-            and sum(totals(c, "attack.miss_birth.").values()) == c["attack.missed"],
+            and sum(totals(c, "attack.miss_birth.").values()) == c["attack.missed"]
+            and all(n <= c["attack.birth." + origin] for origin, n in totals(c, "attack.miss_birth.").items()),
             "missing attack producers")
+    # Read historical engineering fixtures for diagnosis only. A live
+    # campaign must also bind v2 in run_spec() and in each outcome.
+    if "attribution_diagnostics" in c:
+        applied = Counter(totals(c, "applied_kind."))
+        refused = Counter(totals(c, "refused_kind."))
+        require(c["attribution_diagnostics"] == 2 and applied.total() == c["exact_applied"]
+                and refused.total() == c["refused_requests"] and not (applied + refused - by_kind)
+                and applied + Counter(move_to=c["expansion_arrivals"]) == Counter(cov["covered"])
+                and not (applied["move_to"] or refused["move_to"]), "kind coverage")
+        require(c["attack.historical_missing"] + c["attack.overflow_unowned"] == c["attack.absent_unowned"]
+                and c["attack.cutoff_unowned"] <= c["attack.advanced"] <= c["attack.absent"]
+                and c["attack.advanced"] + c["attack.absent_unowned"] <= c["attack.absent"]
+                and c["attack.absent"] + refused["attack"] == c["attack.missed"]
+                and c["attack.refusal"] == refused["attack"]
+                and c["attack.overflow_unowned"] <= c["flag.overflow"], "historical attack precedence")
     for axis in ("family", "real", "view", "changes", "primary", "cross"):
         require(sum(totals(c, f"production.{axis}.").values()) + c["production.advanced"]
                 == by_kind["produce"], f"production {axis}")
+    margins = {axis: Counter() for axis in ("family", "real", "view", "primary")}
+    for cell, n in totals(c, "production.cross.").items():
+        for axis, label in zip(margins, cell.split("."), strict=True):
+            margins[axis][label] += n
+    for axis, projected in margins.items():
+        require(projected == Counter(totals(c, f"production.{axis}.")), f"inconsistent production {axis}")
+    audited = by_kind["produce"] - c["production.advanced"]
+    require(all(n <= audited for key, n in totals(c, "production.").items()
+                if "." not in key and key != "advanced")
+            and c["production.same_front_effect"] <= c["production.same_front"]
+            and c["production.advanced"] == c["kind.produce.advanced"], "production subset")
     return c
 
 
 def stable(a, b):
     return all(a[k] == b[k] for k in ("game", "log", "log_len", "fog_memory", "without_notes"))
+
+
+def break_witness(row, events):
+    """Only a gap at the final shared prefix can witness the first log break."""
+    c = Counter(row["ttm_detail"]["counters"])
+    boundary = next((e for e in events if e["status"] == "first_board_difference"), None)
+    if boundary:
+        return boundary
+    if c["log_equal"]:
+        return next((e for e in events if e["status"] == "notes_drift"), None)
+    mismatch = next((e for e in events if e["status"] == "first_log_difference"), None)
+    for event in events:
+        if event is mismatch:
+            break
+        if event["status"] in GAPS:
+            prior, pending = fields(event)["prefix"]
+            if prior["aligned"] < c["aligned_orders"] and prior["aligned"] == pending["log_len"]:
+                continue
+            if mismatch and not same(fields(mismatch)["log_entry"][0], prior["next"]):
+                return mismatch
+            return event
+    return mismatch
 
 
 def reference_break(row, events):
@@ -224,15 +275,15 @@ def reference_break(row, events):
         return "unknown_boundary", True
     if row["variant"] == "E0":
         return ("script_identity", False) if a == b and c["log_equal"] and c["summary_equal"] else ("script_drift", True)
-    for e in events:
+    e = break_witness(row, events)
+    if e is not None and not c["log_equal"]:
         status = e["status"]
         if status == "first_log_difference":
             return "unknown_success_prefix", True
-        if status not in GAPS:
-            continue
         data = fields(e)
         prefix, pending = data["prefix"]
-        if prefix["aligned"] != pending["log_len"] or not same(prefix["next"], [row["key"]["seat"], e["action"]]):
+        if not (prefix["aligned"] == pending["log_len"] == c["aligned_orders"]
+                and same(prefix["next"], [row["key"]["seat"], e["action"]])):
             return "unknown_post_treatment", True
         checks = data["clone_apply"][1]
         real, view = checks["real"], checks["view"]
@@ -339,7 +390,9 @@ def inspect_reference(row, events, cell, *, legacy=True):
         data = fields(e)
         require(status not in ("mismatch", "mutable_refusal"), "failed reference")
         if status == "first_log_difference":
-            require(data["common_prefix"] == (prefix, prefix) and data["log_entry"][0] != data["log_entry"][1],
+            require(statuses[status] == 1 and data["common_prefix"] == (prefix, prefix)
+                    and data["log_entry"][0] != data["log_entry"][1]
+                    and same(data["log_entry"][1], [e["seat"], e["action"]]),
                     "wrong first log divergence")
         if status not in GAPS:
             continue
@@ -381,7 +434,9 @@ def run_spec(path, run, variant, split, *, inputs=None, protocol=None):
     # Verify the original design with only the documented format marker
     # removed. The run and executor digests below still use the exact bytes.
     settings = dict(d["settings"])
-    if variant != "M" and "reference_diagnostics" in settings:
+    if variant == "M":
+        require(same(settings.pop("attribution_diagnostics", None), 2), "unknown M diagnostics")
+    elif "reference_diagnostics" in settings:
         require(same(settings.pop("reference_diagnostics"), 2), "unknown reference diagnostics")
     require(digest(dict(d, settings=settings)) == DESIGNS[variant], "unregistered design")
     workers = spec["workers"]
@@ -506,7 +561,9 @@ def evidence(root):
                 require(events[-1]["before"] == sources[k][arm], f"detached {arm} control {k}")
             require(state == endpoints[k].setdefault(arm, state), f"unstable {arm} source {k}")
             mechanism, blocking = inspect_reference(row, events, totals_by_mode[mode(key)], legacy=version == 1)
-            first = next((e for e in events if e["status"] not in {"verified_order", "teacher_fallback", "terminal"}), None)
+            first = break_witness(row, events)
+            if first is None and blocking:
+                first = events[-1]
             records[k][variant] = dict(run_sha256=run, mechanism=mechanism, blocking=blocking,
                                        aligned_orders=row["ttm_detail"]["counters"]["aligned_orders"],
                                        summary_equal=same(row["native"], row["ttm"]),
@@ -575,8 +632,9 @@ def request_join(e, r, data, decisions):
 
 
 def hypothesis(fog):
-    measured = [fog["attack.unowned"], fog["attack.missed"]]
-    return dict(historical=[677, 687], observed=measured, matches=measured == [677, 687],
+    measured = [fog["attack.historical_missing"], fog["attack.missed"]] if fog["attribution_diagnostics"] else None
+    return dict(historical=[677, 687], observed=measured, matches=None if measured is None else measured == [677, 687],
+                at_cutoff=[fog["attack.cutoff_unowned"], fog["attack.advanced"]],
                 absent_only=[fog["attack.absent_unowned"], fog["attack.absent"]])
 
 
@@ -732,10 +790,11 @@ def report_text(matrix):
         "# Task 27 · Basic 250 development audit", "",
         f"Run `{matrix['run_sha256']}` · **{matrix['reference_gate']}** for reference attribution. "
         "Confirmation remains on HOLD.", "",
-        f"On fog, {fog['attack.unowned']} of {fog['attack.missed']} missed melee orders "
-        f"lacked an owned unit. This {verdict} the historical 677 of 687. "
-        f"Excluding refused attempts gives {fog['attack.absent_unowned']} of {fog['attack.absent']}. "
-        "The actor test uses the authoritative board at request time. A matching number can still "
+        f"On fog, {fog['attack.historical_missing']} of {fog['attack.missed']} missed melee orders "
+        f"met Task 24's missing-unit rule. This {verdict} the historical 677 of 687. "
+        "The numerator excludes ended turns, past-K orders and refusals. "
+        f"Of {fog['attack.advanced']} attacks after advancement, {fog['attack.cutoff_unowned']} "
+        "lacked an owned actor at the cutoff. A matching number can still "
         "identify a different birth.", "",
         "All 200 native and M summaries and Task 16 coverage records matched the frozen pairs. "
         "Legacy coverage includes expansion arrivals measured after advance. Exact effects exclude "
@@ -838,6 +897,8 @@ def report(root, witness=None):
                 k = case(key)
                 require(common(row, events, run, spec) == endpoints[k]["N"], f"wrong N source {k}")
                 frozen_pair(row, frozen[k])
+                require(same(row["ttm_detail"]["counters"].get("attribution_diagnostics"), 2),
+                        "stale M evidence")
                 result = inspect_m(row, events)
                 cov = row["coverage"]
                 arm = row["ttm_detail"]

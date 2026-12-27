@@ -18,7 +18,7 @@ use civvis_env::config::{EnvConfig, SeatKind};
 use civvis_env::env::{Env, Status};
 use civvis_env::manifest;
 use civvis_env::plugin::{
-    DecisionCtx, Encoder, EndCause, JudgeState, MenuOutcome, MenuSource, ObsRowMut,
+    DecisionCtx, Encoder, EndCause, JudgeState, MenuOutcome, MenuSource, ObsRowMut, TurnState,
 };
 use civvis_env::trace::{self, Source as Issuer};
 use serde::{Deserialize, Serialize};
@@ -58,6 +58,7 @@ pub fn design(study: Study, max_turns: u32) -> Design {
         encoder: "DominationEncoder".into(),
         vocabulary: DominationEncoder.cand_vocab().to_vec(),
         settings: BTreeMap::from([
+            ("attribution_diagnostics".into(), json!(2)),
             ("starts".into(), json!(["N", "M", "M-toggle"])),
             (
                 "teacher".into(),
@@ -773,6 +774,20 @@ struct Checks {
     production: Option<Production>,
 }
 
+/// Match DominationMenu's cap predicate. Mandatory captures take precedence.
+pub fn cap_restricts(turn: &TurnState, cap: u32, legal: &[Action]) -> bool {
+    turn.orders >= cap
+        && legal.last() == Some(&Action::EndTurn)
+        && !turn.refused.contains(&Action::EndTurn)
+}
+
+/// Task 24's missing() tests ended and past-K before actor ownership.
+pub fn historical_missing_actor(flags: &Flags) -> bool {
+    !flags.contains("advanced")
+        && !flags.contains("overflow")
+        && (flags.contains("missing") || flags.contains("wrong_owner"))
+}
+
 fn inspect(
     ctx: &DecisionCtx<'_>,
     lists: &Lists,
@@ -814,7 +829,10 @@ fn inspect(
             production.as_ref().is_some_and(|p| p.repeat_city),
         ),
         ("c10", ctx.turn.refused.contains(action)),
-        ("cap", ctx.turn.orders >= ctx.cfg.order_cap),
+        (
+            "cap",
+            cap_restricts(ctx.turn, ctx.cfg.order_cap, &lists.view),
+        ),
         ("overflow", rank.is_some_and(|i| i >= ctx.cfg.k_max)),
         (
             "ambiguous",
@@ -865,20 +883,40 @@ fn changed(a: &Game, b: &Game, seat: usize) -> bool {
             b.cities.get(id).is_none_or(|d| {
                 (
                     c.owner,
+                    c.pos,
+                    c.original_owner,
                     &c.queue,
                     c.production,
                     c.hp,
                     c.wall_hp,
                     c.pop,
                     c.captured_from,
+                    (c.encampment_hp, c.encampment_wall_hp, c.encampment_pillaged),
+                    &c.defending_districts,
+                    (
+                        c.struck,
+                        c.encampment_struck,
+                        c.extra_strikes_used,
+                        c.encampment_extra_strikes_used,
+                    ),
                 ) != (
                     d.owner,
+                    d.pos,
+                    d.original_owner,
                     &d.queue,
                     d.production,
                     d.hp,
                     d.wall_hp,
                     d.pop,
                     d.captured_from,
+                    (d.encampment_hp, d.encampment_wall_hp, d.encampment_pillaged),
+                    &d.defending_districts,
+                    (
+                        d.struck,
+                        d.encampment_struck,
+                        d.extra_strikes_used,
+                        d.encampment_extra_strikes_used,
+                    ),
                 )
             })
         })
@@ -889,6 +927,54 @@ fn changed(a: &Game, b: &Game, seat: usize) -> bool {
     }
     let (a, b) = (&a.players[seat], &b.players[seat]);
     a.research != b.research || a.civic != b.civic
+}
+
+/// A successful command is distinct from successful replication. A stale
+/// actor or a different city position must not earn exact-effect credit.
+pub fn effect_class(
+    projected: Option<(&Game, &Game)>,
+    before: &Game,
+    after: &Game,
+    seat: usize,
+) -> &'static str {
+    let Some((old, new)) = projected else {
+        return "unknown_effect";
+    };
+    if changed(old, before, seat) || changed(new, after, seat) {
+        "partial"
+    } else if changed(before, after, seat) {
+        "exact"
+    } else {
+        "noop"
+    }
+}
+
+/// Evaluate the same public menu as M without stepping Env or adding a play.
+pub fn reachable(game: &Game, turn: &TurnState, cfg: &EnvConfig) -> Vec<Action> {
+    if game.is_finished() || (game.current, game.turn) != (turn.seat, turn.turn) {
+        return vec![];
+    }
+    let view = game.player_decision_view(turn.seat);
+    let ctx = DecisionCtx {
+        game,
+        view: Some(&view),
+        seat: turn.seat,
+        turn,
+        cfg,
+    };
+    let mut offered = vec![];
+    DominationMenu::default().candidates(&ctx, &mut offered);
+    offered.truncate(cfg.k_max);
+    offered
+}
+
+fn record_choice(turn: &mut TurnState, action: &Action, refused: bool) {
+    turn.orders += 1;
+    if refused {
+        turn.refused.push(action.clone());
+    } else if let Action::Produce { city, .. } = action {
+        turn.produced.push(*city);
+    }
 }
 
 #[derive(Default)]
@@ -1071,14 +1157,22 @@ struct Driver<'a> {
     witnesses: Vec<Event>,
     seen: BTreeSet<String>,
     cap_turn: Option<u32>,
+    exit: Option<AutomaticExit>,
     first: Option<u64>,
     first_effect: Option<u64>,
-    plan_start: u64,
     plan_first: Option<u64>,
     plan_effect: Option<u64>,
     recent_automatic: Option<u64>,
     overflows: u64,
     caps: u64,
+}
+
+// Only the automatic end itself can be compared to the next projected order.
+// Later requests see the same frozen cutoff, never the subsequent AI batch.
+struct AutomaticExit {
+    step: u64,
+    before: Box<Game>,
+    after: Box<Game>,
 }
 
 #[derive(Default)]
@@ -1227,7 +1321,8 @@ impl Driver<'_> {
                     };
                     self.step += 1;
                     self.sources.insert(self.step,json!({"step":self.step,"turn":before.turn,
-                        "seat":before.current,"source":"opponent_batch","private_attempts":"unknown"}));
+                        "seat":before.current,"source":"opponent_batch","private_attempts":"unknown",
+                        "includes_incoming_upkeep":end.current!=before.current || end.turn!=before.turn}));
                     bump(&mut self.counts, "ai_batches");
                     self.observe(&before, &end, self.step)?;
                 }
@@ -1286,6 +1381,17 @@ impl Driver<'_> {
                             _ => return Err("unexpected standalone fallback".into()),
                         };
                         self.recent_automatic = Some(self.step);
+                        if !self.alternate
+                            && a.action == Action::EndTurn
+                            && a.error.is_none()
+                            && self.exit.is_none()
+                        {
+                            self.exit = Some(AutomaticExit {
+                                step: self.step,
+                                before: a.before.clone(),
+                                after: a.after.clone(),
+                            });
+                        }
                         self.sources.insert(
                             self.step,
                             json!({"step":self.step,"turn":a.before.turn,
@@ -1457,17 +1563,45 @@ impl Driver<'_> {
         let seat = self.key.seat;
         let decision = self.coverage.decisions;
         let prefix = self.menu(turn).len();
-        let before = self.env.game().clone();
+        let advanced = prefix == 0;
+        let exit = self.exit.as_ref().filter(|x| x.before.turn == turn);
+        let first_exit = advanced && !plan.tail && exit.is_some();
+        let cutoff_step = exit.map(|x| x.step);
+        let before = if advanced {
+            exit.map(|x| x.before.as_ref())
+                .or(plan.stopped.as_deref())
+                .ok_or("missing pre-advance cutoff")?
+                .clone()
+        } else {
+            self.env.game().clone()
+        };
+        let mut actual_turn = self
+            .env
+            .decision()
+            .filter(|ctx| ctx.turn.turn == turn)
+            .map(|ctx| ctx.turn.clone());
         let rank = (prefix > 0)
             .then(|| exact_index(self.env.candidates(), a))
             .flatten();
-        let mut flags = ownership(&before, seat, a, &plan.lineage, &self.actual);
+        let mut flags = if advanced {
+            // The current lineage can already contain future losses. No
+            // inferred producer or identity edge is valid past this boundary.
+            Flags::new()
+        } else {
+            ownership(&before, seat, a, &plan.lineage, &self.actual)
+        };
         // Dependencies describe the *pre*-states. Never let the consumer
         // replace its own birth, loss or treasury source.
-        let prior_auto = self.recent_automatic;
+        let prior_auto = if advanced {
+            cutoff_step
+        } else {
+            self.recent_automatic
+        };
         let birth = unit(a).and_then(|id| plan.lineage.units.get(&id).cloned());
-        let live_birth = unit(a).and_then(|id| self.actual.units.get(&id).cloned());
-        let links = if plan.known {
+        let live_birth = unit(a)
+            .filter(|_| !advanced)
+            .and_then(|id| self.actual.units.get(&id).cloned());
+        let links = if plan.known && !advanced {
             links(a, &plan.game, &before, &plan.lineage, &self.actual, seat)
         } else {
             flags.remove("id_collision");
@@ -1475,9 +1609,8 @@ impl Driver<'_> {
         };
         let aligned_prefix = plan.known
             && self.plan_effect.is_none()
-            && prefix > 0
-            && (self.plan_first.is_none() && prior_auto.is_none_or(|id| id < self.plan_start)
-                || !changed(&plan.game, &before, seat));
+            && (!advanced || first_exit)
+            && !changed(&plan.game, &before, seat);
         let checks = if prefix > 0 {
             let ctx = self.env.decision().ok_or("missing M decision")?;
             if self.cache.is_none() {
@@ -1502,6 +1635,12 @@ impl Driver<'_> {
             Some(checks)
         } else {
             flags.insert("advanced");
+            plan.tail = true;
+            if let Some(id) = unit(a) {
+                if before.units.get(&id).is_none_or(|u| u.owner != seat) {
+                    flags.insert("cutoff_unowned");
+                }
+            }
             if self.cap_turn == Some(turn) {
                 flags.insert("cap");
             }
@@ -1512,10 +1651,19 @@ impl Driver<'_> {
         let p = self.execute(turn, a)?;
         self.capture_next_order(step);
         let after = p.last.as_deref().unwrap_or(&before);
+        if prefix > 0 && self.menu(turn).is_empty() {
+            plan.stopped = Some(Box::new(after.clone()));
+        }
+        if let Some(state) = &mut actual_turn {
+            for (_, action, error) in &p.steps {
+                record_choice(state, action, error.is_some());
+            }
+        }
         let expected = plan.game.clone();
         let reconstructed = plan.known && plan.game.apply(seat, a).is_ok();
         if reconstructed {
             plan.lineage.observe(&expected, &plan.game, seat, step);
+            record_choice(&mut plan.state, a, false);
         } else {
             plan.known = false;
             flags.insert("unknown_prefix");
@@ -1526,27 +1674,27 @@ impl Driver<'_> {
                 return Err("real clone/attempt error mismatch".into());
             }
             if p.covered {
-                flags.insert(
-                    if check.real.movement.as_ref().is_some_and(|m| !m.arrived)
-                        || [
-                            "missing",
-                            "wrong_owner",
-                            "id_collision",
-                            "wrong_target",
-                            "missing_target",
-                        ]
-                        .iter()
-                        .any(|s| flags.contains(s))
-                    {
-                        "partial"
-                    } else if !changed(&before, after, seat)
-                        && serde_json::to_vec(&before)? == serde_json::to_vec(after)?
-                    {
-                        "noop"
-                    } else {
-                        "exact"
-                    },
+                let result = effect_class(
+                    reconstructed.then_some((&expected, &plan.game)),
+                    &before,
+                    after,
+                    seat,
                 );
+                if result == "unknown_effect" {
+                    flags.insert("unknown_effect");
+                }
+                let incomplete = matches!(result, "partial" | "unknown_effect")
+                    || check.real.movement.as_ref().is_some_and(|m| !m.arrived)
+                    || [
+                        "missing",
+                        "wrong_owner",
+                        "id_collision",
+                        "wrong_target",
+                        "missing_target",
+                    ]
+                    .iter()
+                    .any(|s| flags.contains(s));
+                flags.insert(if incomplete { "partial" } else { result });
             } else {
                 flags.insert("refusal");
             }
@@ -1567,28 +1715,51 @@ impl Driver<'_> {
         let local = self.plan_first;
         let difference =
             !p.exact || !p.covered || flags.contains("partial") || flags.contains("id_collision");
-        // Compare after advance only when an ordinary proposal still expects
-        // a decision. A normal EndTurn is bracketed before the other AIs.
-        let aligned = if *a != Action::EndTurn && prefix > 0 {
-            self.env.game()
-        } else {
-            after
-        };
+        // The projected action ends at Game::apply. The learner action must
+        // end there too, even if Env subsequently ran an entire opponent turn.
+        // Only the first unapplied tail can stand opposite the automatic end.
         let mut effect = false;
         let mut changes = vec![];
         if difference && reconstructed && aligned_prefix {
+            let aligned = if first_exit {
+                self.exit
+                    .as_ref()
+                    .ok_or("missing automatic end")?
+                    .after
+                    .as_ref()
+            } else {
+                after
+            };
             let x = Fingerprint::of(&plan.game, seat);
             let y = Fingerprint::of(aligned, seat);
-            let options = !plan.game.is_finished()
-                && !aligned.is_finished()
-                && plan.game.current == seat
-                && aligned.current == seat
-                && plan.game.legal_actions(seat) != aligned.legal_actions(seat);
             let material = changed(&plan.game, aligned, seat);
             let terminal = plan.game.is_finished() != aligned.is_finished();
+            let mut options = false;
+            if let Some(actual) = actual_turn.filter(|_| !terminal && *a != Action::EndTurn) {
+                let left = reachable(&plan.game, &plan.state, &plan.cfg);
+                let right = reachable(aligned, &actual, &plan.cfg);
+                // Remaining order budget is an Env constraint, even when
+                // the two currently exposed action lists still coincide.
+                let snapshot = |turn: &TurnState, choices: &[Action]| -> Result<Value> {
+                    Ok(
+                        json!({"orders_left":plan.cfg.order_cap.saturating_sub(turn.orders),
+                        "prefix":digest(&choices)?, "count":choices.len()}),
+                    )
+                };
+                let l = snapshot(&plan.state, &left)?;
+                let r = snapshot(&actual, &right)?;
+                options = l != r;
+                changes.push(change("reachable", l, r));
+            }
             effect = consequential(&x, &y, material || options, terminal);
             changes.push(change("projected_vs_actual", state(&x), state(&y)));
-            changes.push(change("survival",Value::Null,json!({"material":material,"options":options,"termination":terminal,"consequential":effect})));
+            changes.push(change(
+                "survival",
+                Value::Null,
+                json!({"material":material,"options":options,
+                "termination":terminal,"consequential":effect,
+                "automatic_end":if first_exit { cutoff_step } else { None }}),
+            ));
             if !effect && x.game != y.game {
                 flags.insert("unresolved_delta");
             }
@@ -1694,11 +1865,9 @@ impl Driver<'_> {
             }
         }
         if matches!(a, Action::Attack { .. }) {
-            let source = links
-                .get("birth")
-                .copied()
-                .flatten()
-                .and_then(|id| self.sources.get(&id));
+            // Birth is useful provenance even when it matches on both
+            // trajectories. Only a divergent dependency can become a parent.
+            let source = birth.as_ref().and_then(|b| self.sources.get(&b.step));
             let origin = source
                 .and_then(|v| v["kind"].as_str().or_else(|| v["source"].as_str()))
                 .unwrap_or(if flags.contains("missing") || !reconstructed {
@@ -1892,6 +2061,18 @@ impl Driver<'_> {
         if p.exact {
             bump(
                 counts,
+                format!(
+                    "{}.{}",
+                    if p.covered {
+                        "applied_kind"
+                    } else {
+                        "refused_kind"
+                    },
+                    kind
+                ),
+            );
+            bump(
+                counts,
                 if p.covered {
                     "exact_applied"
                 } else {
@@ -1929,6 +2110,14 @@ impl Driver<'_> {
                 bump(counts, "attack.absent");
                 if unowned {
                     bump(counts, "attack.absent_unowned");
+                }
+                if historical_missing_actor(flags) {
+                    bump(counts, "attack.historical_missing");
+                } else if unowned && flags.contains("overflow") {
+                    bump(counts, "attack.overflow_unowned");
+                }
+                if flags.contains("cutoff_unowned") {
+                    bump(counts, "attack.cutoff_unowned");
                 }
             }
             for name in [
@@ -1992,7 +2181,8 @@ impl Driver<'_> {
         }
     }
 
-    fn fallback(&mut self, turn: u32, kind: &str) -> Result<()> {
+    fn fallback(&mut self, plan: &mut Projection, kind: &str) -> Result<()> {
+        let turn = plan.turn;
         self.step += 1;
         let step = self.step;
         let before =
@@ -2000,6 +2190,9 @@ impl Driver<'_> {
         let mut p = Played::default();
         if !self.submit(turn, 0, &mut p)? {
             return Err("refused legacy fallback".into());
+        }
+        if self.menu(turn).is_empty() {
+            plan.stopped = p.last.clone();
         }
         bump(&mut self.counts, kind);
         if let Some(before) = before {
@@ -2034,13 +2227,18 @@ impl Driver<'_> {
         let mut proposal = self.env.game().clone();
         let turn = proposal.turn;
         let start = proposal.log.len();
+        let ctx = self.env.decision().ok_or("missing plan boundary")?;
         let mut plan = Projection {
             game: proposal.clone(),
             turn,
             known: true,
             lineage: self.actual.clone(),
+            state: ctx.turn.clone(),
+            cfg: ctx.cfg.clone(),
+            stopped: None,
+            tail: false,
         };
-        self.plan_start = self.step + 1;
+        self.exit = None;
         self.plan_first = None;
         self.plan_effect = None;
         fork.take_turn(&mut proposal, seat);
@@ -2063,7 +2261,7 @@ impl Driver<'_> {
                     return Err("unexpected capture fallback".into());
                 }
                 self.coverage.capture_fallbacks += 1;
-                self.fallback(turn, "capture_fallbacks")?;
+                self.fallback(&mut plan, "capture_fallbacks")?;
             }
         }
         if let Some(offset) = end {
@@ -2072,7 +2270,7 @@ impl Driver<'_> {
             if first != &Action::EndTurn {
                 return Err("unexpected synthetic end".into());
             }
-            self.fallback(turn, "synthetic_ends")?;
+            self.fallback(&mut plan, "synthetic_ends")?;
         }
         if !self.menu(turn).is_empty() {
             return Err("legacy end did not advance".into());
@@ -2130,6 +2328,7 @@ impl Driver<'_> {
             }
         }
         for (field, n) in [
+            ("attribution_diagnostics", 2),
             ("turns", cov.turns),
             ("successful_orders", g.log.len() as u64),
             ("aligned_orders", self.aligned as u64),
@@ -2320,6 +2519,10 @@ struct Projection {
     turn: u32,
     known: bool,
     lineage: Lineage,
+    state: TurnState,
+    cfg: EnvConfig,
+    stopped: Option<Box<Game>>,
+    tail: bool,
 }
 
 fn replay(
@@ -2363,9 +2566,9 @@ fn replay(
         witnesses: vec![],
         seen: BTreeSet::new(),
         cap_turn: None,
+        exit: None,
         first: None,
         first_effect: None,
-        plan_start: 0,
         plan_first: None,
         plan_effect: None,
         recent_automatic: None,

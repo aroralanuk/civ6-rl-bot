@@ -35,6 +35,23 @@ fn key() -> CaseKey {
 
 #[test]
 fn priority_retains_post_cap_end_partial_and_independent_flags() {
+    use civvis_ttm::lab::attribution::{cap_restricts, historical_missing_actor};
+    let mut turn = TurnState {
+        orders: 64,
+        ..Default::default()
+    };
+    let capture = [Action::KeepCity { city: 3 }, Action::RazeCity { city: 3 }];
+    assert!(!cap_restricts(&turn, 64, &capture));
+    assert!(cap_restricts(&turn, 64, &[Action::EndTurn]));
+    turn.orders -= 1;
+    assert!(!cap_restricts(&turn, 64, &[Action::EndTurn]));
+    for reason in ["advanced", "overflow"] {
+        assert!(!historical_missing_actor(&BTreeSet::from([
+            "missing", reason
+        ])));
+    }
+    assert!(historical_missing_actor(&BTreeSet::from(["wrong_owner"])));
+    assert!(!historical_missing_actor(&BTreeSet::from(["refusal"])));
     assert!(handler("causes").unwrap().require().is_ok());
     let mut flags = BTreeSet::from(["cap", "advanced", "wrong_owner", "refusal"]);
     assert_eq!(classify(&flags).unwrap(), "advanced");
@@ -211,6 +228,7 @@ fn same_front_can_still_place_a_foundation() {
         })
         .unwrap();
     game.cities.get_mut(&city).unwrap().queue = vec![item.clone()];
+    check_boundaries(&game, &cfg, city);
     let before = Fingerprint::of(&game, 0);
     let mut after = game.clone();
     let action = Action::Produce { city, item };
@@ -285,6 +303,46 @@ fn same_front_can_still_place_a_foundation() {
         links(&attack, &bought, &lost, &planned, &other, 0)["loss"],
         Some(5)
     );
+}
+
+fn check_boundaries(game: &civvis::game::Game, cfg: &EnvConfig, city: u32) {
+    use civvis_ttm::lab::attribution::{effect_class, reachable};
+    let turn = TurnState {
+        seat: 0,
+        turn: game.turn,
+        ..Default::default()
+    };
+    let offered = reachable(game, &turn, cfg);
+    let mut spent = turn.clone();
+    spent.produced.push(city);
+    assert_ne!(offered, reachable(game, &spent, cfg));
+    let mut refused = turn.clone();
+    refused.refused.push(
+        offered
+            .iter()
+            .find(|a| matches!(a, Action::Produce { .. }))
+            .unwrap()
+            .clone(),
+    );
+    assert_ne!(offered, reachable(game, &refused, cfg));
+    let mut capped = turn;
+    capped.orders = cfg.order_cap;
+    assert_eq!(reachable(game, &capped, cfg), [Action::EndTurn]);
+
+    // Equal owner and allocator handles do not bind a city founded elsewhere.
+    let mut other = game.clone();
+    other.cities.get_mut(&city).unwrap().pos.0 += 1;
+    let mut after = game.clone();
+    after.cities.get_mut(&city).unwrap().queue.clear();
+    let mut after_other = other.clone();
+    after_other.cities.get_mut(&city).unwrap().queue.clear();
+    assert_eq!(effect_class(Some((game, &after)), game, &after, 0), "exact");
+    assert_eq!(
+        effect_class(Some((game, &after)), &other, &after_other, 0),
+        "partial"
+    );
+    assert_eq!(effect_class(None, game, &after, 0), "unknown_effect");
+    assert_eq!(effect_class(Some((game, game)), game, game, 0), "noop");
 }
 
 #[derive(Default)]
