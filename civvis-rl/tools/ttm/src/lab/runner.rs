@@ -105,11 +105,19 @@ impl Inputs {
 pub trait TraceSink {
     fn event(&mut self, event: &Event) -> Result<()>;
     fn sample(&mut self, sample: &DecisionSample) -> Result<()>;
+    /// Call immediately before each Task 29 Screen1 build or reset. A failure
+    /// must stop construction. Other studies keep their original diagnostics.
+    fn screen_start(&mut self, _: &CaseKey, _: &str) -> Result<()> {
+        Err("no active Screen1 pair".into())
+    }
 }
 
 /// Only the runner owns case transitions. A Run receives just TraceSink.
 pub trait MapSink: TraceSink {
     fn begin(&mut self, key: &CaseKey) -> Result<()>;
+    fn screen_marker(&mut self, _: &[u8]) -> Result<()> {
+        Err("missing Screen1 constructor log".into())
+    }
 }
 
 impl MapSink for io::Sink {
@@ -148,6 +156,12 @@ impl MapSink for Files<'_> {
         self.uses.sync_data()?;
         Ok(())
     }
+    fn screen_marker(&mut self, bytes: &[u8]) -> Result<()> {
+        let mut log = io::stderr().lock();
+        log.write_all(bytes)?;
+        log.flush()?;
+        Ok(())
+    }
 }
 
 impl TraceSink for Files<'_> {
@@ -167,6 +181,54 @@ impl TraceSink for Files<'_> {
     }
 }
 
+// The worker supplies the run identity. A callback can request a constructor
+// for the current case, but cannot select another run or label a different
+// RandomAI replicate. Case entry alone never emits a constructor marker.
+#[derive(Serialize)]
+struct ScreenStart<'a> {
+    run_sha256: &'a str,
+    variant: &'a str,
+    key: &'a CaseKey,
+    arm: &'a str,
+}
+
+struct ScreenPair<'a> {
+    run_sha256: &'a str,
+    design: &'a Design,
+    key: &'a CaseKey,
+    sink: &'a mut dyn MapSink,
+    next: Option<usize>,
+}
+
+impl TraceSink for ScreenPair<'_> {
+    fn event(&mut self, event: &Event) -> Result<()> {
+        self.sink.event(event)
+    }
+    fn sample(&mut self, sample: &DecisionSample) -> Result<()> {
+        self.sink.sample(sample)
+    }
+    fn screen_start(&mut self, key: &CaseKey, arm: &str) -> Result<()> {
+        // Leave the pair invalid even if the callback discards an error.
+        let i = self.next.take().ok_or("failed Screen1 start")?;
+        if self.key != key || self.design.arms.get(i).map(String::as_str) != Some(arm) {
+            return Err("wrong Screen1 case or arm order".into());
+        }
+        let mut bytes = b"av2_screen1 start ".to_vec();
+        line(
+            &mut bytes,
+            &ScreenStart {
+                run_sha256: self.run_sha256,
+                variant: &self.design.variant,
+                key,
+                arm,
+            },
+        )?;
+        self.sink.screen_marker(&bytes)?;
+        self.next = Some(i + 1);
+        Ok(())
+    }
+}
+
 pub fn run_map(
     spec: &RunSpec,
     split: &Split,
@@ -176,10 +238,37 @@ pub fn run_map(
 ) -> Result<Vec<u8>> {
     let mut rows = vec![];
     let run_sha256 = digest(spec)?;
-    for key in spec.keys(split, seed)? {
+    let keys = spec.keys(split, seed)?;
+    let screen = spec.command == "interventions" && spec.design.study == Study::Screen1;
+    if screen {
+        super::contrasts::validate_treatment(&spec.design)?;
+        if spec.build.profile != "release"
+            || spec.workers != 1
+            || spec.seeds.len() != 12
+            || spec.seeds != split.roles.screen1
+        {
+            return Err("expected the complete serial Screen1 release".into());
+        }
+    }
+    for key in keys {
         key.authorize(split)?;
         sink.begin(&key)?;
-        let outcome = run(&key, &spec.design, sink)?;
+        let outcome = if screen {
+            let mut pair = ScreenPair {
+                run_sha256: &run_sha256,
+                key: &key,
+                design: &spec.design,
+                sink,
+                next: Some(0),
+            };
+            let outcome = run(&key, &spec.design, &mut pair)?;
+            if pair.next != Some(spec.design.arms.len()) {
+                return Err("incomplete Screen1 starts".into());
+            }
+            outcome
+        } else {
+            run(&key, &spec.design, sink)?
+        };
         outcome.validate(&key, &spec.design)?;
         line(
             &mut rows,

@@ -9,17 +9,18 @@ from hashlib import sha256
 import re
 
 from . import interventions
-from .causes import FEATURES, PIN, digest, require
+from .causes import FEATURES, PIN, compact, digest, require
 
 _BUILD_FIELDS = [
     "repo_commit", "clean", "civvis_commit", "submodule_clean", "cargo_lock_sha256",
     "civvis_lock_sha256", "scripts_config_sha256", "binary_sha256", "rustc", "platform",
     "profile", "rustflags", "features", "rules_fingerprint",
 ]
-_UNBOUNDED = 2**32 - 1
+_PREFIX = b"av2_screen1 start "
 # Recognize suspect start lines before checking their entire contents. A
 # damaged prefix or foreign tag must not make an extra start disappear.
-_START = re.compile(r"av2_controls\b|av2_\w+\W*start|\bstart\b.*\bseat=.*\bfog=", re.I)
+_START = re.compile(r'av2_screen1|"(?:run_sha256|opponent_seed_salt)"|'
+                    r'av2_controls\b|av2_\w+\W*start|\bstart\b.*\bseat=.*\bfog=', re.I)
 
 
 def _hex(value, size=64):
@@ -43,26 +44,6 @@ def _bindings(spec):
     return build, protocol, split, inputs
 
 
-def _design(plan, panel, name, vocabulary):
-    # contrasts::design and MenuControl::template. Structs retain field order,
-    # while settings and its JSON objects serialize in sorted key order.
-    t = plan["variants"][name]
-    profile, mode = t["profile"], t.get("mode", "U")
-    settings = dict(contrast_sha256=plan["design_sha256"], intervention_diagnostics=1)
-    if profile != "U":
-        settings["teacher"] = {k: t[k] for k in ("extra", "fresh_per_turn", "mode")}
-    settings["treatment"] = dict(sorted(t.items()))
-    config = dict(players=2, width=28, height=18, max_turns=panel["max_turns"], city_states=0,
-                  barbarians=False, map_script="pangaea", speed="online", civs=["Rome", "Rome"],
-                  victory="domination", seats=["Advanced" if profile == "U" else "Learner", panel["opp"], "Basic"],
-                  opponents_fog_honest=True, opponent_seed_salt=0, order_cap=t.get("cap", 64) or _UNBOUNDED,
-                  k_max=t.get("k", 512) or _UNBOUNDED, max_decisions=0)
-    return dict(study=plan["study"], config=config, modes=[True], arms=["N", mode], variant=name,
-                executor=mode, profile=profile, contract="civvis-rl/2",
-                encoder="DominationEncoder" if profile == "M" else "none",
-                vocabulary=vocabulary if profile == "M" else [], settings=settings)
-
-
 def project(seeds, specs):
     """Return one {run_sha256, variant, key, arm} per planned physical start.
 
@@ -75,49 +56,37 @@ def project(seeds, specs):
     keys = list(interventions.screen_keys(seeds))
     require(seeds == sorted(seeds) and plan["promotion"] == "HOLD", "unexpected screen1 scope or order")
     require(isinstance(specs, Mapping) and len(specs) == 112, "incomplete screen1 sweep")
-    vocabulary = None
-    for run, spec in specs.items():
-        require(isinstance(spec, dict) and digest(spec) == run and isinstance(spec.get("design"), dict),
-                "invalid RunSpec or digest")
-        if spec["design"].get("profile") == "M":
-            vocabulary = spec["design"].get("vocabulary")
-    require(isinstance(vocabulary, list) and vocabulary and all(isinstance(v, str) and v for v in vocabulary)
-            and len(set(vocabulary)) == len(vocabulary), "invalid M vocabulary")
-    build, protocol, split, inputs = _bindings(next(iter(specs.values())))
-
-    # Recreate Inputs::resolve independently. Exact set equality checks even
-    # rehashed changes and duplicate treatments under a different run ID.
-    expected = {}
-    for panel in plan["panels"]:
-        for name in plan["variants"]:
-            d = _design(plan, panel, name, vocabulary)
-            spec = dict(schema="av2.run/1", build=build, build_sha256=digest(build),
-                        executor_sha256=digest([build["repo_commit"], d["executor"], d["settings"]]),
-                        command="interventions", workers=1, protocol_sha256=protocol, split_sha256=split,
-                        inputs_sha256=inputs, design=d, design_sha256=digest(d), seeds=seeds,
-                        seed_plan_sha256=digest([seeds, d["study"], d["modes"], d["config"]]))
-            expected[digest(spec)] = (name, panel["opp"], d["arms"])
-    require(specs.keys() == expected.keys(), "changed, mixed or duplicate screen1 runs")
+    first = next(iter(specs.values()))
+    require(isinstance(first, dict), "invalid RunSpec")
+    build, protocol, split, inputs = _bindings(first)
+    # This proves consistency across the sweep, never the authenticity of
+    # these inputs. The outcome reducer also requires external commitments.
+    runs = interventions.screen_manifests(
+        seeds, ((run, compact(spec)) for run, spec in specs.items()), build_sha256=digest(build),
+        protocol_sha256=protocol, split_sha256=split, inputs_sha256=inputs, workers=1)
+    ordered = sorted((run, name, opp) for opp, entries in runs.items() for name, run in entries.items())
     return [dict(run_sha256=run, variant=name, key=key.copy(), arm=arm)
-            for run, (name, opp, arms) in sorted(expected.items())
-            for key in keys if key["opp"] == opp for arm in arms]
+            for run, name, opp in ordered for key in keys if key["opp"] == opp
+            for arm in ("N", plan["variants"][name].get("mode", "U"))]
 
 
 def verify(seeds, specs, stderr):
-    """Return the number of matching start markers in the complete stderr log.
+    """Check canonical run, treatment, full CaseKey and arm at every start.
 
-    Markers expose only seed, arm, seat and fog. Adjacent Random replicate
-    pairs are identical, as are some whole runs. Matching their sequence cannot
-    establish run, opponent, replicate, salt, successful construction or completion.
+    Require a complete fresh log. Legacy control lines are ambiguous across
+    treatments and RandomAI replicates. A start records an attempted reset,
+    independent of whether the arm completed or a result was published.
     """
     starts = project(seeds, specs)
     if isinstance(stderr, bytes):
         stderr = stderr.decode()
-    require(isinstance(stderr, str), "expected stderr text or bytes")
-    markers = [line for line in stderr.split("\n") if _START.search(line)]
-    require(len(markers) == len(starts), f"expected {len(starts)} constructor markers, found {len(markers)}")
-    for i, (start, line) in enumerate(zip(starts, markers, strict=True), 1):
-        key = start["key"]
-        require(line == f"av2_controls start {key['seed']} {start['arm']} seat={key['seat']} fog=true",
-                f"unexpected constructor marker at start {i}")
-    return len(starts)
+    require(isinstance(stderr, str) and stderr.endswith("\n"), "expected complete stderr")
+    count = 0
+    for line in stderr.split("\n"):
+        if not _START.search(line):
+            continue
+        require(count < len(starts) and line.encode() == _PREFIX + compact(starts[count]),
+                f"unexpected constructor marker at start {count+1}")
+        count += 1
+    require(count == len(starts), f"expected {len(starts)} constructor markers, found {count}")
+    return count

@@ -292,3 +292,178 @@ fn reader_pins_the_complete_design_grid_and_vocab() {
         fixture.trim_end()
     );
 }
+
+// No Env or Game in this rehearsal. Run the normal map callback boundary,
+// collecting marker bytes in memory instead of writing to a campaign log.
+mod starts {
+    use super::*;
+    use civvis_ttm::lab::{
+        protocol::{sha256, CaseKey, DecisionSample, Design, Event, Outcome, RunSpec},
+        runner::{run_map, MapSink, Run, TraceSink},
+        Result,
+    };
+
+    #[derive(Default)]
+    struct Capture {
+        cases: usize,
+        lines: Vec<u8>,
+    }
+    impl MapSink for Capture {
+        fn begin(&mut self, _: &CaseKey) -> Result<()> {
+            self.cases += 1;
+            Ok(())
+        }
+        fn screen_marker(&mut self, line: &[u8]) -> Result<()> {
+            self.lines.extend_from_slice(line);
+            Ok(())
+        }
+    }
+    impl TraceSink for Capture {
+        fn event(&mut self, _: &Event) -> Result<()> {
+            unreachable!()
+        }
+        fn sample(&mut self, _: &DecisionSample) -> Result<()> {
+            unreachable!()
+        }
+    }
+
+    fn synthetic() -> (Value, Inputs) {
+        let expected: Value =
+            serde_json::from_slice(include_bytes!("fixtures/av2_screen1_starts.json")).unwrap();
+        let build: BuildStamp = serde_json::from_value(expected["build"].clone()).unwrap();
+        let (mut split, _) = fixture(build.clone()).unwrap();
+        split.roles.screen1 = (760_100..760_112).collect();
+        let input = Inputs {
+            command: "interventions".into(),
+            root: Default::default(),
+            workers: 1,
+            protocol: Protocol::new(build),
+            split,
+        };
+        (expected, input)
+    }
+
+    fn resolve(input: &Inputs, design: Design) -> RunSpec {
+        input
+            .resolve(
+                input.protocol.initializer.clone(),
+                Plan {
+                    design,
+                    seeds: input.split.roles.screen1.clone(),
+                    inputs_sha256: Default::default(),
+                    run: pair,
+                },
+            )
+            .unwrap()
+    }
+
+    fn outcome(d: &Design) -> Outcome {
+        let mut row = Outcome::example();
+        for (detail, summary, arm) in [
+            (&mut row.native_detail, &mut row.native, &d.arms[0]),
+            (&mut row.ttm_detail, &mut row.ttm, &d.arms[1]),
+        ] {
+            detail.id = arm.clone();
+            detail.turns = d.config.max_turns;
+            summary.turn = d.config.max_turns + 1;
+            for snapshot in &mut detail.snapshots {
+                snapshot.at_risk = snapshot.horizon <= detail.turns;
+                snapshot.terminal = !snapshot.at_risk;
+            }
+        }
+        row
+    }
+
+    fn pair(key: &CaseKey, d: &Design, sink: &mut dyn TraceSink) -> Result<Outcome> {
+        sink.screen_start(key, "N")?;
+        sink.screen_start(key, &d.executor)?;
+        Ok(outcome(d))
+    }
+
+    #[test]
+    fn serial_marker_bytes_match_the_python_projection() {
+        let (expected, input) = synthetic();
+        assert_eq!(
+            digest(&input.protocol).unwrap(),
+            expected["protocol_sha256"]
+        );
+        assert_eq!(input.split.commitment().unwrap(), expected["split_sha256"]);
+        let mut runs = std::collections::BTreeMap::new();
+        for d in contrasts::templates(DRAFT).unwrap() {
+            let spec = resolve(&input, d);
+            assert!(runs.insert(digest(&spec).unwrap(), spec).is_none());
+        }
+        let mut capture = Capture::default();
+        for spec in runs.values() {
+            for &seed in &spec.seeds {
+                run_map(spec, &input.split, seed, pair, &mut capture).unwrap();
+            }
+        }
+        assert_eq!(capture.cases, 4032);
+        let lines: BTreeSet<_> = std::str::from_utf8(&capture.lines)
+            .unwrap()
+            .lines()
+            .collect();
+        assert_eq!(lines.len(), 8064);
+        assert_eq!(sha256(&capture.lines), expected["markers_sha256"]);
+    }
+
+    #[test]
+    fn incomplete_wrong_and_ignored_start_errors_never_publish() {
+        let (_, mut input) = synthetic();
+        let d = contrasts::templates(DRAFT)
+            .unwrap()
+            .into_iter()
+            .find(|d| d.variant == "M" && d.config.seats[1] == Random)
+            .unwrap();
+        let spec = resolve(&input, d.clone());
+        let seed = spec.seeds[0];
+        let bad: [Run; 5] = [
+            |_, d, _| Ok(outcome(d)),
+            |k, d, s| {
+                s.screen_start(k, "N")?;
+                Ok(outcome(d))
+            },
+            |k, d, s| {
+                let _ = s.screen_start(k, &d.executor);
+                pair(k, d, s)
+            },
+            |k, d, s| {
+                let row = pair(k, d, s)?;
+                let _ = s.screen_start(k, &d.executor);
+                Ok(row)
+            },
+            |k, d, s| {
+                let mut other = k.clone();
+                other.replicate ^= 1;
+                other.opponent_seed_salt ^= 1;
+                other.validate().unwrap();
+                let _ = s.screen_start(&other, "N");
+                pair(k, d, s)
+            },
+        ];
+        for run in bad {
+            assert!(run_map(&spec, &input.split, seed, run, &mut Capture::default()).is_err());
+        }
+        // The default sink cannot silently drop a physical start.
+        assert!(run_map(&spec, &input.split, seed, pair, &mut std::io::sink()).is_err());
+        let mut changed = d.clone();
+        changed.vocabulary.pop();
+        let partial = resolve(&input, changed);
+        let mut subset = spec.clone();
+        subset.seeds.pop();
+        subset.seed_plan_sha256 = digest(&(&subset.seeds, &d.study, &d.modes, &d.config)).unwrap();
+        subset.validate(&input.split).unwrap();
+        input.workers = 2;
+        let parallel = resolve(&input, d.clone());
+        input.workers = 1;
+        input.protocol.initializer.profile = "debug".into();
+        let debug = resolve(&input, d);
+        for wrong in [partial, parallel, subset, debug] {
+            let mut capture = Capture::default();
+            assert!(run_map(&wrong, &input.split, seed, pair, &mut capture).is_err());
+            assert_eq!(capture.cases, 0);
+            assert!(capture.lines.is_empty());
+        }
+    }
+}

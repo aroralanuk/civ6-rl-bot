@@ -285,15 +285,8 @@ def screen_keys(seeds):
                        opponent_seed_salt=salt, opp=panel["opp"], free_cities="Basic", max_turns=panel["max_turns"])
 
 
-def verified_screen_panel(seeds, assignments, observations, manifests, *, build_sha256,
-                          protocol_sha256, split_sha256, inputs_sha256, workers):
-    """Bind closed, audited shards to the exact 112 Rust runs before reduction.
-
-    Pass (directory digest, run.json bytes) and (directory digest, initial digest,
-    row) streams. The caller supplies independent custody, protocol, build and
-    input commitments and has already checked the constructor and event logs.
-    This reader neither authorizes a run nor certifies timing or capability.
-    """
+def screen_manifests(seeds, manifests, *, build_sha256, protocol_sha256, split_sha256, inputs_sha256, workers):
+    """Check all run bytes against the registered grid and the caller's commitments."""
     seeds = sorted(seeds)
     plan = contrast_plan()
     pinned, _ = causes.read(causes.ROOT / "tools/ttm/tests/fixtures/av2_screen1_designs.json")
@@ -334,6 +327,24 @@ def verified_screen_panel(seeds, assignments, observations, manifests, *, build_
         runs[opp][name] = run
         identities.append(identity)
     require(causes.digest(sorted(identities))==pinned, "incomplete or changed Rust design grid")
+
+    return runs
+
+
+def verified_screen_panel(seeds, assignments, observations, manifests, *, build_sha256,
+                          protocol_sha256, split_sha256, inputs_sha256, workers):
+    """Bind closed, audited shards to the exact 112 Rust runs before reduction.
+
+    Pass (directory digest, run.json bytes) and (directory digest, initial digest,
+    row) streams. The caller supplies independent custody, protocol, build and
+    input commitments and has already checked the constructor and event logs.
+    This reader neither authorizes a run nor certifies timing or capability.
+    """
+    seeds = sorted(seeds)
+    plan = contrast_plan()
+    runs = screen_manifests(seeds, manifests, build_sha256=build_sha256,
+                            protocol_sha256=protocol_sha256, split_sha256=split_sha256,
+                            inputs_sha256=inputs_sha256, workers=workers)
 
     def joined():
         for directory, origin, row in observations:

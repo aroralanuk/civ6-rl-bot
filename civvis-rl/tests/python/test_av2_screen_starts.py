@@ -1,14 +1,19 @@
 """Synthetic Task 29 wire records only. No campaign, roster or constructors."""
 from copy import deepcopy
+from hashlib import sha256
 from itertools import product
+import json
 
 import pytest
 
-from scripts.av2 import causes, screen_starts
+from scripts.av2 import causes, custody, screen_starts
 from scripts.av2.causes import digest
 
 
 SEEDS = tuple(range(760100, 760112))
+FIXTURES = causes.ROOT / "tools/ttm/tests/fixtures"
+PREVIEW = causes.read(FIXTURES / "av2_screen1_starts.json")
+PREFIX = "av2_screen1 start "
 
 
 def _seal(spec):
@@ -22,12 +27,9 @@ def _seal(spec):
 
 @pytest.fixture(scope="module")
 def specs():
-    # Rust struct field order, sorted JSON maps. The build and its small M
-    # vocabulary stand in for independently authenticated release inputs.
-    build = dict(repo_commit="a"*40, clean=True, civvis_commit=causes.PIN, submodule_clean=True,
-                 cargo_lock_sha256="b"*64, civvis_lock_sha256="c"*64, scripts_config_sha256="d"*64,
-                 binary_sha256="e"*64, rustc="synthetic", platform="fixture", profile="release",
-                 rustflags="", features=causes.FEATURES, rules_fingerprint="synthetic")
+    # Match the deterministic build and in-memory split in av2_contrasts.rs.
+    build = PREVIEW["build"]
+    _, sample = causes.read(FIXTURES / "av2_screen1_designs.json")
     draft = causes.read(causes.ROOT / "tools/ttm/tests/fixtures/av2_screen1.json")
     runs = {}
     for panel in draft["panels"]:
@@ -46,9 +48,10 @@ def specs():
             design = dict(study="screen1", config=config, modes=[True], arms=["N", mode], variant=name,
                           executor=mode, profile=profile, contract="civvis-rl/2",
                           encoder="DominationEncoder" if profile == "M" else "none",
-                          vocabulary=["unit:a", "unit:b"] if profile == "M" else [], settings=settings)
+                          vocabulary=sample["vocabulary"] if profile == "M" else [], settings=settings)
             spec = dict(schema="av2.run/1", build=build, build_sha256=None, executor_sha256=None,
-                        command="interventions", workers=1, protocol_sha256="1"*64, split_sha256="2"*64,
+                        command="interventions", workers=1, protocol_sha256=PREVIEW["protocol_sha256"],
+                        split_sha256=PREVIEW["split_sha256"],
                         inputs_sha256={}, design=design, design_sha256=None, seeds=list(SEEDS),
                         seed_plan_sha256=None)
             runs[_seal(spec)] = spec
@@ -57,11 +60,57 @@ def specs():
 
 @pytest.fixture(scope="module")
 def markers(specs):
-    return [f"av2_controls start {seed} {arm} seat={seat} fog=true"
-            for run in sorted(specs)
-            for seed, seat in product(SEEDS, (0, 1))
-            for _ in range(2 if specs[run]["design"]["config"]["max_turns"] == 100 else 1)
-            for arm in specs[run]["design"]["arms"]]
+    lines = []
+    for run in sorted(specs):
+        design = specs[run]["design"]
+        opp = design["config"]["seats"][1]
+        for seed, seat, rep in product(SEEDS, (0, 1), range(2 if opp == "Random" else 1)):
+            salt = custody.random_salt("screen1", seed, seat, rep) if opp == "Random" else 0
+            key = dict(study="screen1", seed=seed, seat=seat, fog_honest=True, replicate=rep,
+                       opponent_seed_salt=salt, opp=opp, free_cities="Basic",
+                       max_turns=design["config"]["max_turns"])
+            for arm in design["arms"]:
+                record = dict(run_sha256=run, variant=design["variant"], key=key, arm=arm)
+                lines.append(PREFIX + causes.compact(record).decode())
+    return lines
+
+
+def _wire(markers):
+    return ("\n".join(markers)+"\n").encode()
+
+
+def test_rust_and_python_commit_the_same_serial_order(markers):
+    assert len(set(markers)) == 8064
+    assert sha256(_wire(markers)).hexdigest() == PREVIEW["markers_sha256"]
+
+
+def test_reject_ambiguous_historical_controls_format(specs, markers):
+    old = []
+    for marker in markers:
+        record = json.loads(marker.removeprefix(PREFIX))
+        key = record["key"]
+        old.append(f"av2_controls start {key['seed']} {record['arm']} seat={key['seat']} fog=true")
+    assert len(set(old)) == 120
+    with pytest.raises(ValueError):
+        screen_starts.verify(SEEDS, specs, _wire(old))
+
+
+@pytest.mark.parametrize("kind", ["replicates", "runs", "duplicate_rep"])
+def test_swapped_pairs_that_share_both_original_markers_fail(specs, markers, kind):
+    lines = markers.copy()
+    starts = screen_starts.project(SEEDS, specs)
+    if kind == "runs":
+        i = 0
+        j = next(j for j in range(2, len(lines), 2)
+                 if starts[j]["key"] == starts[i]["key"] and starts[j+1]["arm"] == starts[i+1]["arm"]
+                 and starts[j]["run_sha256"] != starts[i]["run_sha256"])
+    else:
+        j = next(j for j,s in enumerate(starts) if s["key"]["replicate"] == 1)
+        i = j-2
+    lines[i:i+2], lines[j:j+2] = lines[j:j+2], lines[j:j+2] if kind == "duplicate_rep" else lines[i:i+2]
+    assert lines != markers
+    with pytest.raises(ValueError):
+        screen_starts.verify(SEEDS, specs, _wire(lines))
 
 
 def test_fresh_serial_sweep_matches_every_constructor_in_dispatch_order(specs, markers):
@@ -81,8 +130,7 @@ def test_fresh_serial_sweep_matches_every_constructor_in_dispatch_order(specs, m
         assert (key["seed"], key["seat"], key["replicate"]) == (seed, seat, rep)
         assert key["opp"] == d["config"]["seats"][1] and key["fog_honest"] is True
         if rep:
-            # Identical adjacent pairs cannot establish which replicate ran.
-            assert markers[2*i-2:2*i] == markers[2*i:2*i+2]
+            assert markers[2*i-2:2*i] != markers[2*i:2*i+2]
             assert starts[2*i-2]["key"]["opponent_seed_salt"] != key["opponent_seed_salt"]
     stderr = "diagnostic\n" + "\n".join(markers) + "\n"
     assert screen_starts.verify(SEEDS, specs, stderr) == 8064
@@ -123,7 +171,7 @@ def test_inner_commitments_checked_even_with_matching_run_id(specs, field):
         screen_starts.project(SEEDS, runs)
 
 
-@pytest.mark.parametrize("fault", ["pin", "unclean", "bad_hash", "bad_input", "empty_vocab", "mode"])
+@pytest.mark.parametrize("fault", ["pin", "unclean", "bad_hash", "bad_input", "empty_vocab", "changed_vocab", "debug", "mode"])
 def test_internally_consistent_sweep_still_requires_the_registered_contract(specs, fault):
     runs = {}
     for spec in deepcopy(specs).values():
@@ -136,6 +184,10 @@ def test_internally_consistent_sweep_still_requires_the_registered_contract(spec
             spec["split_sha256"] = "not a digest"
         elif fault == "bad_input":
             spec["inputs_sha256"] = {"": "0"*64}
+        elif fault == "changed_vocab" and d["profile"] == "M":
+            d["vocabulary"] = ["unit:a", "unit:b"]
+        elif fault == "debug":
+            spec["build"]["profile"] = "debug"
         elif fault == "empty_vocab":
             d["vocabulary"] = []
         elif fault == "mode" and d["variant"] == "M":
@@ -187,23 +239,46 @@ def test_exact_constructor_markers_required(specs, markers, fault):
     elif fault == "reordered":
         lines[:2] = lines[1::-1]
     elif fault == "wrong_seat":
-        lines[0] = lines[0].replace("seat=0", "seat=1")
+        lines[0] = lines[0].replace('"seat":0', '"seat":1')
     elif fault == "wrong_seed":
         lines[0] = lines[0].replace(str(SEEDS[0]), str(SEEDS[1]))
     elif fault == "wrong_arm":
-        i = next(i for i, line in enumerate(lines) if " R " in line)
-        lines[i] = lines[i].replace(" R ", " V ")
+        i = next(i for i, line in enumerate(lines) if '"arm":"R"' in line)
+        lines[i] = lines[i].replace('"arm":"R"', '"arm":"V"')
     elif fault == "fog":
         lines[0] = lines[0].replace("true", "false")
     elif fault == "joined":
         lines[0] += lines[1]
     elif fault == "foreign":
-        lines.append(lines[0].replace("av2_controls", "av2_other"))
+        lines.append(lines[0].replace("av2_screen1", "av2_other"))
     elif fault == "malformed":
         lines.append("av2_controls  start ???")
     elif fault == "prefix":
         lines[0] = "unexpected " + lines[0]
     elif fault == "garbled":
-        lines.append(lines[0].replace("av2_controls", "???"))
+        lines.append(lines[0].replace("av2_screen1", "???"))
     with pytest.raises(ValueError):
         screen_starts.verify(SEEDS, specs, "\n".join(lines) + "\n")
+
+@pytest.mark.parametrize("edit", [
+    lambda text: text[:-1],
+    lambda text: text.replace('"replicate":0', '"replicate":1', 1),
+    lambda text: text.replace('"opponent_seed_salt":', '"opponent_seed_salt":1', 1),
+    lambda text: text.replace('"opp":"', '"opp":"Other', 1),
+    lambda text: text.replace('"free_cities":"Basic"', '"free_cities":"Random"', 1),
+    lambda text: text.replace('"max_turns":', '"max_turns":3', 1),
+    lambda text: text.replace('"study":"screen1"', '"study":"screen2"', 1),
+    lambda text: text.replace('"variant":"', '"variant":"wrong-', 1),
+    lambda text: text.replace('"run_sha256":"', '"run_sha256":"wrong-', 1),
+    lambda text: text.replace('"seat":0', '"seat":1,"seat":0', 1),
+    lambda text: text.replace('"seat":0', '"seat":false', 1),
+    lambda text: text.replace('"arm":"N"', '"arm": "N"', 1),
+    lambda text: text + 'av2_screen1 st',
+    lambda text: text + 'av2_controls start 760100 N seat=0 fog=true\n',
+    lambda text: text + 'damaged {"run_sha256":"missing"}\n',
+    lambda text: text.encode() + b'\xff',
+])
+def test_markers_are_canonical_complete_and_unambiguous(specs, markers, edit):
+    text = _wire(markers).decode()
+    with pytest.raises(ValueError):
+        screen_starts.verify(SEEDS, specs, edit(text))
