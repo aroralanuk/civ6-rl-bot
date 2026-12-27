@@ -708,6 +708,7 @@ fn empty_duplicate_refused_and_masked_requests_are_bounded() {
 fn a_sighting_or_changed_owner_invalidates_the_suffix_and_replans() {
     let g = board(A);
     let unit = warrior(&g, 0);
+    check_new_objective(g.clone(), unit);
     let a = Action::Fortify { unit };
     let b = Action::Research {
         tech: g.available_techs(0)[0],
@@ -768,6 +769,65 @@ fn a_sighting_or_changed_owner_invalidates_the_suffix_and_replans() {
             (report.plans, report.rollbacks, report.cancelled),
             (2, 1, 1)
         );
+    }
+}
+
+fn check_new_objective(mut g: Game, unit: u32) {
+    // Use the same board and reveal a reachable tile through real movement.
+    // Its improvement is the sole difference between treatment and control.
+    g.set_fog_memory(true);
+    g.units.get_mut(&unit).unwrap().moves_left = 6.0;
+    for t in g.map.tiles.values_mut() {
+        t.improvement = None;
+        t.resource = None;
+        t.road = 2;
+    }
+    g.barb_camps.clear();
+    let visible = g.player_visibility(0);
+    let (step, follow, site) = g.legal_actions(0).into_iter().find_map(|step| {
+        if !matches!(step, Action::Move { unit: id, .. } if id == unit) { return None; }
+        let mut trial = g.clone();
+        trial.apply(0, &step).ok()?;
+        let now = trial.player_visibility(0);
+        let site = trial.reachable(unit).into_iter().find(|pos|
+            !visible.contains(pos) && now.contains(pos) && trial.unit_ids_at(*pos).is_empty())?;
+        let follow = trial.legal_actions(0).into_iter().find(|a|
+            matches!(a, Action::Move { unit: id, to } if *id == unit && visible.contains(to) && *to != g.units[&unit].pos))?;
+        Some((step, follow, site))
+    }).expect("movement revealing an empty reachable tile");
+    for kind in [None, Some("goody_hut"), Some("meteor_goody")] {
+        let mut game = g.clone();
+        game.map.tiles.get_mut(&site).unwrap().improvement = kind.map(Name::new);
+        let mut s = Script::new(
+            game,
+            vec![vec![step.clone()], vec![follow.clone(), Action::EndTurn]],
+        );
+        let mut calls = 0;
+        let r = teacher(1)
+            .observed_turn(&mut s, |_, v| {
+                calls += 1;
+                let seen = v.game().map.get(site).unwrap().improvement;
+                if calls == 1 {
+                    assert!(seen.is_none());
+                    Frame::ordinary([step.clone(), follow.clone(), Action::EndTurn])
+                } else {
+                    assert_eq!(seen.as_deref(), kind);
+                    assert!(v.game().reachable(unit).contains(&site));
+                    Frame::ordinary([Action::EndTurn])
+                }
+            })
+            .unwrap();
+        if kind.is_some() {
+            assert_eq!(s.taken, [step.clone(), Action::EndTurn], "{r:?}");
+            assert_eq!((calls, r.cancelled, r.ledger[0].status), (2, 2, "sighting"));
+        } else {
+            assert_eq!(
+                s.taken,
+                [step.clone(), follow.clone(), Action::EndTurn],
+                "{r:?}"
+            );
+            assert_eq!(calls, 1);
+        }
     }
 }
 

@@ -899,7 +899,9 @@ impl<T: Table> Turn<'_, T> {
                     // conditional reserve against this same visible unit.
                     if let Some(target) = r.target.filter(|&id| {
                         same_target(&before, &after, id)
+                            && !projection.units.contains_key(&id)
                             && strike_target(&action).is_some()
+                            && Bindings::districts_unchanged(&before, &after)
                             && unchanged_support(&before, &after, &action, id)
                             && matches!(failure, "roster_changed" | "unit_changed")
                     }) {
