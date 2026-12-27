@@ -552,3 +552,82 @@ def test_all_arms_need_a_honest_plan_histogram_before_replan_comparison():
         del damaged[name]["row"]["ttm_detail"]["counters"]["turns_with_1_plans"]
         with pytest.raises(ValueError, match="histogram"):
             continuations.verified_compare(variant, damaged)
+
+
+def opened_city(*, treatment="F-V-1-checkpoint", next_action=SCOUT, assigned=None):
+    found = {"type": "found_city", "unit": 14}
+    first = [found, *([dict(SCOUT, city=assigned)] if assigned is not None else [])]
+    ledger = [request(1, i, a, "exact") for i, a in enumerate(first)]
+    ledger += [request(1, len(first), END, "production_opened"), request(2, 0, next_action, "exact")]
+    attempts = [attempt(1, i, a) for i, a in enumerate(first)] + [attempt(2, 0, next_action)]
+    produced = int(assigned is not None) + int(next_action == SCOUT)
+    receipt = report(ledger, attempts, plans=2, ai_clones=2, commits=1, bindings=1,
+                     original_requests=len(first)+1, replan_requests=1, recovered=1, replan_decisions=1)
+    covered = Counter(a["action"]["type"] for a in attempts)
+    row, decisions, reports, settings = fixture(treatment, [receipt], covered + Counter(end_turn=1),
+                                                covered, produce={"unit:scout": produced} if produced else {})
+    decisions[0]["captures"] = [dict(field="7", before=None, after=[0, None])]
+    decisions[0]["queues"] = [dict(field="7", before=None, after=[])]
+    if next_action == END:
+        decisions[-1]["resources"][0]["before"] = [END, SCOUT]
+    return row, decisions, reports, settings
+
+
+@pytest.mark.parametrize("settings", ["F-V-1-checkpoint", "M-V-2-checkpoint", "F-V-2-fresh"])
+def test_observed_refresh_needs_an_open_menu_but_does_not_choose_for_the_next_plan(settings):
+    for action in (END, SCOUT):
+        validate(*opened_city(treatment=settings, next_action=action))
+    validate(*opened_city(treatment=settings, assigned=8))
+
+
+def test_refresh_can_lead_to_an_empty_proposal_and_fallback_on_the_same_menu():
+    row, decisions, reports, settings = opened_city(next_action=END)
+    r = reports[1]
+    r["ledger"][-1].update(offset=2, status="synthetic")
+    r["attempts"][-1]["selection"].update(offset=2, synthetic=True)
+    decisions[-1].update(parent=2, source="fallback")
+    for data in (r, row["ttm_detail"]["counters"]):
+        data.update(replan_requests=0, commits=0, rollbacks=2, recovered=0,
+                    replan_decisions=0, synthetic=1, unchanged=1, unusable=1)
+    row["coverage"].update(requested=dict(found_city=1, end_turn=1), covered=dict(found_city=1))
+    validate(row, decisions, reports, settings)
+    decisions[-1]["resources"][0]["before"][1] = TECH
+    with pytest.raises(ValueError, match="missing open production choice"):
+        validate(row, decisions, reports, settings)
+
+
+@pytest.mark.parametrize("damage", ["native", "no_birth", "different_city", "assigned", "no_end",
+                                    "no_production", "wrong_kind", "lost_plan", "used_budget", "queued",
+                                    "missing_queue", "lost_owner", "wrong_city_type"])
+def test_reject_unsubstantiated_production_refresh(damage):
+    row, decisions, reports, settings = opened_city(
+        treatment="F-R-1-checkpoint" if damage == "native" else "F-V-1-checkpoint",
+        assigned=7 if damage == "assigned" else None, next_action=END if damage == "no_production" else SCOUT)
+    if damage == "no_birth":
+        decisions[0]["captures"].clear()
+    elif damage == "different_city":
+        decisions[0]["captures"][0]["field"] = "8"
+    elif damage == "no_end":
+        decisions[-1]["resources"][0]["before"][0] = TECH
+    elif damage == "no_production":
+        decisions[-1]["resources"][0]["before"][1] = TECH
+    elif damage == "wrong_kind":
+        reports[1]["ledger"][1]["action"] = CIVIC
+        row["coverage"]["requested"] = dict(found_city=1, civic=1, produce=1)
+    elif damage == "lost_plan":
+        reports[1]["ledger"][2]["plan"] = 1
+    elif damage == "used_budget":
+        settings["extra"] = 0
+        row["variant"] = "F-V-0-checkpoint"
+    elif damage == "queued":
+        decisions[0]["queues"] = [dict(field="7", before=None, after=[SCOUT["item"]])]
+    elif damage == "missing_queue":
+        decisions[0]["queues"].clear()
+    elif damage == "lost_owner":
+        decisions[0]["captures"][0]["after"] = [1, None]
+    elif damage == "wrong_city_type":
+        for field in [decisions[-1]["action"], reports[1]["attempts"][-1]["action"],
+                      reports[1]["ledger"][-1]["action"], decisions[-1]["resources"][0]["before"][1]]:
+            field["city"] = 7.0
+    with pytest.raises(ValueError):
+        validate(row, decisions, reports, settings)

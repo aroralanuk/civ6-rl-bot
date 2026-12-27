@@ -22,7 +22,7 @@ CHECK = {"roster_changed", "unbound_unit", "missing_unit", "unit_changed", "unbo
          "missing_city", "city_changed", "economy_or_relations_changed"}
 DECLINED = CHECK | {"cancelled", "advanced", "condition_false", "invalid_target", "wrong_unit_owner",
                     "wrong_city_owner", "unbound_target", "missing_target", "wrong_spy_owner",
-                    "prevented", "reversal", "mandatory", "unoffered"}
+                    "prevented", "reversal", "mandatory", "unoffered", "production_opened"}
 APPLIED = CHECK | {"exact", "no_effect", "partial", "sighting", "projection_changed", "end_failed",
                    "boundary_changed", "closing_player_changed", "ambiguous_buy", "ambiguous_city",
                    "unexpected_creation", "automatic_change"}
@@ -260,6 +260,37 @@ def _frames(r, requests, steps, failed, born, bindings, extra):
             "invalid unchanged-frame stop")
 
 
+def _production_refresh(entry, events, menus, pos, born, plans, settings):
+    """The declined end consumes no decision. The next index sees the same offer."""
+    plan = entry["plan"]
+    require(settings["mode"] == "V" and entry["action"] == {"type": "end_turn"}
+            and plan < plans <= 1 + settings["extra"] and pos < len(events)
+            and events[pos]["plan"] > plan, "invalid production refresh")
+    open_cities = set()
+    refused = []
+    for event in events[:pos]:
+        action = event["action"]
+        if event["refused"]:
+            refused.append(action)
+            continue
+        if event["plan"] != plan:
+            continue
+        captures, queues = fields(event, "captures"), fields(event, "queues")
+        for city in born["city"]:
+            key = str(city)
+            if (action["type"] == "found_city"
+                    and same(captures.get(key), (None, [event["seat"], None]))
+                    and same(queues.get(key), (None, []))):
+                open_cities.add(city)
+            elif (key in captures or key in queues or
+                  (action["type"] == "produce" and action["city"] == city)):
+                open_cities.discard(city)
+    menu = menus[pos]
+    require(entry["action"] in menu and entry["action"] not in refused
+            and any(a["type"] == "produce" and uint(a["city"]) and a["city"] in open_cities
+                    and a not in refused for a in menu), "missing open production choice")
+
+
 def _turn(r, events, menus, settings, coverage):
     mode = settings["mode"]
     legacy = mode == "L"
@@ -333,6 +364,8 @@ def _turn(r, events, menus, settings, coverage):
             counts["ambiguous"] += status in ("ambiguous_buy", "ambiguous_city")
             counts["skipped_conditions"] += status == "condition_false"
         _submission(d, group, legacy, born, bindings, counts, coverage)
+        if status == "production_opened":
+            _production_refresh(d, events, menus, pos, born, plans, settings)
         if status in ("unoffered", "mandatory"):
             require(pos < len(events) and action not in menus[pos], "declined an offered request")
             mandatory = not legacy and kind != "move_to" and any(a["type"] in CAPTURES for a in menus[pos])
