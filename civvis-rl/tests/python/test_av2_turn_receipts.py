@@ -529,3 +529,26 @@ def test_receipts_keep_legacy_labels_and_studies_separate():
         broken["row"]["variant"] = variant
         with pytest.raises(ValueError):
             iv.verified_transcript(broken)
+
+
+def test_all_arms_need_a_honest_plan_histogram_before_replan_comparison():
+    from scripts.av2 import continuations
+
+    variant = "M-V-2-checkpoint"
+    cases = {}
+    for name in (variant, *continuations.controls(variant).values()):
+        disposition = "applied" if name == "M" else "exact"
+        r = report([request(1, 0, END, disposition)], [attempt(1, 0, END)], commits=1, rollbacks=0)
+        case = fixture(name, [r], dict(end_turn=1), dict(end_turn=1), raw=True)
+        first = case["events"][0]
+        native = dict(first, arm="N", source="ai_log", status="ai_batch", after=first["before"],
+                      index=None, prefix_len=0, action=None, refused=None, resources=[], full_rank=None)
+        case["events"][:0] = [native, dict(native, status="terminal", source="boundary", sequence=1,
+                                           turn=251, end_cause="turn_cap")]
+        cases[name] = case
+    assert continuations.verified_compare(variant, cases) == continuations.compare(variant, cases)
+    for name in cases:
+        damaged = deepcopy(cases)
+        del damaged[name]["row"]["ttm_detail"]["counters"]["turns_with_1_plans"]
+        with pytest.raises(ValueError, match="histogram"):
+            continuations.verified_compare(variant, damaged)

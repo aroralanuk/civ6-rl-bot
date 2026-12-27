@@ -861,6 +861,7 @@ def verified_transcript(case):
     settings = contrast_plan()["variants"].get(name)
     require(settings and settings["profile"] in ("F", "M"), "wrong comparison treatment")
     decisions, reports = transcript(case)
+    execution.validate_reports(row, settings, reports)
     turn_receipts.validate(row, decisions, reports, settings)
     return decisions, reports
 

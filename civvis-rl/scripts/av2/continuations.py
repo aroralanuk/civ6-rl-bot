@@ -1,6 +1,7 @@
 """Descriptive Task 29 planner comparisons for one audited screen1 key.
 
-The reader owns custody, complete panel and turn receipt checks. This reducer
+The reader owns custody and panel completeness. Use verified_compare for
+screen evidence to check every treatment and its turn receipts. This reducer
 needs at most four histories. A recovered frame is the executor's accounting
 of an exact request or arrival. It does not establish a causal effect.
 """
@@ -87,7 +88,7 @@ def _outcome(row, field, arm, end):
                 military_provenance=detail["military_provenance"])
 
 
-def _read(name, case, key):
+def _read(name, case, key, read_transcript):
     row, events = case["row"], case["events"]
     settings = _design()["variants"][name]
     mode = settings["mode"]
@@ -97,7 +98,7 @@ def _read(name, case, key):
     native = [e for e in events if e["arm"] == "N"]
     played = [e for e in events if e["arm"] == mode]
     causes.check_events(key, "N", native)
-    history = iv.transcript(case)
+    history = read_transcript(case)
     require(len(native) >= 2 and same(_stamp(native[0]["before"]), played[0]["before"]),
             "unpaired initial states")
     for batch, following in pairwise(native):
@@ -161,7 +162,17 @@ def _choices(left, right):
                 proposal_differences=differences)
 
 
+def verified_compare(variant: str, cases: dict) -> dict:
+    """Check attempt ledgers and per-turn budgets on all four arms before comparison."""
+    return _compare(variant, cases, iv.verified_transcript)
+
+
 def compare(variant: str, cases: dict) -> dict:
+    """Descriptive helper for partial fixtures or previously audited receipts."""
+    return _compare(variant, cases, iv.transcript)
+
+
+def _compare(variant, cases, read_transcript):
     """Read {variant: {"row": outcome, "events": [N and executor events]}}.
 
     The selected variant is the left side of every choice comparison. A
@@ -174,11 +185,11 @@ def compare(variant: str, cases: dict) -> dict:
     require(set(cases) == {variant, *refs.values()}, "missing or extra planner continuation")
     key = cases[variant]["row"]["key"]
     _check_key(key)
-    selected, actual, native, path = _read(variant, cases[variant], key)
+    selected, actual, native, path = _read(variant, cases[variant], key, read_transcript)
     outcomes = dict(selected=actual, native=native)
     histories, comparisons = {}, {}
     for role, name in refs.items():
-        history, outcome, _, other_path = _read(name, cases[name], key)
+        history, outcome, _, other_path = _read(name, cases[name], key, read_transcript)
         require(same(path, other_path), "native path changed between treatments")
         histories[role] = history
         outcomes[role] = outcome

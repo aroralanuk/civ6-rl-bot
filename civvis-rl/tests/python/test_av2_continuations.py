@@ -359,3 +359,10 @@ def test_never_compare_proposals_past_a_split_or_at_an_unmatched_choice(fault):
     frame = result["records"][1]["peer"]
     assert frame["relation"] == "unmatched" and "same_proposal" not in frame
     assert result["promotion"] == "HOLD"
+
+
+def test_unreceipted_descriptive_inputs_cannot_promote_to_a_verified_comparison():
+    # The small synthetic examples above omit the executor attempts and cost ledger.
+    # A caller handling the actual screen must check both, even if the endpoints agree.
+    with pytest.raises(ValueError):
+        ct.verified_compare(VARIANT, cases())

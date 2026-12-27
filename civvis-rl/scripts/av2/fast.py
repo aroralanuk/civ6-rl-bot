@@ -48,11 +48,13 @@ CHECKS = {
          python_test("reference_effects")],
     27: [rust_test("causes"), python_test("causes")],
     28: [rust_test("executor")],
-    # av2_replay constructs one engineering board on 100123. The other
-    # two Task 29 Rust targets are pure contract checks.
+    # Task 29 needs 13 engineering starts on 100123. Replay uses one.
+    # The menu trial runs N/L, N/L and N/V once per seat.
     29: [rust_test("interventions"), rust_test("contrasts"), rust_test("replay"),
+         rust_test("menu_trials"),
          python_test("interventions"), python_test("faith"), python_test("purchase_opening"),
-         python_test("trajectories"), python_test("replay_fixture"), python_test("turn_receipts")],
+         python_test("trajectories"), python_test("replay_fixture"), python_test("turn_receipts"),
+         python_test("execution"), python_test("continuations")],
     30: [domain("profile")],
     31: [domain("placement")],
     32: [domain("movement"), rust_test("paths")],
