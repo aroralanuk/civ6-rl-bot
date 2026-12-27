@@ -1,0 +1,101 @@
+{
+  "compared_events_per_build": 140,
+  "evidence": "8eeb0021db30b8c12aea1b962296c9b2ba5c6128a9d70989d8a04423c2cc5a29",
+  "games_compared_per_build": 10,
+  "matching_untreated_orders_per_build": 66,
+  "paired_starts_per_build": 20,
+  "promotion": "HOLD",
+  "runs": [
+    {
+      "binary": "057f9ca0a699ff82b5b2a44e7376e9fe0018f9b30b75344ca8d877b1e62abf12",
+      "exit": 0,
+      "ledger": "e4583d9d1f6a104af8c7867a8e8a970fe1c288f9b71d031743ed21ad49ef27f6",
+      "name": "pairs-debug-01",
+      "profile": "debug",
+      "source": "97b0f491b5c0784de0f99e05a13f658664be672d",
+      "starts": 20,
+      "stdout": "a489becb88920e3eeec6a5d0a08721bf94e59a5a8a569443acd5b44775c9d273",
+      "test": "av2_replay_pairs"
+    },
+    {
+      "binary": "747b788894c78fe926a982ab4d6af0a94aa679f231074d239c30f21f6d931eb5",
+      "exit": 0,
+      "ledger": "9e832081babc8f8163938f795bf61cd8a27f5af2569c2b63e3e974442ee2ed06",
+      "name": "variants-debug-02",
+      "profile": "debug",
+      "source": "97b0f491b5c0784de0f99e05a13f658664be672d",
+      "starts": 1,
+      "stdout": "e28f265018766e008a01fd7be39f1e0b7efc86da2165d78231eded21f1155fd9",
+      "test": "av2_replay_variants"
+    },
+    {
+      "binary": "e7950ebd7f926ec83f0013072cb8ff84cefd331295cae47281d11eaa750a564d",
+      "exit": 0,
+      "ledger": "7883700d6c20225565f7073be9f95f8b1486d124d9ef90d6086eed5ecb203274",
+      "name": "matched-02",
+      "profile": "debug",
+      "source": "97b0f491b5c0784de0f99e05a13f658664be672d",
+      "starts": 24,
+      "stdout": "3e8f0bd503f498060607c43646372c29b50d6a672436b20cfcfad41ffacd2543",
+      "test": "av2_menu_trials"
+    },
+    {
+      "binary": "09aaa627168ee4bf57eec8e4b2d88c3ba6f80b9672999c16125fb3968bc0ec75",
+      "exit": 101,
+      "ledger": "a7170b963810c722e104bbad68ca475ec2dad771e6861fa1ecaf1d2b9df9bfbb",
+      "name": "causes-12",
+      "profile": "debug",
+      "source": "fe193f4035573d93d5b56b654672fe1dc04f2352",
+      "starts": 4,
+      "stdout": "44f5aec266535ab12b738420d84126e032705e608a3823fe8f8f43292215c4ad",
+      "test": "av2_causes"
+    },
+    {
+      "binary": "dcbc5a752be2981b76cf4f9de94be43e1729a6afacf53a093b7d6dea4ce9ecba",
+      "exit": 101,
+      "ledger": "a7170b963810c722e104bbad68ca475ec2dad771e6861fa1ecaf1d2b9df9bfbb",
+      "name": "causes-13",
+      "profile": "debug",
+      "source": "4e62fe8f76c8e02ec78466b15bd6dceed41be78a",
+      "starts": 4,
+      "stdout": "bef34ddd9b93658d6f0caf2e97b2bd35b6d957b3e79d6afceca595bf082f80b9",
+      "test": "av2_causes"
+    },
+    {
+      "binary": "b914de163f534694f5e4a0331039d8860efd3e528e2fdf6b58de669b0e38d673",
+      "exit": 0,
+      "ledger": "a7170b963810c722e104bbad68ca475ec2dad771e6861fa1ecaf1d2b9df9bfbb",
+      "name": "causes-14",
+      "profile": "debug",
+      "source": "06a070fdd999da8f04e74ce886c665ee46089534",
+      "starts": 4,
+      "stdout": "6fafb719e30e071c5fc1c162e42dbeac60d2415f04fb6c1b5544b5191feba974",
+      "test": "av2_causes"
+    },
+    {
+      "binary": "87433d53b7828349a0a9118544043c251095f1632ab8172a02637248cb9e2b40",
+      "exit": 0,
+      "ledger": "a7170b963810c722e104bbad68ca475ec2dad771e6861fa1ecaf1d2b9df9bfbb",
+      "name": "pairs-release-01",
+      "profile": "release",
+      "source": "06a070fdd999da8f04e74ce886c665ee46089534",
+      "starts": 4,
+      "stdout": "18e4b3d2b0ae5ba31048288245b32c743730b33cbcf49649ede24214aee05a58",
+      "test": "av2_causes"
+    },
+    {
+      "binary": "8884117db6fda058c065316a08f4ae22b74304c7f8e60bd556caebdff963f199",
+      "exit": 0,
+      "ledger": "e4583d9d1f6a104af8c7867a8e8a970fe1c288f9b71d031743ed21ad49ef27f6",
+      "name": "pairs-release-01",
+      "profile": "release",
+      "source": "06a070fdd999da8f04e74ce886c665ee46089534",
+      "starts": 20,
+      "stdout": "ee198a687409d42f4061a45e6e52acd2fa948f15d9e6fc9f5ce34a604bb37912",
+      "test": "av2_replay_pairs"
+    }
+  ],
+  "schema": "task29.pairs-audit/1",
+  "scope": "engineering",
+  "starts": 81
+}
