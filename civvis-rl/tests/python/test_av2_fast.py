@@ -87,6 +87,14 @@ def test_complete_demands_every_component_and_a_real_check():
         assert any(target in argv for _, argv in checks)
 
 
+@pytest.mark.parametrize("doc", [roster(task=25), roster([25], 26)])
+def test_controls_include_the_offline_terminal_audit(doc):
+    checks, _ = fast.plan(doc, False)
+    assert [argv for task, argv in checks if task == 25] == [
+        fast.rust_test("controls"), fast.python_test("controls")
+    ]
+
+
 @pytest.mark.parametrize("kind,code,output", [
     ("cargo", 0, ""), ("cargo", 0, "test result: ok. 0 passed; 0 failed; 1 ignored"),
     ("cargo", 0, "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"),
