@@ -177,6 +177,18 @@ def observe(root, rows, binary, stamp):
         print(case, compare(row, proof(folder / "proof.json")), flush=True)
 
 
+def check_stamp(stamp, source, binary):
+    require(stamp["repo_commit"] == source["head"] and stamp["civvis_commit"] == custody.PIN
+            and stamp["clean"] is True and stamp["submodule_clean"] is True
+            and stamp["features"] == causes.FEATURES and stamp["profile"] == "release"
+            and stamp["rustflags"] == "" and stamp["rustc"] and stamp["platform"]
+            and stamp["binary_sha256"] == binary and stamp["cargo_lock_sha256"] == source["cargo_lock"]
+            and stamp["civvis_lock_sha256"] == source["simulator_lock"]
+            and re.fullmatch("[a-f0-9]{64}", stamp["scripts_config_sha256"])
+            and stamp["rules_fingerprint"] == "fnv1a64:193d6179c1b5efb3",
+            "expected the clean lab release with the Task 26 rules and unchanged simulator")
+
+
 def verify(root, rows):
     """Read back the full schedule, source, markers and actuals before reporting."""
     baseline.campaign(root)
@@ -184,6 +196,7 @@ def verify(root, rows):
             and causes.digest(batches(rows)) == SCHEDULE, "changed campaign")
     build = read(root / "build.json")
     baseline.check_source(build["source"], build["commit"])
+    check_stamp(build["stamp"], build["source"], build["binary"])
     require(build["argv"] == BUILD and re.fullmatch("[0-9a-f]{40}", build["commit"])
             and re.fullmatch("[0-9a-f]{64}", build["binary"])
             and build["cargo_log"] == sha(root / "cargo.jsonl"), "build provenance")
@@ -223,8 +236,10 @@ def run(root, rows, commit):
                 if e["reason"] == "compiler-artifact" and e["target"]["name"] == "av2_boundary"
                 and e["target"]["kind"] == ["example"] and e["executable"]]
     stamp = sha(binary)
+    identity = decode(subprocess.check_output([binary, "--identity"]))
+    check_stamp(identity, source, stamp)
     require(baseline.source(baseline.RL, commit) == source, "changed build inputs")
-    baseline.write_json(root / "build.json", dict(source=source, commit=commit, binary=stamp, argv=BUILD,
+    baseline.write_json(root / "build.json", dict(source=source, commit=commit, binary=stamp, stamp=identity, argv=BUILD,
                         cargo_log=sha(root / "cargo.jsonl")))
     custody.prepare(root)
     require(sha(root / "split.json") == SPLIT, "unexpected split")

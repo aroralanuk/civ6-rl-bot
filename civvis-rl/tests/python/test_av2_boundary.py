@@ -197,3 +197,27 @@ def test_unrelated_or_unverified_downstream_omission_cannot_be_used(mutation):
         gap["resources"][1]["after"]["real"]["plus_rank"] = 9
     with pytest.raises(ValueError):
         b.subsequent_split(row,ev)
+
+
+def release_identity():
+    commit, binary = "b"*40, "c"*64
+    source = dict(head=commit, cargo_lock="d"*64, simulator_lock="e"*64)
+    stamp = dict(repo_commit=commit, clean=True, civvis_commit=b.custody.PIN, submodule_clean=True,
+                 cargo_lock_sha256=source["cargo_lock"], civvis_lock_sha256=source["simulator_lock"],
+                 binary_sha256=binary, scripts_config_sha256="f"*64, profile="release", rustflags="",
+                 features=b.causes.FEATURES, rustc="rustc 1.97.1", platform="aarch64-apple-darwin",
+                 rules_fingerprint="fnv1a64:193d6179c1b5efb3")
+    return stamp, source, binary
+
+
+@pytest.mark.parametrize("field,bad", [
+    ("repo_commit","1"*40), ("clean",False), ("submodule_clean",False), ("profile","debug"),
+    ("binary_sha256","a"*64), ("civvis_commit","0"*40), ("cargo_lock_sha256","7"*64),
+    ("civvis_lock_sha256","d"*64), ("features", []), ("rustflags","-Cdebug-assertions"),
+    ("rules_fingerprint","fnv1a64:0000000000000000"), ("scripts_config_sha256",""), ("platform",""),
+])
+def test_require_matching_lab_binary_before_any_reservation(field,bad):
+    stamp, source, binary = release_identity()
+    b.check_stamp(stamp,source,binary)
+    with pytest.raises(ValueError):
+        b.check_stamp(dict(stamp, **{field:bad}), source,binary)

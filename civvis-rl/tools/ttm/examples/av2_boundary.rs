@@ -15,7 +15,7 @@ use civvis_env::{
 };
 use civvis_ttm::lab::{
     native::Fingerprint,
-    protocol::{digest, CaseKey, Split, Study},
+    protocol::{digest, BuildStamp, CaseKey, Split, Study},
 };
 use serde_json::{json, Value};
 
@@ -207,7 +207,18 @@ fn observe(env: &mut Env, key: &CaseKey, turn: u32) -> Value {
 
 fn run() {
     let args: Vec<_> = env::args().collect();
+    let stamp = BuildStamp::current().unwrap();
+    stamp.validate().unwrap();
+    assert_eq!(stamp.profile, "release");
+    assert!(stamp.rustflags.is_empty());
+    if args.len() == 2 && args[1] == "--identity" {
+        println!("{}", serde_json::to_string(&stamp).unwrap());
+        return;
+    }
     assert_eq!(args.len(), 4, "expected root, key, turn");
+    let build: Value =
+        serde_json::from_slice(&fs::read(Path::new(&args[1]).join("build.json")).unwrap()).unwrap();
+    assert_eq!(build["stamp"], json!(stamp));
     let key: CaseKey = serde_json::from_str(&args[2]).unwrap();
     let turn = args[3].parse::<u32>().unwrap();
     authorize(Path::new(&args[1]), &key, turn);
