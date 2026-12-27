@@ -763,11 +763,55 @@ def survival(e, r, data, current):
     return difference, consequence
 
 
+def melee_witness(e, r, flags, sampled):
+    """Account for the actor at the request boundary, including unplayed tails."""
+    evidence = fields(e, "units")
+    require({"actor", "birth", "birth_source"} <= evidence.keys(), "missing melee identities")
+    actor = evidence["actor"][0]
+    require(uint(e["action"]["unit"]) and (actor is None or
+            (uint(actor["owner"]) and same(actor["id"], e["action"]["unit"]))), "wrong melee actor")
+    advanced = "advanced" in flags
+    missing = actor is None
+    rival = not missing and actor["owner"] != e["seat"]
+    require(("missing" in flags) == (missing and not advanced)
+            and ("wrong_owner" in flags) == (rival and not advanced)
+            and ("cutoff_unowned" in flags) == (advanced and (missing or rival)),
+            "wrong melee ownership boundary")
+    planned, live = evidence["birth"]
+    require(not advanced or live is None, "post-advance melee birth")
+    for birth, source in zip((planned, live), evidence["birth_source"], strict=True):
+        require((birth is None) == (source is None) and (birth is None or
+                uint(birth["step"]) and 0 < birth["step"] < r["step"]
+                and same(source["step"], birth["step"])), "unbound melee birth")
+    producer = evidence["birth_source"][0]
+    origin = ("unknown" if missing and not advanced or not r["reconstructed"] else "initial")
+    if producer is not None:
+        origin = producer.get("kind", producer.get("source"))
+        require(isinstance(origin, str) and origin and
+                ("kind" not in producer or producer["action"]["type"] == origin), "wrong melee source")
+    sampled["attack.birth."+origin] += 1
+    if not r["legacy_covered"]:
+        absent = not r["choices"]
+        unowned = not advanced and (missing or rival)
+        sampled["attack.miss_birth."+origin] += 1
+        sampled["attack.missed"] += 1
+        sampled["attack.absent"] += int(absent)
+        sampled["attack.unowned"] += int(unowned)
+        sampled["attack.absent_unowned"] += int(absent and unowned)
+        sampled["attack.overflow_unowned"] += int(absent and unowned and "overflow" in flags)
+        sampled["attack.historical_missing"] += int(absent and unowned and "overflow" not in flags)
+        for name in ("missing", "wrong_owner", "id_collision", "advanced", "post_treatment",
+                     "refusal", "cutoff_unowned"):
+            sampled["attack."+name] += int(name in flags)
+    return evidence["birth_source"]
+
+
 def check_samples(row, events, counts):
     """A sparse stream may omit producers. Every retained description must agree."""
     retained, descriptions, choices = {}, {}, {}
     sampled, refusals, branching = Counter(), Counter(), Counter()
     automatic = {}
+    invalidated = set()
     first = effect = None
     local = {}
     current = counts["attribution_diagnostics"] == 2
@@ -832,7 +876,10 @@ def check_samples(row, events, counts):
              kind=kind, primary=primary, executed=exact and e["error"] is None,
              known=r["reconstructed"], parent=e["parent"], root=r["root"]["step"],
              inputs={k: v and v["step"] for k, v in r["links"].items()})
-        for source in [r["root"], r["prior_auto"], *r["links"].values(), *r["ancestors"]]:
+        if current and difference:
+            invalidated.update(source["step"] for source in r["links"].values() if source is not None)
+        births = melee_witness(e, r, flags, sampled) if current and kind == "attack" else ()
+        for source in [r["root"], r["prior_auto"], *r["links"].values(), *r["ancestors"], *births]:
             if source is not None:
                 require(same(descriptions.setdefault(source["step"], source), source),
                         "conflicting source descriptions")
@@ -857,10 +904,11 @@ def check_samples(row, events, counts):
             prod = data["production"][1]
             sampled[f"production.cross.{prod['family']}.{prod['real']}.{prod['view']}.{primary}"] += 1
             sampled[f"production.changes.{prod['prior_changes']}"] += 1
-        if current and kind == "attack" and not r["legacy_covered"]:
-            sampled["attack.cutoff_unowned"] += int("cutoff_unowned" in flags)
-            sampled["attack.historical_missing"] += int(not exact and not {"advanced","overflow"} & flags
-                                                        and bool({"missing","wrong_owner"} & flags))
+    if current:
+        require(Counter(totals(sampled, "attack.")) == Counter(totals(counts, "attack."))
+                and sum(totals(sampled, "attack.birth.").values()) == row["coverage"]["requested"].get("attack", 0),
+                "missing melee witness or inconsistent attack totals")
+        require(len(invalidated) == counts["invalidated_producers"], "missing invalidated producers")
     for step, desc in descriptions.items():
         if step in retained:
             require(all(k in desc and same(desc[k], v) for k, v in retained[step].items()),

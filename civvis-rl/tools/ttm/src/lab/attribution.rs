@@ -619,6 +619,33 @@ fn bump(counts: &mut Counts, key: impl Into<String>) {
     *counts.entry(key.into()).or_default() += 1;
 }
 
+fn new_invalidations(
+    seen: &mut BTreeSet<u64>,
+    links: &BTreeMap<&str, Option<u64>>,
+    difference: bool,
+) -> usize {
+    if !difference {
+        return 0;
+    }
+    let before = seen.len();
+    seen.extend(links.values().flatten().copied());
+    seen.len() - before
+}
+
+#[test]
+fn first_invalidations_are_per_producer_not_per_link_name() {
+    let mut seen = BTreeSet::new();
+    let mut edges = BTreeMap::from([("birth", Some(17)), ("loss", None)]);
+    assert_eq!(new_invalidations(&mut seen, &edges, false), 0);
+    assert_eq!(new_invalidations(&mut seen, &edges, true), 1);
+    edges.insert("birth", Some(19));
+    edges.insert("movement", Some(20));
+    edges.insert("replacement", Some(20));
+    assert_eq!(new_invalidations(&mut seen, &edges, true), 2);
+    assert_eq!(new_invalidations(&mut seen, &edges, true), 0);
+    assert_eq!(seen, BTreeSet::from([17, 19, 20]));
+}
+
 fn state(fp: &Fingerprint) -> Value {
     json!({"game":format!("fnv1a64:{:016x}",fp.game),"log":format!("fnv1a64:{:016x}",fp.log),
         "log_len":fp.log_len,"visible":fp.visible,"without_notes":fp.view_without_notes,
@@ -1156,6 +1183,7 @@ struct Driver<'a> {
     comparison: Comparison,
     witnesses: Vec<Event>,
     seen: BTreeSet<String>,
+    invalidated_producers: BTreeSet<u64>,
     cap_turn: Option<u32>,
     exit: Option<AutomaticExit>,
     first: Option<u64>,
@@ -1864,7 +1892,8 @@ impl Driver<'_> {
                 first_axis |= self.seen.insert(format!("production.{axis}"));
             }
         }
-        if matches!(a, Action::Attack { .. }) {
+        let melee = matches!(a, Action::Attack { .. });
+        if melee {
             // Birth is useful provenance even when it matches on both
             // trajectories. Only a divergent dependency can become a parent.
             let source = birth.as_ref().and_then(|b| self.sources.get(&b.step));
@@ -1875,12 +1904,6 @@ impl Driver<'_> {
                 } else {
                     "initial"
                 });
-            let currency = source
-                .and_then(|v| v["action"]["currency"].as_str())
-                .unwrap_or("none");
-            first_axis |= self
-                .seen
-                .insert(format!("attack.{origin}.{currency}.{primary}"));
             bump(&mut self.counts, format!("attack.birth.{origin}"));
             if !p.covered {
                 bump(&mut self.counts, format!("attack.miss_birth.{origin}"));
@@ -1909,6 +1932,16 @@ impl Driver<'_> {
             .keys()
             .map(|s| self.seen.insert(format!("link.{s}")))
             .fold(false, |a, b| a | b);
+        // A category can cover many purchases. Keep the first invalidated
+        // consumer of EACH producer, including joint dependencies. Recording
+        // a successful consumer must not use up its producer's witness.
+        let new_sources = new_invalidations(&mut self.invalidated_producers, &links, difference);
+        if new_sources != 0 {
+            self.counts.insert(
+                "invalidated_producers".into(),
+                self.invalidated_producers.len() as u64,
+            );
+        }
         let selected = self.switch.as_ref().is_some_and(|s| s.step == step);
         // Retain the two archived buys and their downstream attacks even
         // when a much earlier turn already supplied the first-kind sample.
@@ -1921,6 +1954,8 @@ impl Driver<'_> {
             || first_axis
             || first_flag
             || first_link
+            || new_sources != 0
+            || melee
             || selected
             || historical
             || self.first_effect == Some(step)
@@ -2010,6 +2045,26 @@ impl Driver<'_> {
                 ));
                 e.units
                     .push(change("birth", json!(birth), json!(live_birth)));
+                if melee {
+                    // Origins belong to the two pre-action trajectories.
+                    // Matching origins carry no implication of a causal edge.
+                    let source = |b: &Option<Birth>| -> Result<Value> {
+                        match b {
+                            Some(b) if b.step < step => self
+                                .sources
+                                .get(&b.step)
+                                .cloned()
+                                .ok_or_else(|| "missing melee birth source".into()),
+                            Some(_) => Err("forward melee birth source".into()),
+                            None => Ok(Value::Null),
+                        }
+                    };
+                    e.units.push(change(
+                        "birth_source",
+                        source(&birth)?,
+                        source(&live_birth)?,
+                    ));
+                }
             }
             if let Some(id) = city(a) {
                 e.queues.push(change(
@@ -2587,6 +2642,7 @@ fn replay(
         comparison: Comparison::default(),
         witnesses: vec![],
         seen: BTreeSet::new(),
+        invalidated_producers: BTreeSet::new(),
         cap_turn: None,
         exit: None,
         first: None,

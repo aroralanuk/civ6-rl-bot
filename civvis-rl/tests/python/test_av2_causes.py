@@ -769,3 +769,79 @@ def test_control_drift_records_endpoints_and_preserves_the_script_error():
     assert script["blocking"] and script["mechanism"] == "N_U_drift"
     assert script["first"] == dict(status="control_terminal", **arms, script="script_drift",
                                     script_first={"sequence":10})
+
+
+def two_attacks():
+    """Same currency and same miss label, two distinct projected births."""
+    row, events = synthetic_case()
+    counts = row["ttm_detail"]["counters"]
+    counts.update({"attack.missed":2, "attack.absent":2, "attack.absent_unowned":2,
+                   "attack.historical_missing":2, "attack.unowned":2, "attack.missing":2,
+                   "attack.post_treatment":2, "attack.birth.buy":2, "attack.miss_birth.buy":2,
+                   "kind.attack.missing":2, "invalidated_producers":2, "flag.missing":2,
+                   "flag.declined":3, "flag.prior_divergence":4, "flag.post_treatment":4,
+                   "flag.unknown_consequence":3})
+    row["coverage"]["requested"]["attack"] = 2
+    for actor, step in [(42,4), (43,6)]:
+        attack = deepcopy(events[2])
+        act = dict(type="attack",unit=actor,target=[5,10])
+        producer = dict(step=step,kind="buy",action=dict(type="buy", city=1,unit="warrior",currency="faith"),
+                        parent=None, root=step, turn=1, executed=False)
+        r = c.fields(attack)["request"][1]
+        r.update(step=step+1,kind="attack",primary="missing",links={"birth":producer},
+                 root=producer, ancestors=[producer], flags=["missing","declined","post_treatment",
+                 "prior_divergence","unknown_consequence"])
+        attack.update(order_offset=step,action=act,parent=step,units=[
+            dict(field="actor",before=None,after=None),
+            dict(field="birth",before=dict(step=step,owner=0,kind="warrior",pos=[3,5]),after=None),
+            dict(field="birth_source",before=producer,after=None)])
+        events.insert(-2, attack)
+    return row, events, Counter(counts)
+
+
+def test_each_melee_order_and_each_distinct_invalidated_producer_has_a_witness():
+    row, events, counts = two_attacks()
+    c.check_samples(row, events, counts)
+    for offset in (3,4):
+        with pytest.raises(ValueError,match="missing melee"):
+            c.check_samples(row, events[:offset]+events[offset+1:], counts)
+    with pytest.raises(ValueError,match="invalidated producers"):
+        c.check_samples(row, events, counts + Counter(invalidated_producers=1))
+
+
+@pytest.mark.parametrize("field",["actor","step","ownership","cutoff","detached","birth_count"])
+def test_melee_witness_does_not_trust_ownership_or_birth_labels(field):
+    row, events, counts = two_attacks()
+    e = events[4]
+    actor, birth, source = e["units"]
+    if field == "actor":
+        actor["before"] = {"id":42,"owner":1}
+    elif field == "step":
+        birth["before"]["step"] += 1
+    elif field == "ownership":
+        actor["before"] = {"id":43,"owner":0}
+    elif field == "cutoff":
+        c.fields(e)["request"][1]["flags"].append("cutoff_unowned")
+        counts["flag.cutoff_unowned"] = counts["attack.cutoff_unowned"] = 1
+    elif field == "detached":
+        source["before"] = dict(source["before"], kind="produce")
+    elif field == "birth_count":
+        counts["attack.birth.buy"] += 1
+    with pytest.raises(ValueError):
+        c.check_samples(row, events, counts)
+
+
+def test_only_the_actor_at_cutoff_contributes_to_advanced_attack_diagnostics():
+    row, events, _ = two_attacks()
+    e = events[3]
+    r = c.fields(e)["request"][1]
+    for actor in (None, {"id":42,"owner":1}, {"id":42,"owner":0}):
+        e["units"][0]["before"] = actor
+        unowned = actor is None or actor["owner"] != 0
+        flags = {"advanced", "cutoff_unowned"} if unowned else {"advanced"}
+        tally = Counter()
+        c.melee_witness(e, r, flags, tally)
+        assert tally["attack.advanced"] == tally["attack.missed"] == 1
+        assert tally["attack.cutoff_unowned"] == int(unowned)
+        assert tally["attack.unowned"] == tally["attack.historical_missing"] == 0
+    assert row["key"]["seat"] == e["seat"] == 0
