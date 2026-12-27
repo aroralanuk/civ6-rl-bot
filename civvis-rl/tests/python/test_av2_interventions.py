@@ -327,6 +327,29 @@ def test_guard_binds_menu_order_and_even_unselected_actions():
     assert iv.fingerprint([clone]) != iv.fingerprint([data])
 
 
+def operator_receipt():
+    return dict(confirmation="HOLD", resume_starts=0, ledger="a"*64,
+                release=dict(profile="release", clean=True, submodule_clean=True,
+                             civvis_commit=iv.causes.PIN, features=iv.causes.FEATURES),
+                report=dict(profile="release", role="engineering", cases=36, observed_starts=72,
+                            matched_controls_26=18, matched_e0=9, events=890))
+
+
+@pytest.mark.parametrize("section,field,value", [
+    ("release", "profile", "debug"), ("release", "clean", False), ("release", "features", []),
+    ("release", "submodule_clean", 1), ("report", "role", "dev"), ("report", "cases", 35),
+    ("report", "matched_controls_26", 17), ("report", "matched_e0", 8),
+    ("report", "observed_starts", 71), ("report", "events", 889),
+    (None, "confirmation", "OPEN"), (None, "resume_starts", False), (None, "ledger", "b"*64),
+])
+def test_audit_must_cover_the_release_ledger_and_whole_grid(section, field, value):
+    audit = operator_receipt()
+    iv.check_receipt(audit, "a"*64, 890)
+    (audit[section] if section else audit)[field] = value
+    with pytest.raises(ValueError):
+        iv.check_receipt(audit, "a"*64, 890)
+
+
 def test_find_late_split_inside_matched_replans():
     actual, reports = simulated()
     other = deepcopy((actual, reports))

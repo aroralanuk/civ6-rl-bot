@@ -299,20 +299,43 @@ def verify_design(d):
     require(same(d["settings"]["teacher"], expected), "mislabelled executor control")
 
 
+def check_receipt(audit, ledger, events):
+    report, build = audit["report"], audit["release"]
+    require(audit["confirmation"] == "HOLD" and same(audit["resume_starts"], 0)
+            and audit["ledger"] == ledger and report["profile"] == build["profile"] == "release"
+            and build["clean"] is True and build["submodule_clean"] is True
+            and build["civvis_commit"] == causes.PIN and build["features"] == causes.FEATURES,
+            "missing clean release audit")
+    # Three of the four engineering cases per variant have independent
+    # endpoint controls. The fourth is checked against its matched legacy path.
+    n = len(VARIANTS)
+    require(report["role"] == "engineering" and same(report["cases"], 4*n)
+            and same(report["observed_starts"], 8*n) and same(report["events"], events)
+            and same(report["matched_controls_26"], 2*n) and same(report["matched_e0"], n),
+            "incomplete engineering audit")
+
+
 def audited_cases(root):
     """Require a prior release audit. Never accept the debug or v2 histories."""
     audit = causes.read(root / "coordinator-audit.json")
-    require(audit["report"]["profile"] == "release" and audit["resume_starts"] == 0
-            and audit["ledger"] == causes.sha(root / "ledger.jsonl"), "missing release audit")
+    protocol = causes.read(root / "protocol.json")
+    split = causes.sha(root / "split.json")
+    require(same(protocol["initializer"], audit["release"]), "wrong release initializer")
     cases = {}
     for manifest in sorted((root / "executor").glob("*/run.json")):
         name = manifest.parent.name
         spec = causes.read(manifest)
         d = spec["design"]
         verify_design(d)
-        require(name == causes.sha(manifest) and spec["command"] == "executor" and spec["workers"] == 1
+        require(name == causes.sha(manifest) and spec["command"] == "executor" and same(spec["workers"], 1)
+                and spec["schema"] == "av2.run/1" and spec["split_sha256"] == split
+                and spec["protocol_sha256"] == causes.digest(protocol)
+                and spec["build_sha256"] == causes.digest(spec["build"])
+                and spec["design_sha256"] == causes.digest(d) and same(d["modes"], [True])
+                and spec["executor_sha256"] == causes.digest([spec["build"]["repo_commit"],
+                                                             d["executor"], d["settings"]])
                 and same(spec["seeds"], list(SEEDS)) and same(spec["build"], audit["release"])
-                and spec["build"]["civvis_commit"] == causes.PIN, "unbound engineering run")
+                and same(d["settings"]["starts"], d["arms"]), "unbound engineering run")
         for seed in SEEDS:
             folder = manifest.parent / str(seed)
             expected = {f: causes.sha(folder / f) for f in
@@ -332,6 +355,8 @@ def audited_cases(root):
                         and key["max_turns"] == 3 and r["executor"] == d["executor"]
                         and r["run_sha256"] == name, "invalid case identity")
                 cases[ident] = dict(row=r, events=[e for e in events if same(e["key"], key)])
+    check_receipt(audit, causes.sha(root / "ledger.jsonl"), sum(len(c["events"]) for c in cases.values()))
+    require(set(cases) == set(product(VARIANTS, SEEDS, range(2))), "incomplete engineering grid")
     require(fingerprint([cases[k] for k in sorted(cases)]) == audit["report"]["gameplay_and_reports_sha256"],
             "executor evidence changed since audit")
     return cases
