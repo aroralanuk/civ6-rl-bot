@@ -2,6 +2,7 @@
 
 First stage the reviewed controls/{pairs,witnesses}.jsonl and Task 26's
 reference/{pairs.jsonl,first.jsonl,capabilities.json,<run>/run.json}.
+Use --reference-check to diagnose blockers without writing a receipt.
 Run with --bind before reserving the fresh causes panel. Then run without
 --bind on its completed shards. --witness SEED SEAT MODE reprints one case
 from verified evidence, including successful-prefix lengths and step joins.
@@ -525,7 +526,7 @@ def controls(root, binding, manifest, frozen):
     return result
 
 
-def evidence(root):
+def _read_evidence(root):
     ledger = Ledger(root)
     ledger.reconcile()
     manifest, frozen = history()
@@ -593,9 +594,48 @@ def evidence(root):
         require(same(totals_by_mode, caps["variants"][variant]["modes"]), "Task 26 mode totals differ")
     require(next(joined, None) is None, "extra reference cases")
     for k, arms in endpoints.items():
-        if not stable(arms["N"], arms["U"]):
-            records[k]["E0"].update(blocking=True, mechanism="N_U_drift")
+        check_control_identity(records[k]["E0"], arms)
     return binding, frozen, records, endpoints
+
+
+def check_control_identity(script, arms):
+    if not stable(arms["N"], arms["U"]):
+        # N vs U is upstream of U vs E0. Preserve both discrepancies if
+        # present, even when the scripted arm has no differing order.
+        first = dict(status="control_terminal", N=arms["N"], U=arms["U"],
+                     script=script["mechanism"], script_first=script["first"])
+        script.update(blocking=True, mechanism="N_U_drift", first=first)
+
+
+def reference_check(records):
+    """Preflight exactly the reference failures that would invalidate the run."""
+    panel = list(keys())
+    require(set(records) == {case(key) for key in panel}, "incomplete reference cases")
+    blockers = []
+    counts = Counter()
+    for key in panel:
+        variants = records[case(key)]
+        require(set(variants) == set(VARIANTS), "incomplete reference variants")
+        for variant in VARIANTS:
+            item = variants[variant]
+            reason = item["mechanism"]
+            counts[reason] += 1
+            if item["blocking"] is not False or (variant == "E0" and reason != "script_identity"):
+                blockers.append(dict(key=key, variant=variant, reason=reason,
+                                     run_sha256=item["run_sha256"], first=item["first"]))
+    return dict(schema="task27.reference-check/1", cases=sum(counts.values()), mechanisms=counts,
+                ready=not blockers, blockers=blockers, confirmation="HOLD")
+
+
+def evidence(root):
+    """Used by binding, schedule export and the coordinator's pre-reservation check."""
+    result = _read_evidence(root)
+    failed = reference_check(result[2])["blockers"]
+    if failed:
+        first = failed[0]
+        raise ValueError(f"{len(failed)} blocked reference cases, first {case(first['key'])} "
+                         f"{first['variant']} {first['reason']}. Inspect --reference-check before reserving.")
+    return result
 
 
 def location(e):
@@ -1155,7 +1195,9 @@ def report_text(matrix):
 
 
 def report(root, witness=None):
-    binding, frozen, records, endpoints = evidence(root)
+    # Preserve diagnostics for previously completed attempts even after a
+    # stricter reader discovers a blocker. A report never reserves a start.
+    binding, frozen, records, endpoints = _read_evidence(root)
     require(read(root / BINDING) == binding, "input projection changed after binding")
     binding[BINDING] = sha(root / BINDING)
     dest = root / "causes"
@@ -1242,11 +1284,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--reference-check", action="store_true", help="list blockers before binding, without writes")
     actions.add_argument("--bind", action="store_true")
     actions.add_argument("--witness", nargs=3, metavar=("SEED", "SEAT", "MODE"))
     actions.add_argument("--schedule", action="store_true", help="project a fresh one-worker run only")
     args = parser.parse_args()
-    if args.bind:
+    if args.reference_check:
+        result = reference_check(_read_evidence(args.root)[2])
+        print(compact(result, sort=True).decode())
+        if not result["ready"]:
+            raise SystemExit(2)
+    elif args.bind:
         print(bind(args.root))
     elif args.schedule:
         binding, *_ = evidence(args.root)

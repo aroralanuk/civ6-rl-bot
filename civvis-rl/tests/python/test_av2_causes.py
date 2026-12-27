@@ -655,7 +655,7 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
         rows.append((row, [dict(after=terminal, status="terminal")]))
     if drift == "reference":
         refs[next(iter(refs))]["E0"].update(blocking=True, mechanism="unknown_boundary")
-    monkeypatch.setattr(c, "evidence", lambda root: (binding.copy(), frozen, refs, endpoints))
+    monkeypatch.setattr(c, "_read_evidence", lambda root: (binding.copy(), frozen, refs, endpoints))
     build = dict(rules_fingerprint="test",repo_commit="1"*40, binary_sha256="2"*64,
                  cargo_lock_sha256="3"*64,civvis_lock_sha256="4"*64)
     receipt_fixture(root, dest/("1"*64),build)
@@ -698,3 +698,74 @@ def test_intervention_reports_log_only_changes_and_absent_comparisons_separately
     b["fog_memory"] = "changed"
     assert c.compare_branch(data, True)["next_turn_board_changed"]
     assert all(v is None for v in c.compare_branch({}, False).values())
+
+
+def reference_panel():
+    records = {}
+    for key in c.keys():
+        k = c.case(key)
+        records[k] = {
+            v:dict(mechanism="script_identity" if v=="E0" else "identical",
+                   run_sha256="1"*64, blocking=False, first=None)
+            for v in c.VARIANTS
+        }
+    return records
+
+
+@pytest.mark.parametrize(("variant","reason"), [
+    ("E0","N_U_drift"), ("E0","script_drift"), ("E0","unknown_boundary"),
+    ("F+-exact","unknown_success_prefix")
+])
+def test_blocked_reference_cannot_bind_or_schedule_even_with_a_matching_receipt(
+        tmp_path, monkeypatch, capsys, variant, reason):
+    refs = reference_panel()
+    key = list(c.keys())[-1]
+    item = refs[c.case(key)][variant]
+    item.update(blocking=True, mechanism=reason, first=dict(sequence=17, status="terminal"))
+    binding = {"protocol.json":"2"*64}
+    monkeypatch.setattr(c, "_read_evidence", lambda root:(binding.copy(), {}, refs, {}))
+    monkeypatch.setattr(sys, "argv", ["causes", "--root", str(tmp_path), "--reference-check"])
+    with pytest.raises(SystemExit) as failed:
+        c.main()
+    assert failed.value.code == 2
+    report = json.loads(capsys.readouterr().out)
+    assert report["cases"] == 1800 and report["ready"] is False
+    assert report["blockers"] == [dict(key=key, variant=variant, reason=reason,
+        run_sha256=item["run_sha256"], first=item["first"])]
+    with pytest.raises(ValueError,match=reason):
+        c.bind(tmp_path)
+    assert not list(tmp_path.iterdir())
+    # An existing matching receipt is not a substitute for a fresh check.
+    (tmp_path/c.BINDING).write_bytes(c.compact(binding))
+    with pytest.raises(ValueError,match=reason):
+        c.evidence(tmp_path)  # guard27.check_ready uses this before reserve()
+    monkeypatch.setattr(sys, "argv", ["causes", "--root", str(tmp_path), "--schedule"])
+    with pytest.raises(ValueError,match=reason):
+        c.main()
+    assert not capsys.readouterr().out
+
+
+def test_reference_preflight_allows_explained_differences_without_changing_inputs(tmp_path, monkeypatch):
+    refs = reference_panel()
+    refs[next(iter(refs))]["F-exact"].update(mechanism="executable_unlisted")
+    binding = {"protocol.json":"2"*64}
+    monkeypatch.setattr(c, "_read_evidence", lambda root:(binding.copy(), {}, refs, {}))
+    assert c.bind(tmp_path) == c.sha(tmp_path/c.BINDING)
+    assert c.read(tmp_path/c.BINDING) == binding
+    assert c.reference_check(refs)["ready"] is True
+    del refs[next(iter(refs))]["E0"]
+    with pytest.raises(ValueError, match="incomplete"):
+        c.evidence(tmp_path)
+
+
+def test_control_drift_records_endpoints_and_preserves_the_script_error():
+    native = dict(game="g", log="l", log_len=3, fog_memory="f", without_notes="w", notes="n")
+    arms = dict(N=native, U=dict(native, notes="other"))
+    script = dict(mechanism="script_drift", blocking=True, first={"sequence":10})
+    c.check_control_identity(script, arms)
+    assert script["mechanism"] == "script_drift"
+    arms["U"]["fog_memory"] = "changed"
+    c.check_control_identity(script, arms)
+    assert script["blocking"] and script["mechanism"] == "N_U_drift"
+    assert script["first"] == dict(status="control_terminal", **arms, script="script_drift",
+                                    script_first={"sequence":10})
