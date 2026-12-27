@@ -917,14 +917,15 @@ fn ownership(
             flags.insert("missing_target");
         }
     };
-    match *action {
-        LinkUnits { with, .. } | CombineUnits { with, .. } | Swap { other: with, .. } => {
-            target(game.units.get(&with).map(|u| u.owner), Some(true));
-            if planned.units.get(&with) != actual.units.get(&with) {
-                flags.insert("partner_collision");
-                flags.insert("wrong_target");
-            }
+    if let Some(id) = secondary_unit(action) {
+        let owner = game.units.get(&id).map(|u| u.owner);
+        target(owner, Some(!matches!(action, CondemnHeretic { .. })));
+        if owner.is_some() && planned.units.get(&id) != actual.units.get(&id) {
+            flags.extend(["partner_collision", "wrong_target"]);
         }
+        return flags;
+    }
+    match *action {
         AcceptDeal { deal } | RejectDeal { deal } => {
             target(
                 game.pending_deals
@@ -933,9 +934,6 @@ fn ownership(
                     .map(|d| d.to),
                 Some(true),
             );
-        }
-        CondemnHeretic { target_unit, .. } => {
-            target(game.units.get(&target_unit).map(|u| u.owner), Some(false))
         }
         MoveProduct { to, .. } => target(game.cities.get(&to).map(|c| c.owner), Some(true)),
         TradeRoute { city, .. } | AssignSpy { city, .. } => {
@@ -3042,6 +3040,33 @@ fn resource_links(
     }
 }
 
+fn secondary_unit(action: &Action) -> Option<u32> {
+    use Action::*;
+    match *action {
+        LinkUnits { with, .. } | CombineUnits { with, .. } => Some(with),
+        Swap { other, .. } => Some(other),
+        CondemnHeretic { target_unit, .. } => Some(target_unit),
+        _ => None,
+    }
+}
+
+fn secondary_movement_changed(
+    action: &Action,
+    p: &civvis::game::Unit,
+    r: &civvis::game::Unit,
+) -> bool {
+    let position_or_link = (p.pos, p.linked_to) != (r.pos, r.linked_to);
+    match action {
+        Action::LinkUnits { .. } => position_or_link,
+        Action::CombineUnits { .. } => {
+            position_or_link || (p.moves_left > 0.) != (r.moves_left > 0.)
+        }
+        Action::Swap { .. } => movement_state(p) != movement_state(r),
+        Action::CondemnHeretic { .. } => p.pos != r.pos,
+        _ => false,
+    }
+}
+
 // An edge is an observed discrepancy in a relevant precondition. A known
 // producer is evidence of dependence, never proof of a terminal effect.
 pub fn links(
@@ -3054,34 +3079,44 @@ pub fn links(
 ) -> BTreeMap<&'static str, Option<u64>> {
     let mut links = BTreeMap::new();
     let source = |name: &str| planned.producer(real, name);
-    if let Some(id) = unit(a) {
+    // Both operands can depend on the same kind of change. Only name a
+    // producer when every discrepancy in that class agrees on its step.
+    let mut unit_link = |name, step| {
+        let prior = links.entry(name).or_insert(step);
+        if *prior != step {
+            *prior = None;
+        }
+    };
+    let primary = unit(a);
+    for id in primary.into_iter().chain(secondary_unit(a)) {
         let (p, r) = (expected.units.get(&id), before.units.get(&id));
         let birth = planned.units.get(&id);
-        // Shared birth provenance lives on the actor witness. Only a
-        // different or unrealized birth can be a divergent dependency.
-        let collision = birth != real.units.get(&id);
-        if p.is_some() && (r.is_none() || collision) {
+        // A shared birth establishes identity. Only a different or
+        // unrealized birth can be a divergent dependency.
+        let same_birth = birth == real.units.get(&id);
+        if p.is_some() && (r.is_none() || !same_birth) {
             let death = real.source(&loss_key(id, birth));
-            if death.is_some() || !collision {
-                links.insert("loss", death);
+            if death.is_some() || same_birth {
+                unit_link("loss", death);
             } else {
-                links.insert("birth", birth.map(|b| b.step));
+                unit_link("birth", birth.map(|b| b.step));
             }
         } else if let (Some(p), Some(r)) = (p, r) {
             if p.owner != r.owner {
-                links.insert("ownership", source(&format!("owner.{id}")));
+                unit_link("ownership", source(&format!("owner.{id}")));
             }
             if (p.kind, p.formation) != (r.kind, r.formation) {
-                links.insert("replacement", source(&format!("replacement.{id}")));
+                unit_link("replacement", source(&format!("replacement.{id}")));
             }
-            // Fortify sets movement to zero regardless of prior movement,
-            // attacks or escort. Its location still matters.
             let movement_changed = match a {
+                // Fortify spends remaining movement regardless of attacks or
+                // escort. Its location still matters.
                 Action::Fortify { .. } => p.pos != r.pos,
+                _ if primary != Some(id) => secondary_movement_changed(a, p, r),
                 _ => movement_state(p) != movement_state(r),
             };
             if movement_changed {
-                links.insert("movement", source(&format!("movement.{id}")));
+                unit_link("movement", source(&format!("movement.{id}")));
             }
         }
     }
