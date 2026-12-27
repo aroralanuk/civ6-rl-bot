@@ -38,6 +38,9 @@ pub fn check(game: &Game, city: u32, unit: u32) {
     let mut cleared = Lineage::default();
     apply(&mut open, &mut cleared, 2, &Action::MoveTo { unit, to });
     assert_eq!(open.units[&unit].pos, to);
+    // A Warrior at the center permits purchasing a civilian.
+    let civilian = buy("builder");
+    assert!(links(&civilian, &open, &start, &cleared, &Lineage::default(), 0).is_empty());
     let mut vacant = open.clone();
     let mut occupied = start;
     let mut retained = Lineage::default();
@@ -61,10 +64,14 @@ pub fn check(game: &Game, city: u32, unit: u32) {
             unit: Name::new(kind),
         })
     };
+    // A Builder in the city does not occupy the combat slot.
+    assert!(links(&purchase, &open, &vacant, &queue, &cleared, 0).is_empty());
     apply(&mut open, &mut queue, 4, &training("warrior"));
     let reserved = open.clone();
     let original = queue.clone();
     apply(&mut open, &mut queue, 5, &training("builder"));
+    let training_builder = open.clone();
+    let released = queue.clone();
     apply(
         &mut open,
         &mut queue,
@@ -75,6 +82,8 @@ pub fn check(game: &Game, city: u32, unit: u32) {
     );
     open.clone().apply(0, &purchase).unwrap();
     assert!(reserved.clone().apply(0, &purchase).is_err());
+    assert!(links(&purchase, &open, &training_builder, &queue, &released, 0).is_empty());
+    assert_eq!(queue.source(&format!("queue.{city}")), Some(6));
     let scheduled = links(&purchase, &open, &reserved, &queue, &original, 0);
     assert_eq!(
         (physical, scheduled),

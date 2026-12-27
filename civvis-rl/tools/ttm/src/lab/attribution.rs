@@ -382,6 +382,31 @@ pub struct Birth {
     pub pos: Pos,
 }
 
+// Mirror CIVVIS land_combat_purchase_slot_open for simulated cities.
+// The center and the active queue independently reserve the combat layer.
+// Record a source only when that predicate changes, so later civilian
+// arrivals and replacements of one noncombat order with another cannot
+// erase the original cause.
+fn land_combat(g: &Game, kind: &civvis::name::Name) -> bool {
+    g.rules.units.get(kind).is_some_and(|s| {
+        s.class == "military" && !matches!(s.domain.as_deref(), Some("sea" | "air"))
+    })
+}
+
+fn occupied(g: &Game, seat: usize, pos: Pos) -> bool {
+    g.unit_ids_at(pos).iter().any(|id| {
+        let u = &g.units[id];
+        u.owner != seat || land_combat(g, &u.kind)
+    })
+}
+
+fn reserved(g: &Game, city: &civvis::game::City) -> bool {
+    match city.queue.first() {
+        Some(Item::Unit { unit } | Item::Formation { unit, .. }) => land_combat(g, unit),
+        _ => false,
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct Lineage {
     pub units: BTreeMap<u32, Birth>,
@@ -590,7 +615,10 @@ impl Lineage {
             if a.map(|x| &x.queue) != b.map(|x| &x.queue) {
                 self.change(&format!("queue.{}", c.id), step);
             }
-            if before.unit_ids_at(c.pos) != after.unit_ids_at(c.pos) {
+            if a.is_some_and(|x| reserved(before, x)) != b.is_some_and(|x| reserved(after, x)) {
+                self.change(&format!("reservation.{}", c.id), step);
+            }
+            if occupied(before, seat, c.pos) != occupied(after, seat, c.pos) {
                 self.change(&format!("center.{}", c.id), step);
             }
         }
@@ -3178,17 +3206,22 @@ pub fn links(
         }
         if matches!(
             a,
-            Action::Buy { .. }
-                | Action::Produce { .. }
+            Action::Produce { .. }
                 | Action::ContributeDistrict { .. }
                 | Action::ContributeProject { .. }
         ) && p.map(|c| &c.queue) != r.map(|c| &c.queue)
         {
             links.insert("queue", source(&format!("queue.{id}")));
         }
-        if let Some(c) = p.filter(|_| matches!(a, Action::Buy { .. })) {
-            if expected.unit_ids_at(c.pos) != before.unit_ids_at(c.pos) {
-                links.insert("center", source(&format!("center.{id}")));
+        if let (Action::Buy { unit, .. }, Some(left), Some(right)) = (a, p, r) {
+            // Nihang faith purchases have a special city-state path.
+            if left.owner == seat && unit.as_str() != "nihang" && land_combat(expected, unit) {
+                if reserved(expected, left) != reserved(before, right) {
+                    links.insert("queue", source(&format!("reservation.{id}")));
+                }
+                if occupied(expected, seat, left.pos) != occupied(before, seat, right.pos) {
+                    links.insert("center", source(&format!("center.{id}")));
+                }
             }
         }
     }
