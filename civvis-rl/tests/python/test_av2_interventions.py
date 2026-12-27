@@ -480,3 +480,66 @@ def test_contrast_design_rejects_omissions_and_scope_creep(fault):
         design["recovered_only"] = True
     with pytest.raises(ValueError):
         iv.contrast_plan(design)
+
+
+def historical_control():
+    key = next(iv.causes.keys(fog_only=True))
+    summary = dict(cities=[3,2], score=[401,230], power=[204.0,150.0], winner=None, turn=251, verdict=2)
+    coverage = dict(requested=dict(attack=5, move=1), covered=dict(attack=2, move=1))
+    pair = dict(native=summary, ttm=summary, coverage=coverage)
+    replay = dict(ttm=summary, hashes=dict(gameplay=11, log=23), skipped=0, refused=0, substitutions=0, orders=8)
+    menu = dict(ttm=summary, hashes=dict(gameplay=15, log=26), coverage=coverage,
+                diagnostic=dict(why={"attack:unit_missing": 2, "attack:no_moves": 1}))
+    counters = dict(replay_requested=8, replay_applied=8, replay_skips=0, replay_refusals=0)
+    control = dict(key=key, ttm=summary, native=summary, ttm_detail=dict(counters=counters))
+    terminal = dict(game="fnv1a64:000000000000000b",log="fnv1a64:0000000000000017",visible="n/a")
+    return (key, pair, replay, menu, control, terminal)
+
+
+def test_baseline_reconciliation_records_actual_actor_disposition_and_terminal_hashes():
+    row = iv.control_case(*historical_control())
+    assert (row["seed"],row["seat"]) == (10000,0)
+    assert row["orders"] == 8
+    assert row["melee"] == dict(requested=5, covered=2, missed=3, unit_missing=2, no_moves=1, other=0)
+    assert row["M"] == dict(game="fnv1a64:000000000000000f",log="fnv1a64:000000000000001a")
+    assert row["U"] == dict(game="fnv1a64:000000000000000b",log="fnv1a64:0000000000000017")
+
+
+@pytest.mark.parametrize("fault", ["seat", "menu", "coverage", "order", "drift", "refused", "applied",
+                                    "game", "log", "bool", "refusal", "overflow", "unbalanced", "wrong_kind"])
+def test_refuse_inconsistent_replay_evidence(fault):
+    key, pair, replay, menu, control, terminal = historical_control()
+    if fault == "seat":
+        control["key"] = dict(key,seat=1)
+    if fault == "menu":
+        menu["ttm"] = dict(menu["ttm"],power=[204.000000001,150.0])
+    if fault == "coverage":
+        menu["coverage"] = dict(menu["coverage"], covered={"attack":1})
+    if fault == "order":
+        replay["orders"] += 1
+    if fault == "drift":
+        control["ttm"] = dict(control["ttm"],score=[402,230])
+    if fault == "refused":
+        replay["refused"] += 1
+    if fault == "applied":
+        control["ttm_detail"]["counters"]["replay_applied"] = 7
+    if fault in ("game", "log"):
+        terminal[fault] = "fnv1a64:0000000000000000"
+    if fault == "bool":
+        menu["diagnostic"]["why"]["attack:no_moves"] = True
+    if fault in ("refusal","overflow"):
+        menu["diagnostic"]["why"]["attack:"+fault] = 1
+    if fault == "unbalanced":
+        menu["diagnostic"]["why"]["attack:unit_missing"] -= 1
+    if fault == "wrong_kind":
+        menu["diagnostic"]["why"]["move:other"] = 1
+    with pytest.raises(ValueError):
+        iv.control_case(key,pair,replay,menu,control,terminal)
+
+
+def test_prior_end_and_past_k_are_not_actor_misses():
+    args = historical_control()
+    args[3]["diagnostic"]["why"] = {"attack:ended": 1, "attack:past_k": 1, "attack:refused": 1}
+    melee = iv.control_case(*args)["melee"]
+    assert melee["unit_missing"] == 0 and melee["missed"] == 3
+    assert melee["ended"] == melee["past_k"] == melee["refused"] == 1

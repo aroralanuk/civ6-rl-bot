@@ -3,6 +3,7 @@
 python -m scripts.av2.interventions --engineering --root /path/to/task28/attempt-01
 python -m scripts.av2.interventions --historical
 python -m scripts.av2.interventions --contrast-plan
+python -m scripts.av2.interventions --reconcile ../artifacts/action_v2
 
 This diagnostic never promotes an interface. The trace's authoritative hashes are
 offline alignment checks only. Matching them does not prove observation equivalence.
@@ -273,6 +274,105 @@ def historical():
                 scope="frozen C, descriptive", promotion="HOLD", modes=outputs)
 
 
+def control_case(key, pair, replay, menu, control, terminal):
+    """Match the observed U endpoints, not the later all-seat reconstruction."""
+    def hashes(row):
+        raw = row["hashes"]
+        require(all(uint(raw[k]) and raw[k] < 2**64 for k in ("gameplay","log")), "invalid terminal hash")
+        return {name: f"fnv1a64:{raw[field]:016x}" for field, name in (("gameplay","game"), ("log","log"))}
+
+    require(same(key, control["key"]) and same(replay["ttm"], pair["native"])
+            and same(control["native"], pair["native"]) and same(control["ttm"], pair["native"])
+            and same(menu["ttm"], pair["ttm"]) and same(menu["coverage"], pair["coverage"]),
+            f"unmatched native, U or M results for {key}")
+    counts = control["ttm_detail"]["counters"]
+    require(all(same(replay[k],0) for k in ("skipped","refused","substitutions"))
+            and uint(replay["orders"]) and same(counts["replay_requested"], replay["orders"])
+            and same(counts["replay_applied"], replay["orders"])
+            and same([counts["replay_skips"],counts["replay_refusals"]],[0,0])
+            and all(terminal[k] == v for k,v in hashes(replay).items()), f"U replay drift for {key}")
+    # Task 24's missing() checks ended-turn and past-K before actor ownership.
+    # An absent ID and an ID owned by another player share the same historical bin.
+    requested, covered = (menu["coverage"][k] for k in ("requested","covered"))
+    require(covered.keys() <= requested.keys() and all(uint(n) for d in (requested, covered) for n in d.values()),
+            "invalid historical coverage")
+    missing = Counter(requested)
+    missing.subtract(covered)
+    reasons = Counter()
+    melee = dict(requested=requested.get("attack",0), covered=covered.get("attack",0),
+                 missed=missing["attack"], unit_missing=0, no_moves=0, other=0)
+    for label, n in menu["diagnostic"]["why"].items():
+        kind, cause = label.split(":")
+        require(uint(n) and n > 0 and kind in requested, "invalid miss count")
+        reasons[kind] += n
+        if kind == "attack":
+            require(cause in ("unit_missing","no_moves","other","ended","past_k","refused"),
+                    "unknown historical attack classification")
+            melee[cause] = n
+    require(missing == reasons, f"unbalanced miss counts for {key}")
+    return dict(seed=key["seed"], seat=key["seat"], orders=replay["orders"],
+                melee=melee, U=hashes(replay), M=hashes(menu))
+
+
+def reconcile(assets):
+    """Read the immutable Task 24 and 25 results. No constructor or ledger writes."""
+    manifest, frozen = causes.history()
+    reproduced = causes.read(causes.ROOT / "results/action_v2/reproduce-2e0f66d00ae4/manifest.json")
+    base = assets / reproduced["run_sha256"] / "baseline"
+    controls = assets / manifest["run_sha256"]
+    spec = reproduced["original_spec_fields"]
+    run = causes.ROOT / "results/action_v2/controls-34e139886c4f/run.json"
+    inputs = {}
+    require(spec["base"]["head"] == causes.BASE and spec["base"]["pin"] == causes.PIN
+            and causes.sha(base / "build.json") == reproduced["original_build_json_sha256"]
+            and causes.sha(run) == manifest["run_sha256"]
+            and causes.read(run)["build"]["rules_fingerprint"] == spec["rules_fingerprint"]
+            and spec["history_sha256"] == baseline.HISTORY_SHA == manifest["controls"]["comparison"]["historical_sha256"],
+            "archive source mismatch")
+    for name in ("cases.jsonl","ttm_basic_t250.jsonl","src/baseline_menu.rs","src/baseline_factors.rs",
+                 "src/baseline_control.rs"):
+        source = reproduced["outputs_sha256"] if "/" not in name else spec["source_sha256"]
+        inputs[name] = causes.sha(base / name)
+        require(inputs[name] == source[Path(name).name], f"changed baseline input {name}")
+    endpoints = causes.controls(controls, inputs, manifest, frozen)
+    pairs = baseline.index_pairs(list(causes.lines(base / "ttm_basic_t250.jsonl")))
+    cases = baseline.index_cases(causes.lines(base / "cases.jsonl"))
+    for key in causes.keys():
+        pair = pairs[key["seed"],key["seat"],key["fog_honest"]]
+        require(pair["build"] == spec["cli_build"], "wrong reproduction build")
+        causes.frozen_pair(pair, frozen[causes.case(key)])
+    matched, roster, production, total = [], [], [], Counter()
+    # SitesOnly checks exact typed membership, including every non-site item.
+    # MenuProduction is the joint gate. Neither this nor QueueOnly substitutes.
+    cells = {"00":"control", "10":"sites_only", "01":"queue_only", "11":"menu_production"}
+    rows = causes.lines(controls / "controls/pairs.jsonl")
+    for key, row in zip(causes.keys(fog_only=True), rows, strict=True):
+        seed, seat = key["seed"], key["seat"]
+        arms = {name:cases[name,seed,seat] for name in baseline.ARMS}
+        expected = dict(key, salt=key["opponent_seed_salt"], run_sha256=reproduced["run_sha256"])
+        del expected["opponent_seed_salt"]
+        for name, arm in arms.items():
+            require(all(same(arm[k],v) for k,v in expected.items())
+                    and (name == "native" or arm["rules_fingerprint"] == spec["rules_fingerprint"]),
+                    f"unpaired {name} for {key}")
+        pair = pairs[seed,seat,True]
+        require(same(arms["native"]["ttm"], pair["native"]), "different original control")
+        item = control_case(key, pair, arms["control"], arms["trace"], row, endpoints[causes.case(key)]["U"])
+        matched.append(item)
+        total.update(item["melee"])
+        origin = causes.digest([causes.BASE, causes.PIN, spec["rules_fingerprint"], key])
+        roster.append((key,origin))
+        for bits, name in cells.items():
+            require(same(arms[name]["substitutions"],0), "substitution in exact-membership control")
+            production.append((key,origin,tuple(map(int,bits)),arms[name]["ttm"],None))
+    panel = paired_panel(roster, production, factors=("exact_membership","queue_rules"), replicates=1)
+    return dict(schema="task29.reconciliation/1", scope="historical C", promotion="HOLD",
+                base=causes.BASE, pin=causes.PIN, task24=reproduced["run_sha256"], task25=manifest["run_sha256"],
+                history_sha256=baseline.HISTORY_SHA, inputs=inputs, matched_pairs=len(pairs), fog=matched,
+                replayed_orders=sum(r["orders"] for r in matched), melee=total,
+                production_conditions=cells, production=panel)
+
+
 def menu(event):
     """Read the exact ordered K-limited pre-step prefix, never the post-state."""
     entries = [r for r in event["resources"] if r["field"] == "offered_prefix"]
@@ -524,12 +624,15 @@ def main():
     parser.add_argument("--root", type=Path)
     action.add_argument("--historical", action="store_true", help="Frozen C controls only.")
     action.add_argument("--contrast-plan", action="store_true", help="Proposed lab comparisons only. No maps or games.")
+    action.add_argument("--reconcile", type=Path, metavar="ARCHIVES", help="Compare frozen Task 24 and 25 results.")
     action.add_argument("--engineering", action="store_true",
                         help="Task 28 engineering only. Fresh vs zero also changes planner memory.")
     args = parser.parse_args()
     if args.engineering != (args.root is not None):
         parser.error("Supply --root exactly when using --engineering")
-    if args.contrast_plan:
+    if args.reconcile is not None:
+        result = reconcile(args.reconcile)
+    elif args.contrast_plan:
         result = contrast_plan()
     elif args.historical:
         result = historical()
