@@ -1,0 +1,51 @@
+{
+  "details": {
+    "consequential": null,
+    "debug_fixture_sha256": "63b94d9c60abd34748a09ab77725b24f577808da938c7377a06344544371d271",
+    "diagnostic_delta": {
+      "v1": "fb7ef86cf39955a99f86115589489b367517fdd219334b8cb5f12b8391d12003",
+      "v2": "c63ebf4956a3373d187e946236f1bc2616ef8841d31b26be096ec066f072f211"
+    },
+    "first": 4,
+    "gate": "move_to_endpoint",
+    "native_first": {
+      "action": {
+        "to": [
+          5,
+          9
+        ],
+        "type": "move",
+        "unit": 3
+      },
+      "arm": "M",
+      "decision": 2,
+      "order_offset": 0,
+      "plan": null,
+      "seat": 1,
+      "sequence": 1,
+      "status": "native_first_log",
+      "turn": 1
+    },
+    "native_order_prefix": 7,
+    "next_order_board_changed": false,
+    "next_order_changed": true,
+    "next_turn_board_changed": false,
+    "next_turn_changed": true,
+    "step": 4,
+    "terminal_board_changed": false,
+    "terminal_changed": false,
+    "terminal_log_changed": true
+  },
+  "ledger": "8271789efdb59a8dea50f87d5d5008e919aa559b9141621a96a6c0cab29a1199",
+  "log": "7611c0a3e88742d72d402965c7308b70cc00ffe12eaae42de78d9b84f75bc349",
+  "source": {
+    "cargo_lock": "0b1bc3e6c752de995b5b8ca148b36212384709ad4aa48a4164c3fc770dd13e42",
+    "dirty": "",
+    "gitlink": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+    "head": "a14ebc190c02feea6e7e674368326556916181bf",
+    "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+    "simulator": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+    "simulator_dirty": "",
+    "simulator_lock": "e69430762a4ef3fa82e44ff2776d64d420bdd3d7d9caa9f3ff7dbefc1632e57b"
+  }
+}
