@@ -229,9 +229,7 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
     monkeypatch.setattr(c, "run_spec", lambda *a, **kw: dict(build={"rules_fingerprint":"test"}))
     monkeypatch.setattr(c, "shards", lambda path: iter(rows))
     monkeypatch.setattr(c, "common", lambda *a: {})
-    monkeypatch.setattr(c, "inspect_m", lambda *a: dict(gate="unknown", terminal_changed=False,
-                                                        next_order_changed=False, next_turn_changed=False,
-                                                        terminal_board_changed=False))
+    monkeypatch.setattr(c, "inspect_m", lambda *a: dict(gate="unknown", **c.compare_branch({}, False)))
     result = c.report(root)
     assert result["reference_gate"] == "HOLD" and result["blockers"] == 1
     matrix = c.read(dest / "matrix.json")
@@ -241,3 +239,17 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
     assert "unknown_boundary" in (dest / "report.md").read_text()
     with pytest.raises(ValueError):
         c.report(root)
+
+
+def test_intervention_reports_log_only_changes_and_absent_comparisons_separately():
+    a = dict(game="a", log="a", log_len=1, fog_memory="f", without_notes="v")
+    b = dict(a, log="other", log_len=2, notes="other")
+    data = dict(state=(a, b), summary=({}, {}), next_order=({"state": a}, {"state": b}),
+                next_turn=({"state": a}, {"state": b}))
+    diff = c.compare_branch(data, True)
+    assert diff["terminal_log_changed"] and diff["next_order_changed"]
+    assert not diff["terminal_board_changed"] and not diff["next_turn_board_changed"]
+    assert not diff["next_order_board_changed"] and not diff["terminal_changed"]
+    b["fog_memory"] = "changed"
+    assert c.compare_branch(data, True)["next_turn_board_changed"]
+    assert all(v is None for v in c.compare_branch({}, False).values())

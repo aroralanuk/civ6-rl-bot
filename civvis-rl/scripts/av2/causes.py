@@ -368,7 +368,8 @@ def run_spec(path, run, variant, split, *, inputs=None, protocol=None):
             and spec["split_sha256"] == split and spec["inputs_sha256"] == (inputs or {})
             and (protocol is None or spec["protocol_sha256"] == protocol)
             and re.fullmatch("[a-f0-9]{64}", spec["protocol_sha256"])
-            and spec["build_sha256"] == digest(build) and spec["design_sha256"] == digest(d) == DESIGNS[variant]
+            and digest(spec) == run and spec["build_sha256"] == digest(build)
+            and spec["design_sha256"] == digest(d) == DESIGNS[variant]
             and spec["seed_plan_sha256"] == digest([PANEL, "C", [False, True], d["config"]])
             and spec["executor_sha256"] == digest([build["repo_commit"], d["executor"], d["settings"]]),
             "wrong, stale or mixed run")
@@ -549,6 +550,26 @@ def frozen_pair(row, expected):
         require(same(row[field], expected[field]), f"Task 16 drift in {field} for {row.get('key')}")
 
 
+def compare_branch(data, activated):
+    """Log drift, board fingerprints and terminal summaries answer distinct questions."""
+    def board(a, b):
+        return any(a[k] != b[k] for k in ("game", "fog_memory", "without_notes"))
+
+    result = dict.fromkeys(("terminal_changed", "terminal_board_changed", "terminal_log_changed",
+                            "next_order_changed", "next_order_board_changed",
+                            "next_turn_changed", "next_turn_board_changed"))
+    if activated:
+        a, b = data["state"]
+        result["terminal_changed"] = not same(*data["summary"])
+        result["terminal_board_changed"] = board(a, b)
+        result["terminal_log_changed"] = any(a[k] != b[k] for k in ("log", "log_len"))
+        for name in ("next_order", "next_turn"):
+            x, y = data[name]
+            result[name+"_changed"] = not same(x, y)
+            result[name+"_board_changed"] = board(x["state"], y["state"])
+    return result
+
+
 def inspect_m(row, events):
     counts = check_m(row)
     requests = {}
@@ -634,10 +655,7 @@ def inspect_m(row, events):
         require(e["before"] == e["after"], "unperturbed replay drift")
         gate = "unknown"
     return dict(first=first, consequential=effect, gate=gate, step=e["parent"],
-                terminal_changed=gate != "unknown" and not same(*data["summary"]),
-                next_order_changed=gate != "unknown" and not same(*data["next_order"]),
-                next_turn_changed=gate != "unknown" and not same(*data["next_turn"]),
-                terminal_board_changed=gate != "unknown" and not stable(*data["state"]),
+                **compare_branch(data, gate != "unknown"),
                 native_order_prefix=prefix, native_first=next((location(x) for x in events if x["status"].startswith("native_")), None))
 
 
@@ -710,12 +728,14 @@ def report_text(matrix):
                    "At most one eligible request is changed per case. A movement endpoint bundles "
                    "admission and enumeration. Unknown means no eligible switch. Counts of changed "
                    "summaries are paired observations, without an assumed effect on later orders.", "",
-                   "| Mode | Gate | Cases | Next order changed | Next turn changed | Terminal summary changed |",
-                   "|---|---|---:|---:|---:|---:|"])
+                   "| Mode | Gate | Cases | Next order changed | Next turn board changed | Terminal log changed | "
+                   "Terminal board changed | Terminal summary changed |",
+                   "|---|---|---:|---:|---:|---:|---:|---:|"])
     for label, c in matrix["modes"].items():
         for name, n in sorted(totals(c, "branches.").items()):
             counts = [str(c[part+"."+name]) if name != "unknown" else "—"
-                      for part in ("next_order_changed", "next_turn_changed", "terminal_changes")]
+                      for part in ("next_order_changed", "next_turn_board_changed", "terminal_log_changed",
+                                   "terminal_board_changed", "terminal_changed")]
             result.append(f"| {label} | {name} | {n} | " + " | ".join(counts) + " |")
     result.extend(["", "## Attack dependencies", "",
                    "The producer records the birth of the requested actor along the projected plan. "
@@ -789,9 +809,9 @@ def report(root, witness=None):
                          refusals=len(cov["refusals"]), legacy_progress=cov["move_to_progress"],
                          overflows=arm["overflows"], caps=arm["caps"])
                 c["branches."+result["gate"]] += 1
-                c["terminal_changes."+result["gate"]] += int(result["terminal_changed"])
-                for scope in ("next_order_changed", "next_turn_changed", "terminal_board_changed"):
-                    c[scope+"."+result["gate"]] += int(result[scope])
+                for scope, changed in result.items():
+                    if scope.endswith("_changed") and changed is not None:
+                        c[scope+"."+result["gate"]] += int(changed)
                 for name in ("requested", "covered", "produce"):
                     c.update({name+"."+item:n for item, n in cov[name].items()})
                 for v, ref in records[k].items():
