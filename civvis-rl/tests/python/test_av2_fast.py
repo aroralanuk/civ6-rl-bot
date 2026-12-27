@@ -97,10 +97,10 @@ def test_controls_include_the_offline_terminal_audit(doc):
 
 
 @pytest.mark.parametrize("doc", [roster(task=29), roster([29],30)])
-def test_intervention_slot_covers_both_rust_integrations_and_purchase_witnesses(doc):
+def test_intervention_slot_covers_replay_and_purchase_witnesses(doc):
     checks, _ = fast.plan(doc, False)
     assert [argv for task, argv in checks if task == 29] == [
-        fast.rust_test("interventions"), fast.rust_test("contrasts"),
+        fast.rust_test("interventions"), fast.rust_test("contrasts"), fast.rust_test("replay"),
         fast.python_test("interventions"), fast.python_test("faith"), fast.python_test("purchase_opening"),
         fast.python_test("trajectories"),
     ]

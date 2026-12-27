@@ -48,7 +48,9 @@ CHECKS = {
          python_test("reference_effects")],
     27: [rust_test("causes"), python_test("causes")],
     28: [rust_test("executor")],
-    29: [rust_test("interventions"), rust_test("contrasts"),
+    # av2_replay constructs one engineering board on 100123. The other
+    # two Task 29 Rust targets are pure contract checks.
+    29: [rust_test("interventions"), rust_test("contrasts"), rust_test("replay"),
          python_test("interventions"), python_test("faith"), python_test("purchase_opening"),
          python_test("trajectories")],
     30: [domain("profile")],
