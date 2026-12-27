@@ -300,18 +300,136 @@ def test_groups_consume_one_stream_without_reordering_or_discarding_suffixes():
 def test_step_join_and_ancestry_reject_future_unobserved_and_inconsistent_sources():
     r = dict(step=5, root=dict(step=2), links={"birth": dict(step=4, parent=2)},
              ancestors=[dict(step=4, parent=2), dict(step=2, parent=None)], decisions=[],
-             flags=["missing"], first=True, consequential=False, primary="missing", kind="attack",
+             flags=["missing", "declined", "view_unlisted", "real_unlisted"], first=True,
+             consequential=False, primary="missing", kind="attack", legacy_covered=False,
              choices=[], tensor_sha256="f"*64, prior=None, local=None, prior_auto=None)
+    probe = dict(rank=None, error=None, movement=None)
     e = dict(plan=0, order_offset=0, parent=4, decision=0, index=None, prefix_len=2,
+             full_rank=None, source="proposal", origin="reconstructed", refused=None, error=None,
              action=dict(type="attack"), resources=[
-                 dict(field="clone_apply", before=None, after=dict(real={}, view={})),
+                 dict(field="clone_apply", before=None, after=dict(real=probe, view=probe)),
                  dict(field="request", before=None, after=r)])
     c.request_join(e, r, c.fields(e), 2)
+    with pytest.raises(ValueError):
+        c.request_join(e, r, {"clone_apply": (None, dict(real={}, view={}))}, 2)
     for bad in (dict(ancestors=[]), dict(ancestors=[dict(step=4, parent=5)]),
                 dict(links={"birth": dict(step=6)}), dict(root=dict(step=1)), dict(prior=5),
                 dict(prior_auto=dict(step=8)), dict(choices=[[1, e["action"], None]], decisions=[])):
         with pytest.raises(ValueError):
             c.request_join(e, dict(r, **bad), c.fields(e), 2)
+
+
+def synthetic_case():
+    """Two retained orders and a tail, with real reader joins and no game calls."""
+    state = dict(game="fnv1a64:"+"a"*16, log="fnv1a64:"+"b"*16, log_len=2,
+                 visible="1"*64, notes="2"*64, without_notes="3"*64, fog_memory="4"*64)
+    row = dict(key=dict(seat=0), coverage=dict(
+        requested={"move_to":1, "found_city":1, "end_turn":1},
+        covered={"move_to":1, "found_city":1}, refusals=[], produce={}, decisions=2,
+        turns=1, capture_fallbacks=0, move_to_progress=1),
+        native_detail=dict(counters={"successful_orders":2}),
+        ttm_detail=dict(replans=0, branching=[[3,2]], counters={
+            "attribution_diagnostics":2, "aligned_orders":2, "successful_orders":2,
+            "requested":3, "exact_applied":1, "skipped_exact":2, "effect":1, "turns":1,
+            "applied_kind.found_city":1, "expansion_arrivals":1, "expansion_requests":1,
+            "expansion_steps":1, "pre_advance_arrivals":1, "four_checks":2, "post_treatment":2,
+            "first_game.unlisted":1, "first_turn.unlisted":1,
+        }))
+    counts = row["ttm_detail"]["counters"]
+    events = []
+    def resource(name, after, before=None):
+        return dict(field=name, before=before, after=after)
+    for i, (action, primary, flags) in enumerate([
+        (dict(type="move_to", unit=3, to=[5,9]), "unlisted",
+         ["view_unlisted","real_unlisted","expansion","substituted"]),
+        (dict(type="found_city", unit=3), "exact", ["post_treatment","prior_divergence"]),
+        (dict(type="end_turn"), "advanced", ["declined","prior_divergence","post_treatment","unknown_consequence"])
+    ]):
+        kind = action["type"]
+        first, advanced = i == 0, i == 2
+        flags = flags + [primary]
+        for label in ["primary."+primary, f"kind.{kind}.{primary}", *("flag."+f for f in flags)]:
+            counts[label] = counts.get(label, 0) + 1
+        root = dict(step=i+1, turn=1, action=action, root=i+1, parent=None, primary=primary,
+                    kind=kind, offset=i, decision=i, executed=i == 1, known=True, inputs={})
+        choice = dict(action, type="move") if first else action
+        r = dict(root=root, step=i+1, kind=kind, primary=primary, flags=flags, first=first,
+                 turn_first=first, consequential=False, links={}, ancestors=[], aligned_prefix=not advanced,
+                 choices=[] if advanced else [[1,choice,None]], decisions=[] if advanced else [[i+1,i,3]],
+                 prior=None if first else 1, local=None if first else 1, prior_auto=None,
+                 reconstructed=True, legacy_covered=not advanced, pre_advance_arrival=first,
+                 tensor_sha256=None if advanced else "1"*64)
+        resources = [resource("request", r), resource("state",state,state)]
+        if not advanced:
+            movement = dict(moved=True,advanced=True,arrived=True,to=[5,9],**{"from":[4,9]})
+            probe = dict(rank=None if first else 3, error=None, movement=movement if first else None)
+            resources.append(resource("clone_apply",dict(real=probe,view=probe)))
+        if first:
+            options = dict(count=3, prefix="a"*64, orders_left=63)
+            resources += [resource("survival",dict(consequential=False, options=False, material=False,
+                                                  termination=False, automatic_end=None)),
+                          resource("projected_vs_actual",state,state), resource("reachable",options,options)]
+        events.append(dict(status="request", seat=0, turn=1, plan=0, decision=i, action=action, order_offset=i,
+                           source="proposal" if advanced else "learner_attempt",
+                           origin="reconstructed" if advanced else "observed", parent=None, error=None,
+                           index=None if advanced else 1, full_rank=1 if i==1 else None,
+                           prefix_len=0 if advanced else 3, refused=None if advanced else False, resources=resources))
+    events.extend([dict(status="unknown_counterfactual", before=state, after=state, parent=None,
+                        resources=[resource("state",state,state)]),
+                   dict(status="terminal", resources=[resource("first",None,1),
+                       resource("aligned",2,2), resource("state",state,state)])])
+    return row,events
+
+
+@pytest.mark.parametrize("mutation", [
+    "decision", "producer", "probe", "origin", "seat", "refused", "typed", "step", "lower_bound",
+    "survival", "options", "last_error", "reachability", "plan_local", "cutoff",
+])
+def test_retained_steps_do_not_contradict_one_another_or_their_totals(mutation):
+    row, events = synthetic_case()
+    assert c.inspect_m(row, events)["first"] == 1
+    counts = row["ttm_detail"]["counters"]
+    move, found, end = events[:3]
+    data = c.fields(move)
+    r = data["request"][1]
+    p = c.fields(found)["request"][1]
+    if mutation == "decision":
+        found["decision"] = p["root"]["decision"] = p["decisions"][0][1] = 0
+    if mutation == "producer":
+        bad = dict(r["root"], action=dict(type="buy", currency="faith"),kind="buy")
+        p.update(links=dict(birth=bad), root=bad, ancestors=[bad])
+        found["parent"] = 1
+    if mutation == "probe":
+        data["clone_apply"][1]["real"] = {}
+    if mutation == "origin":
+        end["origin"] = "observed"
+    if mutation == "seat":
+        found["seat"] = 1
+    if mutation == "refused":
+        move["refused"] = True
+    if mutation == "typed":
+        move["action"]["type"] = "attack"
+    if mutation == "step":
+        p["choices"][0][0] = 2
+    if mutation == "lower_bound":
+        counts["flag.prior_divergence"] = 1
+    if mutation == "survival":
+        data["survival"][1]["consequential"] = r["consequential"] = True
+        counts["consequential_game.unlisted"] = 1
+        events[-1]["resources"][0]["after"] = 1
+    if mutation == "options":
+        data["reachable"][1]["orders_left"] = 64
+        move["resources"][-1]["before"] = dict(data["reachable"][1],orders_left=63)
+    if mutation == "last_error":
+        move["error"] = "false refusal"
+    if mutation == "reachability":
+        move["resources"].pop()
+    if mutation == "plan_local":
+        p["local"] = None
+    if mutation == "cutoff":
+        data["survival"][1]["automatic_end"] = 15
+    with pytest.raises(ValueError):
+        c.inspect_m(row, events)
 
 
 def test_historical_numerator_excludes_ended_past_k_and_refused_melee():

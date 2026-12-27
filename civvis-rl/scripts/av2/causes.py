@@ -614,21 +614,191 @@ def request_join(e, r, data, decisions):
                 and (i > 0 or source in links), "out-of-order ancestry")
         previous, parent = parent, source.get("parent")
     require(parent is None and previous == r["root"]["step"], "detached root")
+    chosen, flags = r["choices"], set(r["flags"])
+    error = chosen[-1][2] if chosen else None
+    expansion = "expansion" in flags
+    require(e["action"]["type"] == r["kind"]
+            and e["origin"] == ("observed" if chosen else "reconstructed")
+            and e["source"] == ("learner_attempt" if chosen else "proposal")
+            and same(e["error"], error) and same(e["refused"], error is not None if chosen else None)
+            and ("refusal" in flags) == (error is not None)
+            and ("declined" in flags) == (not chosen)
+            and (r["kind"] == "move_to" and bool(chosen)) == expansion
+            and (expansion or (len(chosen) <= 1 and same(r["legacy_covered"], bool(chosen) and error is None)))
+            and (not chosen or expansion or e["index"] == e["full_rank"]), "detached request origin or outcome")
     require((e["index"] is None) == (not r["choices"])
             and len(r["choices"]) == len(r["decisions"])
             and (not r["choices"] or r["choices"][0][0] == e["index"])
             and ("advanced" in r["flags"]) == (e["prefix_len"] == 0), "unobserved learner selection")
     last = step - 1
     for i, ((idx, action, error), (s, decision, count)) in enumerate(zip(r["choices"], r["decisions"], strict=True)):
-        require(uint(idx) and idx < count <= 512 and last < s and decision == e["decision"] + i < decisions
+        require(all(uint(n) for n in (idx, count, s, decision))
+                and idx < count <= 512 and last < s and decision == e["decision"] + i < decisions
                 and (i or (s == step and count == e["prefix_len"]))
-                and (error is None or i == len(r["choices"])-1)
-                and (same(action, e["action"]) or "expansion" in r["flags"] and action["type"] == "move"
-                     and action["unit"] == e["action"]["unit"]), "unbound expansion decision")
+                and (error is None or isinstance(error, str) and error and i == len(chosen)-1)
+                and (action["type"] == "move" and action["unit"] == e["action"]["unit"]
+                     if expansion else same(action, e["action"])), "unbound expansion decision")
         last = s
-    if "advanced" not in r["flags"]:
-        require(set(data["clone_apply"][1]) == {"real", "view"}
-                and re.fullmatch("[0-9a-f]{64}", r["tensor_sha256"]), "missing offline checks")
+    if "advanced" in flags:
+        require(not chosen and "clone_apply" not in data, "tail reclassified as observed")
+        return
+    probes = data.get("clone_apply", (None, {}))[1]
+    require(set(probes) == {"real", "view"} and re.fullmatch("[0-9a-f]{64}", r["tensor_sha256"]),
+            "missing offline checks")
+    for side, p in probes.items():
+        unavailable = "authority_unavailable" if side == "real" else "view_unavailable"
+        require(set(p) == {"error", "rank", "movement"} and (p["rank"] is None or uint(p["rank"]))
+                and (p["error"] is None or isinstance(p["error"], str) and p["error"])
+                and (p["error"] is not None) == (unavailable in flags)
+                and (p["error"] is None and p["rank"] is None) == (side+"_unlisted" in flags),
+                "unbound clone probe")
+        m = p["movement"]
+        if r["kind"] in ("move", "move_to"):
+            require(isinstance(m, dict) and set(m) == {"from", "to", "moved", "advanced", "arrived"}
+                    and all(type(m[k]) is bool for k in ("moved", "advanced", "arrived"))
+                    and m["arrived"] == same(m["to"], e["action"]["to"])
+                    and m["moved"] == (None not in (m["from"],m["to"]) and m["from"] != m["to"])
+                    and (not m["advanced"] or m["moved"]), "invalid clone movement")
+        else:
+            require(m is None, "unexpected clone movement")
+    if chosen and not expansion:
+        require(same(probes["real"]["error"], e["error"]), "clone disagrees with refusal")
+
+
+def survival(e, r, data, current):
+    """Recompute the effect predicate from the paired immediate boundaries."""
+    flags = set(r["flags"])
+    difference = not r["legacy_covered"] or bool({"expansion", "partial", "id_collision"} & flags)
+    known = difference and r["aligned_prefix"] and r["reconstructed"]
+    require(all(type(r[k]) is bool for k in ("aligned_prefix", "reconstructed", "legacy_covered",
+                                             "first", "turn_first", "consequential"))
+            and known == ("survival" in data) == ("projected_vs_actual" in data)
+            and ("unknown_consequence" in flags) == (difference and not known),
+            "unsupported comparison boundary")
+    if not known:
+        require("reachable" not in data, "options without matched projection")
+        return difference, False
+    s = data["survival"][1]
+    left, right = data["projected_vs_actual"]
+    for value in (left, right):
+        validate_state(value)
+    require(all(type(s.get(k)) is bool for k in ("material", "options", "termination", "consequential")),
+            "invalid survival evidence")
+    if current:
+        cutoff = s["automatic_end"]
+        prior = r["prior_auto"]
+        require(("advanced" in flags) == (cutoff is not None) and
+                (same(right, data["state"][1]) if cutoff is None else
+                 uint(cutoff) and prior and cutoff == prior["step"] and prior["turn"] == e["turn"]
+                 and prior["action"] == {"type":"end_turn"} and prior["error"] is None),
+                "disconnected automatic end")
+        options = cutoff is None and not s["termination"] and r["kind"] != "end_turn"
+        require(options == ("reachable" in data), "missing or detached menu comparison")
+        if options:
+            for view in data["reachable"]:
+                require(set(view) == {"count", "prefix", "orders_left"} and uint(view["count"])
+                        and view["count"] <= 512 and uint(view["orders_left"]) and view["orders_left"] <= 64
+                        and re.fullmatch("[a-f0-9]{64}", view["prefix"]), "unbound option digest")
+        require(s["options"] == (options and not same(*data["reachable"])), "wrong reachable options")
+    consequence = s["material"] or s["options"] or s["termination"] or left["fog_memory"] != right["fog_memory"]
+    require(consequence == s["consequential"], "unsupported consequential divergence")
+    return difference, consequence
+
+
+def check_samples(row, events, counts):
+    """A sparse stream may omit producers. Every retained description must agree."""
+    retained, descriptions, choices = {}, {}, {}
+    sampled, refusals, branching = Counter(), Counter(), Counter()
+    first = effect = None
+    local = {}
+    current = counts["attribution_diagnostics"] == 2
+
+    def keep(step, **record):
+        require(uint(step) and step > 0 and step not in retained, "duplicate source step")
+        retained[step] = record
+
+    def selected(step, decision, count, action, error, turn):
+        require(step not in choices and uint(decision) and decision < row["coverage"]["decisions"],
+                "duplicate or out of range selection")
+        choices[step] = decision
+        branching[count] += 1
+        if error is not None:
+            refusals[compact([turn, action], sort=True)] += 1
+
+    for e in events:
+        status = e["status"]
+        data = fields(e)
+        if status in ("synthetic_ends", "capture_fallbacks", "cap_end", "auto_single", "dead_end", "autopilot"):
+            step = data["step"][1]
+            keep(step, turn=e["turn"], action=e["action"], source=status)
+            if status in ("synthetic_ends", "capture_fallbacks"):
+                require(e["index"] == 0 and e["refused"] is False and e["error"] is None
+                        and e["source"] == "fallback" and e["seat"] == row["key"]["seat"], "invalid fallback")
+                selected(step, e["decision"], e["prefix_len"], e["action"], None, e["turn"])
+            continue
+        if status != "request":
+            continue
+        r = data["request"][1]
+        step, primary, flags, kind = r["step"], r["primary"], set(r["flags"]), r["kind"]
+        difference, survived = survival(e, r, data, current)
+        require(e["seat"] == row["key"]["seat"] and r["prior"] == first
+                and r["first"] == (first is None and difference)
+                and r["consequential"] == (effect is None and survived)
+                and ("prior_divergence" in flags) == (first is not None)
+                and ("post_treatment" in flags) == (r["local"] is not None), "incorrect break order")
+        if r["first"]:
+            first = step
+        if r["consequential"]:
+            effect = step
+        # The first difference of an individual turn need not have been sampled.
+        start = local.get(e["plan"], r["local"])
+        require(r["local"] == start and r["turn_first"] == (start is None and difference),
+                "inconsistent turn attribution")
+        if difference:
+            local[e["plan"]] = start or step
+        exact = bool(r["choices"]) and "expansion" not in flags
+        keep(step, turn=e["turn"], action=e["action"], decision=e["decision"], offset=e["order_offset"],
+             kind=kind, primary=primary, executed=exact and e["error"] is None,
+             known=r["reconstructed"], parent=e["parent"], root=r["root"]["step"],
+             inputs={k: v and v["step"] for k, v in r["links"].items()})
+        for source in [r["root"], r["prior_auto"], *r["links"].values(), *r["ancestors"]]:
+            if source is not None:
+                require(same(descriptions.setdefault(source["step"], source), source),
+                        "conflicting source descriptions")
+        for i, ((_, action, error), (sub, decision, size)) in enumerate(zip(r["choices"], r["decisions"], strict=True)):
+            selected(sub, decision, size, action, error, e["turn"])
+            if i:
+                keep(sub, turn=e["turn"], action=action, parent=step, source="expansion", root=r["root"]["step"])
+        sampled["kind."+kind+"."+primary] += 1
+        sampled.update("flag."+flag for flag in flags)
+        if exact and current:
+            sampled[("applied_kind." if e["error"] is None else "refused_kind.") + kind] += 1
+        if "expansion" in flags:
+            moved = len(r["choices"]) > int(e["refused"])
+            require(not (r["legacy_covered"] or r["pre_advance_arrival"]) or moved,
+                    "arrival without movement")
+            sampled["expansion_steps"] += len(r["choices"])
+            sampled["expansion_refusals"] += int(e["refused"])
+            sampled["expansion_arrivals"] += int(r["legacy_covered"])
+            sampled["pre_advance_arrivals"] += int(r["pre_advance_arrival"])
+            sampled["partial_expansions"] += int(moved and not r["legacy_covered"])
+        if kind == "produce" and "advanced" not in flags:
+            prod = data["production"][1]
+            sampled[f"production.cross.{prod['family']}.{prod['real']}.{prod['view']}.{primary}"] += 1
+            sampled[f"production.changes.{prod['prior_changes']}"] += 1
+        if current and kind == "attack" and not r["legacy_covered"]:
+            sampled["attack.cutoff_unowned"] += int("cutoff_unowned" in flags)
+            sampled["attack.historical_missing"] += int(not exact and not {"advanced","overflow"} & flags
+                                                        and bool({"missing","wrong_owner"} & flags))
+    for step, desc in descriptions.items():
+        if step in retained:
+            require(all(k in desc and same(desc[k], v) for k, v in retained[step].items()),
+                    "producer contradicts retained action")
+    ordered = [choices[step] for step in sorted(choices)]
+    require(ordered == sorted(set(ordered)), "learner decision repeated or reordered")
+    recorded = Counter(compact(item, sort=True) for item in row["coverage"]["refusals"])
+    require(not (refusals - recorded) and not (sampled - counts)
+            and not (branching - Counter(dict(row["ttm_detail"]["branching"]))), "sample exceeds totals")
 
 
 def hypothesis(fog):
@@ -720,6 +890,7 @@ def inspect_m(row, events):
             and bool(first) == bool(sum(totals(counts, "first_game.").values()))
             and bool(effect) == bool(sum(totals(counts, "consequential_game.").values())),
             "detached first witness")
+    check_samples(row, events, counts)
     e = switches[0]
     data = fields(e)
     require(data["state"][0] == fields(events[-1])["state"][1], "detached counterfactual terminal")
