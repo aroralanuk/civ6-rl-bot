@@ -38,7 +38,7 @@ struct Variant {
     mask_refused: bool,
     // A missing bound is a malformed entry. Only explicit null disables it.
     #[serde(deserialize_with = "Deserialize::deserialize")]
-    k: Option<usize>,
+    k: Option<u32>,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     cap: Option<u32>,
     #[serde(deserialize_with = "enum_name")]
@@ -131,7 +131,8 @@ impl MenuControl {
             seats: vec![SeatKind::Learner, opp, SeatKind::Basic],
             max_turns,
             opponents_fog_honest: true,
-            k_max: self.0.k.unwrap_or(usize::MAX),
+            // Keep the serialized scalar bound identical on 32- and 64-bit hosts.
+            k_max: self.0.k.unwrap_or(u32::MAX) as usize,
             order_cap: self.0.cap.unwrap_or(u32::MAX),
             max_decisions: 0,
             ..EnvConfig::micro_duel()
@@ -275,7 +276,9 @@ mod tests {
                     let cfg = control.template(SeatKind::Basic).unwrap();
                     assert_eq!(
                         cfg.k_max,
-                        variant["k"].as_u64().map_or(usize::MAX, |k| k as usize)
+                        variant["k"]
+                            .as_u64()
+                            .map_or(u32::MAX as usize, |k| k as usize)
                     );
                     assert_eq!(
                         cfg.order_cap,
@@ -351,7 +354,7 @@ mod tests {
 
     #[test]
     fn templates_keep_the_registered_fog_panels_and_scalar_bounds() {
-        for (name, k_max, order_cap) in [("F", usize::MAX, u32::MAX), ("M", 512, 64)] {
+        for (name, k_max, order_cap) in [("F", u32::MAX as usize, u32::MAX), ("M", 512, 64)] {
             let control = parse(&baseline(name));
             assert_eq!(control.settings(), Settings::legacy());
             for (opp, max_turns) in [(SeatKind::Basic, 250), (SeatKind::Random, 100)] {

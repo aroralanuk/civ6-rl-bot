@@ -3,14 +3,12 @@
 //! configuration. contrast_sha256 identifies the complete Python draft.
 use std::collections::BTreeMap;
 
-use civvis_domination::encoder::DominationEncoder;
 use civvis_env::config::{EnvConfig, SeatKind};
 use civvis_env::manifest;
-use civvis_env::plugin::Encoder;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::executor::Settings;
+use super::interventions::menu::MenuControl;
 use super::protocol::{digest, sha256, Design, Study, PIN};
 use super::Result;
 
@@ -31,50 +29,40 @@ fn design(panel: &Panel, name: &str, treatment: &Value, hash: &str) -> Result<De
     let profile = treatment["profile"]
         .as_str()
         .ok_or("missing control profile")?;
-    let native = profile == "U";
-    let mut cfg = EnvConfig {
-        seats: vec![
-            if native {
-                SeatKind::Advanced
-            } else {
-                SeatKind::Learner
-            },
-            panel.opp,
-            SeatKind::Basic,
-        ],
-        max_turns: panel.max_turns,
-        opponents_fog_honest: true,
-        max_decisions: 0,
-        ..EnvConfig::micro_duel()
-    };
     let mut settings = BTreeMap::from([
         ("contrast_sha256".to_string(), json!(hash)),
         ("treatment".to_string(), treatment.clone()),
         ("intervention_diagnostics".to_string(), json!(1)),
     ]);
-    let executor = if native {
-        "U".to_string()
-    } else {
-        // Scalar lab limits only. No vector or tensor may be sized by these
-        // sentinel values. Keep them identical across 32- and 64-bit targets.
-        cfg.order_cap =
-            serde_json::from_value::<Option<u32>>(treatment["cap"].clone())?.unwrap_or(u32::MAX);
-        cfg.k_max = serde_json::from_value::<Option<u32>>(treatment["k"].clone())?
-            .unwrap_or(u32::MAX) as usize;
-        let teacher = Settings {
-            mode: serde_json::from_value(treatment["mode"].clone())?,
-            extra: serde_json::from_value(treatment["extra"].clone())?,
-            fresh_per_turn: serde_json::from_value(treatment["fresh_per_turn"].clone())?,
-        };
-        settings.insert("teacher".into(), json!(teacher));
-        treatment["mode"]
-            .as_str()
-            .ok_or("missing teacher mode")?
-            .to_string()
-    };
-    let (encoder, vocabulary) = match profile {
-        "M" => ("DominationEncoder", DominationEncoder.cand_vocab().to_vec()),
-        "F" | "U" => ("none", Vec::new()),
+    let (cfg, executor, encoder, vocabulary) = match profile {
+        "U" => {
+            let cfg = EnvConfig {
+                seats: vec![SeatKind::Advanced, panel.opp, SeatKind::Basic],
+                max_turns: panel.max_turns,
+                opponents_fog_honest: true,
+                ..EnvConfig::micro_duel()
+            };
+            (cfg, "U".to_string(), "none", Vec::new())
+        }
+        "F" | "M" => {
+            // The same typed control defines both the hashed design and the
+            // runtime menu. An unsliced scalar bound is never a tensor size.
+            let control: MenuControl = serde_json::from_value(treatment.clone())?;
+            let cfg = control.template(panel.opp)?;
+            let teacher = json!(control.settings());
+            let mode = teacher["mode"]
+                .as_str()
+                .ok_or("missing teacher mode")?
+                .to_owned();
+            settings.insert("teacher".into(), teacher);
+            let encoder = if profile == "M" {
+                "DominationEncoder"
+            } else {
+                "none"
+            };
+            let vocabulary = control.profile().encoder.cand_vocab().to_vec();
+            (cfg, mode, encoder, vocabulary)
+        }
         _ => return Err("unsupported control profile".into()),
     };
     Ok(Design {

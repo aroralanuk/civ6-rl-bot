@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use civvis_env::config::SeatKind::{Advanced, Basic, Learner, Random};
 use civvis_ttm::lab::contrasts;
+use civvis_ttm::lab::interventions::menu::MenuControl;
 use civvis_ttm::lab::protocol::{digest, BuildStamp, Study};
 use civvis_ttm::lab::runner::{fixture, Inputs, Plan, Protocol};
 use serde_json::{json, Value};
@@ -46,8 +47,25 @@ fn every_template_resolves_the_same_ordered_cases_as_the_python_reducer() {
         let opp = spec.design.config.seats[1];
         let label = if opp == Basic { "Basic" } else { "Random" };
         assert_eq!(expected[label], digest(&keys).unwrap());
+        let control = (spec.design.profile != "U").then(|| {
+            let treatment = &spec.design.settings["treatment"];
+            let control = serde_json::from_value::<MenuControl>(treatment.clone()).unwrap();
+            assert_eq!(control.template(opp).unwrap(), spec.design.config);
+            assert_eq!(json!(control.settings()), spec.design.settings["teacher"]);
+            let profile = control.profile();
+            assert!(profile.menu.wants_view());
+            assert_eq!(json!(profile.menu.auto_single()), treatment["auto_single"]);
+            assert_eq!(
+                profile.encoder.cand_vocab(),
+                spec.design.vocabulary.as_slice()
+            );
+            control
+        });
         for key in &keys {
             let cfg = key.config(&spec.design).unwrap();
+            if let Some(control) = control {
+                assert_eq!(control.config(key).unwrap(), cfg);
+            }
             assert_eq!(cfg.seats[key.seat], spec.design.config.seats[0]);
             assert_eq!(cfg.seats[1 - key.seat], opp);
             assert_eq!(cfg.opponent_seed_salt, key.opponent_seed_salt);
