@@ -219,6 +219,61 @@ fn teacher_round_trip(initial: &Game, seat: usize) -> Value {
         "log":format!("{:016x}",end.log),"game":format!("{:016x}",end.game)})
 }
 
+/// Hold funding, city, prefix length and purchase tuple fixed. A guard
+/// leaving is necessary here but insufficient with a military queue front.
+/// Re-query the decision view on every copy before attempting the same buy.
+fn slot_controls(game: &Game, city: u32, buy: &Action, leave: &Action, quote: f64) {
+    use civvis::game::Item;
+    let initial = game.player_decision_view(0);
+    let research = select(&initial, |a| matches!(a, Action::Research { .. }));
+    let build = select(
+        &initial,
+        |a| matches!(a, Action::Produce { city: id, item: Item::Building { .. } } if *id == city),
+    );
+    let train = select(
+        &initial,
+        |a| matches!(a, Action::Produce { city: id, item: Item::Unit { unit } } if *id == city && *unit == "warrior"),
+    );
+    let start = Fingerprint::of(game, 0);
+    for (blocked_by_queue, production) in [(false, &build), (true, &train)] {
+        for (cleared, second) in [(false, &research), (true, leave)] {
+            let mut branch = game.clone();
+            for order in [production, second] {
+                assert!(branch
+                    .player_decision_view(0)
+                    .legal_actions(0)
+                    .contains(order));
+                branch.apply(0, order).unwrap();
+            }
+            let view = branch.player_decision_view(0);
+            assert_eq!(branch.log.len(), game.log.len() + 2);
+            assert_eq!((view.turn, view.current), (game.turn, 0));
+            assert_eq!(view.players[0].gold, initial.players[0].gold);
+            let Action::Produce { item, .. } = production else {
+                unreachable!()
+            };
+            assert_eq!(view.cities[&city].queue.first(), Some(item));
+            assert_eq!(view.unit_ids_at(view.cities[&city].pos).is_empty(), cleared);
+            let eligible = cleared && !blocked_by_queue;
+            assert_eq!(view.legal_actions(0).contains(buy), eligible);
+            assert_eq!(view.purchase_quote(0, buy), eligible.then_some(quote));
+            let before = Fingerprint::of(&branch, 0);
+            let actual = branch.apply(0, buy);
+            assert_eq!(actual.is_ok(), eligible);
+            if eligible {
+                assert_eq!(branch.players[0].gold, view.players[0].gold - quote);
+                assert_eq!(
+                    branch.player_unit_ids(0).len(),
+                    view.player_unit_ids(0).len() + 1
+                );
+            } else {
+                assert_eq!(Fingerprint::of(&branch, 0), before);
+            }
+        }
+    }
+    assert_eq!(Fingerprint::of(game, 0), start);
+}
+
 // Engineering-only intervention with staged gold. All menu queries for this
 // chain use the current player view. Birth and debit are evaluator checks.
 fn purchase_deployment(game: &Game, city: u32, buy: &Action) {
@@ -240,6 +295,7 @@ fn purchase_deployment(game: &Game, city: u32, buy: &Action) {
     assert!(open.legal_actions(0).contains(buy));
     let cost = open.purchase_quote(0, buy).unwrap();
     assert!(cost > 0. && cost <= open.players[0].gold);
+    slot_controls(game, city, buy, &leave, cost);
     let funds = proposal.players[0].gold;
     proposal.apply(0, buy).unwrap();
     let fresh = proposal.player_decision_view(0);
