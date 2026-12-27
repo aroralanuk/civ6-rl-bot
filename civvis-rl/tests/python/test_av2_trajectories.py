@@ -104,6 +104,36 @@ def test_finite_power_means_survive_a_sum_larger_than_float_range():
     assert power["delta"] == [-1e308, 12.0]
 
 
+def test_power_lead_retains_a_small_difference_between_large_role_deltas():
+    row = outcome(ttm=101)
+    row["native_detail"]["snapshots"][0]["power"] = [0.0, 1.0]
+    row["ttm_detail"]["snapshots"][0]["power"] = [1e16, 1e16]
+    power = trajectories.paired([row])["horizons"][0]["metrics"]["power"]
+    assert power["delta"] == [1e16, 1e16]  # The two rounded values cannot recover the lead.
+    assert power["lead_delta"] == 1.0
+
+
+def test_power_change_rounds_only_after_cancelling_opposite_changes():
+    rows = [outcome(ttm=101), outcome(seat=0, ttm=101)]
+    for row, initial, final in zip(rows, (1.0, 1e16), (1e16, 0.0)):
+        row["native_detail"]["snapshots"][0]["power"] = [initial, 0.0]
+        row["ttm_detail"]["snapshots"][0]["power"] = [final, 0.0]
+    report = trajectories.paired(rows)
+    power = report["horizons"][0]["metrics"]["power"]
+    assert power["delta"] == [-0.5, 0.0] and power["lead_delta"] == -0.5
+    assert json.loads(json.dumps(report, allow_nan=False)) == trajectories.paired(rows[::-1])
+
+
+def test_individual_power_leads_can_overflow_with_a_representable_paired_mean():
+    rows = [outcome(ttm=101), outcome(seat=0, ttm=101)]
+    for row, pair in zip(rows, ([1e308, 0.0], [0.0, 1e308])):
+        row["native_detail"]["snapshots"][0]["power"] = pair
+        row["ttm_detail"]["snapshots"][0]["power"] = pair[::-1]
+    power = trajectories.paired(rows)["horizons"][0]["metrics"]["power"]
+    assert power["native"] == power["ttm"] == [5e307, 5e307]
+    assert power["delta"] == [0.0, 0.0] and power["lead_delta"] == 0.0
+
+
 def test_unrepresentable_power_lead_cannot_emit_infinity():
     row = outcome(ttm=101)
     row["native_detail"]["snapshots"][0]["power"] = [1e308, 0.0]

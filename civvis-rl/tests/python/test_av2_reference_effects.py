@@ -118,6 +118,17 @@ def horizon_rows(arm="F-exact"):
     return rows
 
 
+def test_frozen_reference_v1_retains_its_published_per_pair_power_rounding():
+    rows = horizon_rows()
+    for row in rows:
+        row["native_detail"]["snapshots"][0]["power"] = [0.0, 1.0]
+        row["ttm_detail"]["snapshots"][0]["power"] = [1e16, 1e16]
+    frozen = effects.horizon_cell("F-exact", rows, [row["key"] for row in rows])
+    assert frozen["horizons"][0]["metrics"]["power"]["lead_delta"] == 0.0
+    current = effects.trajectories.paired(rows)
+    assert current["horizons"][0]["metrics"]["power"]["lead_delta"] == 1.0
+
+
 def test_horizons_pair_fixed_roster_and_keep_currencies_separate():
     rows = horizon_rows()
     keys = [r["key"] for r in rows]

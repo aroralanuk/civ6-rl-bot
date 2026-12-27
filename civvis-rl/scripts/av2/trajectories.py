@@ -1,5 +1,6 @@
 """Descriptive fixed-horizon comparisons for matched av2.outcome/1 games."""
 
+from fractions import Fraction
 from statistics import mean
 from sys import float_info
 
@@ -70,31 +71,42 @@ def validate(row):
         _validate_arm(row, arm, limit)
 
 
-def _metric(pairs, field):
+def _metric(pairs, field, *, reference_v1=False):
     native = [n[field] for n, _ in pairs]
     ttm = [t[field] for _, t in pairs]
     # Difference within games before averaging, retaining integer precision
     # for small changes in large scores and cumulative milli-unit debits.
-    deltas = [(t[0] - n[0], t[1] - n[1]) for n, t in zip(native, ttm)]
+    # A finite mean need not have finite intermediate lead changes. Converting
+    # the inputs before subtraction also preserves small changes that cancel
+    # across players or games. The closed reference v1 used float subtraction.
+    def change(after, before):
+        if field == "power" and not reference_v1:
+            return Fraction(after) - Fraction(before)
+        return after - before
+
+    deltas = [(change(t[0], n[0]), change(t[1], n[1])) for n, t in zip(native, ttm)]
 
     def average(values):
-        # statistics.mean avoids overflowing the intermediate float sum.
-        return mean(values) if field == "power" else sum(values) / len(pairs)
+        if field != "power":
+            return sum(values) / len(pairs)
+        value = mean(values)
+        if not -float_info.max <= value <= float_info.max:
+            raise ValueError("unrepresentable power lead delta")
+        return float(value) if isinstance(value, Fraction) else value
 
     def means(values):
         return [average(column) for column in zip(*values)]
 
     lead_delta = average(teacher - opponent for teacher, opponent in deltas)
-    if not -float_info.max <= lead_delta <= float_info.max:
-        raise ValueError(f"unrepresentable {field} lead delta")
     return dict(native=means(native), ttm=means(ttm), delta=means(deltas), lead_delta=lead_delta)
 
 
-def paired(rows):
+def paired(rows, *, reference_v1=False):
     """Reduce one complete matched panel for a single opponent, variant, mode and turn limit.
 
     The caller verifies assignment and completeness. Every mean uses all pairs,
     including terminal carries. At-risk counts describe exposure only.
+    Reserve reference_v1 for reproducing av2.reference-trajectories/1.
     """
     if not isinstance(rows, list) or not rows:
         raise ValueError("expected a nonempty list of matched games")
@@ -106,7 +118,8 @@ def paired(rows):
         risk = dict(native=sum(n["at_risk"] for n, _ in pairs),
                     ttm=sum(t["at_risk"] for _, t in pairs),
                     both=sum(n["at_risk"] and t["at_risk"] for n, t in pairs))
-        horizons.append(dict(horizon=h, at_risk=risk, metrics={f: _metric(pairs, f) for f in _UNITS}))
+        metrics = {f: _metric(pairs, f, reference_v1=reference_v1) for f in _UNITS}
+        horizons.append(dict(horizon=h, at_risk=risk, metrics=metrics))
     return dict(pairs=len(rows), order=["teacher", "opponent"], delta="ttm - native",
                 lead="teacher - opponent", units=_UNITS.copy(), horizons=horizons)
 

@@ -88,7 +88,7 @@ def horizon_cell(arm, rows, keys):
             and all(r["variant"] == r["ttm_detail"]["id"] == arm
                     and r["native_detail"]["id"] == comparator for r in rows),
             "mixed trajectory arms")
-    return dict(trajectories.paired(rows), comparator=comparator,
+    return dict(trajectories.paired(rows, reference_v1=True), comparator=comparator,
                 terminal_milli=trajectories.terminal_milli(rows))
 
 
