@@ -1,0 +1,24 @@
+{
+  "checks": [
+    {
+      "binary_sha256": "e4328a121b0833e7f2485387536c81af9291e40a012cd6c3c1781db7d000b96a",
+      "checked_states": 32,
+      "ledger": "dbf0edb0280e299b35ce3feeca6a88c17fb0bfef644ae2edc10842a683423a1c",
+      "log": "abb9a32fbc3b95598f5832e1bb144dfd8482d6c978de8dfc1f38bc7b2110b13e",
+      "profile": "debug",
+      "revision": "1e7627aad3c78661b058f5d7e1ccd701024ecbea",
+      "starts": 4
+    },
+    {
+      "binary_sha256": "ebb6d75d79993fb10f395a63b5229473cfaae2a23d32beff66c8f12cebb961be",
+      "checked_states": 32,
+      "ledger": "dbf0edb0280e299b35ce3feeca6a88c17fb0bfef644ae2edc10842a683423a1c",
+      "log": "6af38dce0a0788bb1399210e80b1b445d3d16a87a499099576a23e3ec9a94e97",
+      "profile": "release",
+      "revision": "3df55f22964d86faadce517d0db1be0793538f33",
+      "starts": 4
+    }
+  ],
+  "civvis": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "paths_sha256": "964772d7e149d8ff59a712f354150b0c164547f4e3a49304b4ed6c5c43d440e3"
+}
