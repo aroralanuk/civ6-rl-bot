@@ -13,6 +13,7 @@ offline alignment checks only. Matching them does not prove observation equivale
 import argparse
 from collections import Counter
 import csv
+from functools import lru_cache
 from itertools import islice, product
 import json
 from pathlib import Path
@@ -474,6 +475,15 @@ def reconcile(assets):
                 production_conditions=cells, production=panel)
 
 
+@lru_cache(maxsize=36)
+def _comparison_limit(variant, executor):
+    """Only the fixed F/M design can change the evidence reader's width."""
+    settings = contrast_plan()["variants"].get(variant)
+    require(settings and settings["profile"] in ("F", "M") and settings["mode"] == executor,
+            "wrong comparison variant or executor")
+    return settings["k"]
+
+
 def menu(event):
     """Read the exact ordered K-limited pre-step prefix, never the post-state."""
     entries = [r for r in event["resources"] if r["field"] == "offered_prefix"]
@@ -483,8 +493,11 @@ def menu(event):
         return None
     require(len(entries) == 1 and entries[0]["after"] is None, "missing or duplicate offered prefix")
     actions = entries[0]["before"]
+    limit = 512
+    if event.get("key", {}).get("study") == "screen1":
+        limit = _comparison_limit(event.get("comparison_variant"), event["arm"])
     require(isinstance(actions, list) and uint(i) and uint(event["prefix_len"])
-            and i < len(actions) == event["prefix_len"] <= 512
+            and i < len(actions) == event["prefix_len"] and (limit is None or len(actions) <= limit)
             and all(isinstance(a, dict) and isinstance(a.get("type"), str) for a in actions)
             and same(actions[i], event["action"]), "incorrect index or stale menu")
     return actions
@@ -723,7 +736,15 @@ def transcript(case):
     ordered = [e for e in case["events"] if e["arm"] == r["executor"]]
     causes.check_events(r["key"], r["executor"], ordered, executor_report=True)
     choices, reports, automatic = [], {}, []
+    # Variant identity comes only from the audited outcome row. Retain it on
+    # in-memory choices so later prefix and replan comparisons use the same K.
+    comparison = r["key"].get("study") == "screen1"
+    if comparison:
+        _comparison_limit(r["variant"], r["executor"])
     for event in ordered:
+        require("comparison_variant" not in event, "unexpected treatment override")
+        if comparison and event["index"] is not None:
+            event = dict(event, comparison_variant=r["variant"])
         if menu(event) is not None:
             require(event["decision"] == len(choices), "nonsequential choice")
             choices.append(dict(event, automatic_before=automatic))

@@ -863,3 +863,54 @@ def test_paired_executor_arms_and_sibling_treatments_require_same_origin(fault):
         item["row"]["ttm_detail"]["counters"]["unencoded_choices"] = 1
     with pytest.raises(ValueError):
         iv.check_origins(cases)
+
+
+def comparison_trace(variant, width, executor="L"):
+    """Single decision on a fabricated Screen1 key, including the terminal report."""
+    base = completed_turn()
+    row = base["row"]
+    row.update(key=next(iv.screen_keys(range(760100,760112))), executor=executor, variant=variant)
+    row["coverage"]["decisions"] = 1
+    menu = [dict(type="move", unit=i, to=[0,0]) for i in range(width-1)]+[END]
+    terminal, report = base["events"]
+    for n,e in enumerate([terminal,report],1):
+        e.update(arm=executor, key=row["key"], sequence=n, decision=1)
+    first = dict(terminal, **choice(0, END, menu=menu), sequence=0, status="applied", seat=0)
+    base["events"].insert(0,first)
+    return base
+
+
+@pytest.mark.parametrize("name,width", [
+    ("M",512), ("M-k-1024",1024), ("F-k-1024",1024), ("F-k-512",512),
+    ("F",1025), ("M-k-null",1025),
+])
+def test_offered_prefix_uses_the_bound_from_each_treatment(name,width):
+    case = comparison_trace(name,width)
+    actual = iv.transcript(case)
+    peer = iv.transcript(deepcopy(case))
+    assert len(iv.menu(actual[0][0])) == width
+    assert iv.first_split(actual,peer) == {"relation":"matched_choices","decisions":1}
+    shorter = iv.transcript(comparison_trace(name, width-1))
+    assert iv.first_split(actual,shorter)["relation"] == "different_menu"
+
+
+@pytest.mark.parametrize("variant,width,mode", [
+    ("M",513,"L"), ("M-k-1024",1025,"L"), ("F-k-1024",1025,"L"),
+    ("F-k-512",513,"L"), ("U",4,"U"), ("F",4,"R"), ("M-k-null",4,"V"), ("absent",4,"L"),
+])
+def test_comparison_trace_rejects_wrong_menu_or_planner(variant,width,mode):
+    with pytest.raises(ValueError):
+        iv.transcript(comparison_trace(variant,width,mode))
+
+
+def test_untrusted_event_cannot_choose_its_own_width():
+    case = comparison_trace("M",513)
+    case["events"][0].update(comparison_variant="F")
+    with pytest.raises(ValueError):
+        iv.transcript(case)
+    original = comparison_trace("M-k-null",513)
+    original["row"]["key"]["study"] = "engineering"
+    with pytest.raises(ValueError):
+        iv.transcript(original)
+    with pytest.raises(ValueError):
+        iv.menu(original["events"][0])
