@@ -299,6 +299,7 @@ struct Script {
     menus: VecDeque<Vec<Action>>,
     taken: Vec<Action>,
     update: fn(&mut Game, &Action) -> bool,
+    edit_first_success: Option<fn(&mut Game)>,
     extend: fn(&Game, &mut Vec<Action>),
 }
 
@@ -315,6 +316,7 @@ impl Script {
             menus: menus.into(),
             taken: vec![],
             update: apply,
+            edit_first_success: None,
             extend: |_, _| {},
         };
         s.refresh();
@@ -342,6 +344,11 @@ impl Table for Script {
         let action = self.offer().unwrap().menu[selection.index].clone();
         self.taken.push(action.clone());
         let refused = (self.update)(&mut self.game, &action);
+        if !refused {
+            if let Some(edit) = self.edit_first_success.take() {
+                edit(&mut self.game);
+            }
+        }
         let after = View::observe(&self.game, 0);
         if self.game.current == 0 && !self.game.is_finished() {
             self.refresh();
@@ -419,10 +426,44 @@ fn war(mut g: Game) -> (Game, u32, u32) {
     (g, city, enemy)
 }
 
+// The exact same visible perturbations must block both carrying a planner
+// across EndTurn and spending a conditional reserve on a surviving enemy.
+type Edit = fn(&mut Game);
+const ECONOMY: [(&str, Option<Edit>); 7] = [
+    ("unchanged", None),
+    ("gold", Some(|g| g.players[0].gold -= 1.0)),
+    ("research", Some(|g| g.players[0].research_progress += 1.0)),
+    ("civic", Some(|g| g.players[0].civic_progress += 1.0)),
+    ("food", Some(|g| home(g).food += 1.0)),
+    (
+        "paused build",
+        Some(|g| {
+            *home(g)
+                .production_progress
+                .entry("unit:scout".into())
+                .or_default() += 1.0;
+        }),
+    ),
+    (
+        "strategic commitment",
+        Some(|g| {
+            *home(g)
+                .strategic_resource_commitments
+                .entry("unit:swordsman".into())
+                .or_default() += 1.0;
+        }),
+    ),
+];
+
+fn home(g: &mut Game) -> &mut civvis::game::City {
+    let city = g.player_city_ids(0)[0];
+    g.cities.get_mut(&city).unwrap()
+}
+
 fn check_reserve_after_purchase(prediction: &Game, purchased: u32, existing: u32, enemy: u32) {
     // Begin a fresh frame on the post-purchase board, so both attackers
     // already have observed handles. A surviving defender can justify the
-    // reserve, but the simultaneous unexpected debit must cancel it.
+    // reserve only when the rest of the economy is unchanged.
     let target = prediction.units[&enemy].pos;
     let attack = Action::Attack {
         unit: purchased,
@@ -432,26 +473,20 @@ fn check_reserve_after_purchase(prediction: &Game, purchased: u32, existing: u32
         unit: existing,
         target,
     };
-    fn survival<const DEBIT: bool>(game: &mut Game, action: &Action) -> bool {
-        if let Action::Attack { unit, .. } = action {
-            game.units.get_mut(unit).unwrap().attacks_left = 0;
-            if DEBIT {
-                game.players[0].gold -= 1.0;
-            }
-            return false;
-        }
-        apply(game, action)
-    }
-    for debit in [false, true] {
+    let mut unexpected = Vec::new();
+    for (name, edit) in ECONOMY {
         let mut drift = Script::new(
             prediction.clone(),
             vec![vec![attack.clone()], vec![backup.clone(), Action::EndTurn]],
         );
-        drift.update = if debit {
-            survival::<true>
-        } else {
-            survival::<false>
+        drift.update = |game, action| {
+            if let Action::Attack { unit, .. } = action {
+                game.units.get_mut(unit).unwrap().attacks_left = 0;
+                return false;
+            }
+            apply(game, action)
         };
+        drift.edit_first_success = edit;
         let report = teacher(0)
             .observed_turn(&mut drift, |_, _| {
                 Frame::conditional(
@@ -460,17 +495,20 @@ fn check_reserve_after_purchase(prediction: &Game, purchased: u32, existing: u32
                 )
             })
             .unwrap();
-        if debit {
-            assert_eq!(drift.taken, [attack.clone(), Action::EndTurn], "{report:?}");
-        } else {
-            assert_eq!(
-                drift.taken,
-                [attack.clone(), backup.clone(), Action::EndTurn],
-                "{report:?}"
-            );
+        let mut expected = vec![attack.clone()];
+        if edit.is_none() {
+            expected.push(backup.clone());
         }
-        assert_eq!((report.rollbacks, report.cancelled), (1, u64::from(debit)));
+        expected.push(Action::EndTurn);
+        assert_eq!(report.rollbacks, 1, "{name}");
+        if drift.taken != expected || report.cancelled != u64::from(edit.is_some()) {
+            unexpected.push((name, drift.taken, report.cancelled));
+        }
     }
+    assert!(
+        unexpected.is_empty(),
+        "unexpected reserve decisions: {unexpected:?}"
+    );
 }
 
 fn check_faith_intervention(game: &Game, city: u32) {
@@ -848,6 +886,31 @@ fn verify_close(g: &Game) {
         })
         .unwrap();
     }
+
+    // Keep an owned city in view. These changes do not alter the successful
+    // order, current player, turn number or server acknowledgement.
+    let mut settled = g.clone();
+    settle(&mut settled);
+    let mut unexpected = Vec::new();
+    for (name, edit) in ECONOMY {
+        let mut script = Script::new(settled.clone(), vec![vec![Action::EndTurn]]);
+        script.edit_first_success = edit;
+        let report = teacher(0)
+            .observed_turn(&mut script, |_, _| Frame::ordinary([Action::EndTurn]))
+            .unwrap();
+        assert_eq!(script.taken, [Action::EndTurn]);
+        assert_eq!((report.plans, report.synthetic), (1, 0));
+        if report.commits != u64::from(edit.is_none())
+            || report.rollbacks != u64::from(edit.is_some())
+            || (report.ledger[0].status == "exact") != edit.is_none()
+        {
+            unexpected.push((name, report.ledger[0].status.clone(), report.commits));
+        }
+    }
+    assert!(
+        unexpected.is_empty(),
+        "unexpected closing decisions: {unexpected:?}"
+    );
 
     // The same successful log can conceal unlogged writes by take_turn.
     let mut replay = g.clone();
