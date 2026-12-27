@@ -1,0 +1,23 @@
+{
+  "schema": "task29.controls/1",
+  "civvis": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "inventory_sha256": "094ced069ac55f0a78e7989746780184c30a7ca849a37534e102823fbb0d2ebb",
+  "study": "screen1",
+  "panels": [
+    {"opp": "Basic", "max_turns": 250, "replicates": 1},
+    {"opp": "Random", "max_turns": 100, "replicates": 2}
+  ],
+  "remove": ["G", "P", "Q", "Gv", "T", "Bp", "Fm", "Dp", "O"],
+  "menus": {
+    "F": {"automation": false, "auto_single": false, "mask_refused": true, "k": null, "cap": null},
+    "M": {"automation": true, "auto_single": true, "mask_refused": true, "k": 512, "cap": 64}
+  },
+  "levels": {
+    "automation": [false, true],
+    "auto_single": [false, true],
+    "mask_refused": [true, false],
+    "k": [512, 1024, null],
+    "cap": [64, 128, null]
+  },
+  "planners": {"checkpoint": [0, 1, 2], "fresh": [0, 2]}
+}

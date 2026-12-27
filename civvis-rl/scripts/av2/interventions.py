@@ -2,12 +2,14 @@
 
 python -m scripts.av2.interventions --engineering --root /path/to/task28/attempt-01
 python -m scripts.av2.interventions --historical
+python -m scripts.av2.interventions --contrast-plan
 
 This diagnostic never promotes an interface. The trace's authoritative hashes are
 offline alignment checks only. Matching them does not prove observation equivalence.
 """
 import argparse
 from collections import Counter
+import csv
 from itertools import product
 import json
 from pathlib import Path
@@ -23,6 +25,104 @@ LEGACY = "M-L-0-legacy"
 VARIANTS = ({LEGACY} | {f"M-{m}-{n}-checkpoint" for m in "RV" for n in range(3)}
             | {f"M-{m}-2-fresh" for m in "RV"})
 SEEDS = (100123, 100139)
+CONTRASTS = Path(__file__).with_name("contrasts.json")
+INVENTORY = causes.ROOT / "results/action_v2/families-992b59c6b868/coverage.csv"
+
+
+def contrast_plan(design=None):
+    """Section 5.3 step 1. Expand candidate lab controls without allocating a map.
+
+    U keeps the rest of the proposed turn after a skip. M uses the legacy
+    menu. F uses stock observed enumeration with movement expansion. Null K
+    and cap are diagnostic unsliced and uncapped settings. Removing the C10
+    mask here never changes refusal semantics or authorizes a learner arm.
+    """
+    d = causes.read(CONTRASTS) if design is None else design
+    require(set(d) == {"schema", "civvis", "inventory_sha256", "study", "panels",
+                       "remove", "menus", "levels", "planners"}
+            and d["schema"] == "task29.controls/1" and d["study"] == "screen1"
+            and d["civvis"] == causes.PIN and d["inventory_sha256"] == causes.sha(INVENTORY),
+            "unreviewed scope or action inventory")
+    require(same(d["panels"], [dict(opp="Basic", max_turns=250, replicates=1),
+                               dict(opp="Random", max_turns=100, replicates=2)]),
+            "not the complete screen1 design")
+    with INVENTORY.open(newline="") as f:
+        rows = list(csv.DictReader(f))
+    groups = {}
+    for row in rows:
+        groups.setdefault(row["group"], []).append(row["tag"])
+    require(len(rows) == len({r["tag"] for r in rows}) == 88
+            and len(d["remove"]) == len(set(d["remove"])) == 9
+            and set(d["remove"]) == groups.keys() - {"end", "mandatory", "fixed_tactical", "Mv"}
+            and set(groups["Mv"]) == {"move", "move_to"}, "missing or protected action group")
+    menus, levels, planners = d["menus"], d["levels"], d["planners"]
+    require(set(menus) == {"F", "M"} and same(planners, dict(checkpoint=[0,1,2], fresh=[0,2]))
+            and same(levels, dict(automation=[False,True], auto_single=[False,True], mask_refused=[True,False],
+                                  cap=[64,128,None], k=[512,1024,None])), "missing or duplicated contrast")
+    variants, edges = {}, []
+
+    def compare_to(control, name, field):
+        before, after = variants[control], variants[name]
+        require({k for k in before.keys() | after.keys() if not same(before[k], after[k])} == {field},
+                "confounded intervention")
+        edges.append(dict(control=control, variant=name, factor=field))
+
+    def change(control, name, field, value):
+        require(name not in variants, "duplicate intervention")
+        variants[name] = {**variants[control], field: value}
+        compare_to(control, name, field)
+
+    variants["U"] = dict(profile="U", retain_tail=True, skip=[], move_to="native",
+                         membership="unrestricted", queue=False)
+    for group in d["remove"]:
+        change("U", "U-without-"+group, "skip", sorted(groups[group]))
+    # Preserve the archived two-kind purchase deletion separately from P.
+    for label, tags in [("unit-building", ["buy","buy_building"]), ("district", ["buy_district"]),
+                        ("government", ["government"]), ("cards", ["slot_policy","unslot_policy"])]:
+        change("U", "U-without-"+label, "skip", tags)
+    change("U", "U-no-endpoints", "move_to", "offered_steps")
+    # Item ignores only the site. Exact adds location. Queue independently
+    # masks same-front and second changes, exactly as in the archival control.
+    change("U", "U-item", "membership", "item")
+    change("U-item", "U-site", "membership", "exact")
+    compare_to("U", "U-site", "membership")
+    change("U", "U-queue", "queue", True)
+    change("U-site", "U-exact-queue", "queue", True)
+    compare_to("U-queue", "U-exact-queue", "membership")
+    change("U-exact-queue", "U-substitute", "membership", "first_offered_same_item")
+
+    for profile in ("F", "M"):
+        legacy = profile == "M"
+        base = menus[profile]
+        require(same(base, dict(automation=legacy, auto_single=legacy, mask_refused=True,
+                                k=512 if legacy else None, cap=64 if legacy else None)), "changed control")
+        variants[profile] = dict(base, profile=profile, mode="L", extra=0, fresh_per_turn=False)
+        for factor, values in levels.items():
+            for value in values:
+                if not same(value, base[factor]):
+                    change(profile, f"{profile}-{factor}-{json.dumps(value)}", factor, value)
+        for mode in ("R", "V"):
+            checkpoint = f"{profile}-{mode}-0-checkpoint"
+            change(profile, checkpoint, "mode", mode)
+            for memory, budgets in planners.items():
+                zero = f"{profile}-{mode}-0-{memory}"
+                if memory == "fresh":
+                    change(checkpoint, zero, "fresh_per_turn", True)
+                for extra in budgets[1:]:
+                    name = f"{profile}-{mode}-{extra}-{memory}"
+                    change(zero, name, "extra", extra)
+                    if memory == "fresh":
+                        compare_to(f"{profile}-{mode}-{extra}-checkpoint", name, "fresh_per_turn")
+        for memory, budgets in planners.items():
+            for extra in budgets:
+                compare_to(f"{profile}-R-{extra}-{memory}", f"{profile}-V-{extra}-{memory}", "mode")
+
+    require(len({causes.compact(v, sort=True) for v in variants.values()}) == len(variants), "duplicate treatment")
+    pairs = 12 * 2 * sum(p["replicates"] for p in d["panels"])
+    plan = dict(schema=d["schema"], study=d["study"], civvis=d["civvis"], inventory_sha256=d["inventory_sha256"],
+                maps=12, seats=[0,1], fog_honest=True, panels=d["panels"], pairs_per_variant=pairs,
+                outcomes=pairs * len(variants), variants=variants, edges=edges, promotion="HOLD")
+    return dict(plan, design_sha256=baseline.digest(causes.compact(plan, sort=True)))
 
 
 def effects(origins, rows):
@@ -423,12 +523,15 @@ def main():
     action = parser.add_mutually_exclusive_group(required=True)
     parser.add_argument("--root", type=Path)
     action.add_argument("--historical", action="store_true", help="Frozen C controls only.")
+    action.add_argument("--contrast-plan", action="store_true", help="Proposed lab comparisons only. No maps or games.")
     action.add_argument("--engineering", action="store_true",
                         help="Task 28 engineering only. Fresh vs zero also changes planner memory.")
     args = parser.parse_args()
     if args.engineering != (args.root is not None):
         parser.error("Supply --root exactly when using --engineering")
-    if args.historical:
+    if args.contrast_plan:
+        result = contrast_plan()
+    elif args.historical:
         result = historical()
     else:
         result = diagnose(audited_cases(args.root))

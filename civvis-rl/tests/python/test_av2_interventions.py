@@ -387,3 +387,96 @@ def test_controls_require_the_declared_budget_and_memory(field, value):
     d["settings"]["teacher"][field] = value
     with pytest.raises(ValueError):
         iv.verify_design(d)
+
+
+def test_step_one_plan_never_needs_a_roster_or_counts_starts():
+    result = iv.contrast_plan()
+    assert result["promotion"] == "HOLD" and result["study"] == "screen1"
+    assert result["pairs_per_variant"] == 72
+    assert result["outcomes"] == 72 * len(result["variants"])
+    assert not {"seeds", "starts", "reservations"} & result.keys()
+    assert len(result["design_sha256"]) == 64
+    assert result == iv.contrast_plan()
+    emitted = iv.causes.decode(iv.causes.compact(result, sort=True))
+    assert emitted.pop("design_sha256") == iv.causes.digest(emitted)
+    assert {v["profile"] for v in result["variants"].values()} == {"U", "M", "F"}
+    assert len(set(map(iv.causes.digest, result["variants"].values()))) == len(result["variants"])
+    for edge in result["edges"]:
+        a, b = (result["variants"][edge[k]] for k in ("control", "variant"))
+        assert {k for k in a | b if not iv.same(a[k], b[k])} == {edge["factor"]}
+        assert edge["factor"] != "profile"
+
+
+def test_replay_deletions_protect_tactical_choices_and_separate_districts():
+    variants = iv.contrast_plan()["variants"]
+    assert variants["U"]["skip"] == []
+    assert variants["U-without-P"]["skip"] == ["buy", "buy_building", "buy_district"]
+    assert variants["U-without-unit-building"]["skip"] == ["buy", "buy_building"]
+    assert variants["U-without-Q"]["skip"] == ["produce"]
+    assert variants["U-no-endpoints"]["move_to"] == "offered_steps"
+    assert variants["U-no-endpoints"]["skip"] == []
+    for vid, v in variants.items():
+        if v["profile"] == "U":
+            assert not set(v["skip"]) & {"move", "move_to", "declare_war", "keep_city", "raze_city",
+                                        "end_turn", "attack", "city_strike"}
+            assert v["retain_tail"] is True
+    assert variants["U-item"]["membership"] == "item"
+    assert variants["U-site"]["membership"] == "exact"
+    assert variants["U-site"]["queue"] is False
+    assert variants["U-queue"]["membership"] == "unrestricted"
+    assert variants["U-exact-queue"]["membership"] == "exact"
+    assert variants["U-exact-queue"]["queue"] is True
+
+
+@pytest.mark.parametrize("profile", ["M","F"])
+def test_uncapped_and_menu_controls_do_not_change_planner_memory(profile):
+    result = iv.contrast_plan()
+    variants = result["variants"]
+    base = variants[profile]
+    assert (base["cap"],base["k"]) == ((64,512) if profile == "M" else (None,None))
+    assert base["mask_refused"] and base["mode"] == "L"
+    arms = [v for v in variants.values() if v["profile"] == profile]
+    assert {v["cap"] for v in arms} == {64,128,None}
+    assert {v["k"] for v in arms} == {512,1024,None}
+    for flag in ["mask_refused", "automation", "auto_single"]:
+        assert {v[flag] for v in arms} == {False,True}
+    for v in arms:
+        if v["extra"] > 0:
+            zero = dict(v,extra=0)
+            assert zero in arms
+            assert any(variants[e["control"]] == zero and variants[e["variant"]] == v
+                       for e in result["edges"] if e["factor"] == "extra")
+        if v["mode"] != "L":
+            assert dict(v,mode="L",extra=0,fresh_per_turn=False) == base
+
+
+@pytest.mark.parametrize("fault", ["panel","pin","inventory","no_group","fixed","step","hidden_k","duplicate",
+                                    "no_zero","c10","fresh","post_selection"])
+def test_contrast_design_rejects_omissions_and_scope_creep(fault):
+    design = iv.causes.read(iv.CONTRASTS)
+    if fault == "panel":
+        design["panels"][1]["replicates"] = 1
+    if fault == "pin":
+        design["civvis"] = "f"*40
+    if fault == "inventory":
+        design["inventory_sha256"] = "0"*64
+    if fault == "no_group":
+        design["remove"].remove("T")
+    if fault == "fixed":
+        design["remove"].append("fixed_tactical")
+    if fault == "step":
+        design["remove"].append("Mv")
+    if fault == "hidden_k":
+        design["menus"]["F"]["k"] = 512
+    if fault == "duplicate":
+        design["levels"]["cap"].append(64)
+    if fault == "no_zero":
+        design["planners"]["fresh"].remove(0)
+    if fault == "c10":
+        design["menus"]["M"]["mask_refused"] = False
+    if fault == "fresh":
+        design["planners"]["fresh"].append(3)
+    if fault == "post_selection":
+        design["recovered_only"] = True
+    with pytest.raises(ValueError):
+        iv.contrast_plan(design)
