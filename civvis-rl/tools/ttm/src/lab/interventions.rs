@@ -4,8 +4,24 @@ use civvis::game::Action;
 use serde::{Deserialize, Serialize};
 
 pub mod menu;
+pub mod replay;
 
 pub const HANDLER: super::Handler = super::Handler::Pending(29);
+
+/// Bind one replay filter to its pinned contrast and exact matchup before
+/// execution. This validates the design, never authorizes a map or starts it.
+pub fn replay_configuration(
+    key: &super::protocol::CaseKey,
+    design: &super::protocol::Design,
+) -> super::Result<replay::ReplayFilter> {
+    if design.profile != "U" || design.executor != "U" {
+        return Err("only U supports unrestricted replay controls".into());
+    }
+    super::native::screen_configs(key, design)?;
+    Ok(serde_json::from_value(
+        design.settings["treatment"].clone(),
+    )?)
+}
 
 /// Only the ten Section 5.3 switches can be selected for exclusion.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

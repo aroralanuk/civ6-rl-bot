@@ -7,6 +7,7 @@ use civvis_env::config::SeatKind::{Advanced, Basic, Learner, Random};
 use civvis_ttm::lab::contrasts;
 use civvis_ttm::lab::executor::menu_configuration;
 use civvis_ttm::lab::interventions::menu::MenuControl;
+use civvis_ttm::lab::interventions::replay_configuration;
 use civvis_ttm::lab::native::screen_configs;
 use civvis_ttm::lab::protocol::{digest, BuildStamp, Study};
 use civvis_ttm::lab::runner::{fixture, Inputs, Plan, Protocol};
@@ -80,6 +81,7 @@ fn every_template_resolves_the_same_ordered_cases_as_the_python_reducer() {
                 .or_insert_with(|| native.clone());
             assert_eq!(*original, native);
             if let Some(control) = control {
+                assert!(replay_configuration(key, &spec.design).is_err());
                 assert_eq!(control.config(key).unwrap(), cfg);
                 let (resolved, profile, teacher) = menu_configuration(key, &spec.design).unwrap();
                 assert_eq!(resolved, cfg);
@@ -94,6 +96,8 @@ fn every_template_resolves_the_same_ordered_cases_as_the_python_reducer() {
                 );
             } else {
                 assert_eq!(native, cfg);
+                let filter = replay_configuration(key, &spec.design).unwrap();
+                assert_eq!(json!(filter), spec.design.settings["treatment"]);
                 // U is always a control. Never give it a through-menu teacher.
                 assert!(menu_configuration(key, &spec.design).is_err());
             }
@@ -212,6 +216,12 @@ fn a_valid_teacher_or_world_cannot_be_substituted_into_another_treatment() {
     let full = named("F");
     let (cfg, _, _) = menu_configuration(&key, &menu).unwrap();
     let unrestricted = named("U");
+    let mut swapped = unrestricted.clone();
+    swapped.settings = named("U-queue").settings;
+    assert!(replay_configuration(&key, &swapped).is_err());
+    let mut bad_skip = unrestricted.clone();
+    bad_skip.settings.get_mut("treatment").unwrap()["skip"] = json!(["end_turn"]);
+    assert!(replay_configuration(&key, &bad_skip).is_err());
     let mut changed = unrestricted.clone();
     changed.config.seats[0] = Learner;
     assert!(screen_configs(&key, &changed).is_err());
@@ -232,6 +242,7 @@ fn a_valid_teacher_or_world_cannot_be_substituted_into_another_treatment() {
             _ => wrong.seat = 2,
         }
         assert!(screen_configs(&wrong, &unrestricted).is_err());
+        assert!(replay_configuration(&wrong, &unrestricted).is_err());
     }
     assert_eq!(cfg.seats, [Basic, Learner, Basic]);
     let mut bad = menu.clone();

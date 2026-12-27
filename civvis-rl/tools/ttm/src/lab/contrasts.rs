@@ -10,6 +10,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::interventions::menu::MenuControl;
+use super::interventions::replay::ReplayFilter;
 use super::protocol::{digest, sha256, Design, Study, PIN};
 use super::Result;
 
@@ -37,6 +38,10 @@ fn design(panel: &Panel, name: &str, treatment: &Value, hash: &str) -> Result<De
     ]);
     let (cfg, executor, encoder, vocabulary) = match profile {
         "U" => {
+            let filter: ReplayFilter = serde_json::from_value(treatment.clone())?;
+            if json!(filter) != *treatment {
+                return Err("replay treatment changed on round trip".into());
+            }
             let cfg = EnvConfig {
                 seats: vec![SeatKind::Advanced, panel.opp, SeatKind::Basic],
                 max_turns: panel.max_turns,
