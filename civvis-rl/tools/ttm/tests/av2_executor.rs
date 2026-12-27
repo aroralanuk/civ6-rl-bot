@@ -714,6 +714,59 @@ fn government_buy_attack_rebinds_only_a_verified_birth() {
     assert_eq!(s.taken, [Action::EndTurn]);
 }
 
+// A real observed plan can close cleanly without binding a new city or
+// guessing a path. Retain the planner only for the unaltered feedback.
+// Both branches use public offers recomputed at every submission.
+fn observed_checkpoint(g: &Game) {
+    fn update_menu(game: &Game, menu: &mut Vec<Action>) {
+        *menu = View::observe(game, 0).game().legal_actions(0);
+    }
+    let mut ready = g.clone();
+    settle(&mut ready);
+    let unit = warrior(&ready, 0);
+    apply(&mut ready, &Action::Fortify { unit });
+    let mut issued = Vec::new();
+    for changed in [false, true] {
+        let mut menu = vec![];
+        update_menu(&ready, &mut menu);
+        let mut table = Script::new(ready.clone(), vec![menu]);
+        table.extend = update_menu;
+        if changed {
+            table.update = |g, action| {
+                apply(g, action);
+                if *action == Action::EndTurn {
+                    g.players[0].gold -= 1.;
+                }
+                false
+            };
+        }
+        let report = teacher(0)
+            .observed_turn(&mut table, observed::plan)
+            .unwrap();
+        assert_eq!(report.commits, u64::from(!changed), "{report:?}");
+        assert_eq!(report.rollbacks, u64::from(changed));
+        assert_eq!((report.plans, report.bindings, report.synthetic), (1, 0, 0));
+        assert_eq!(table.taken.last(), Some(&Action::EndTurn));
+        assert!(table.taken.len() > 1);
+        if changed {
+            assert_eq!(issued, table.taken);
+            assert_eq!(
+                report.ledger.last().unwrap().status,
+                "closing_player_changed"
+            );
+        } else {
+            assert!(report.ledger.iter().all(|r| r.status == "exact"));
+            issued = table.taken;
+        }
+        eprintln!(
+            "observed_checkpoint changed={changed} requests={} commits={} rollbacks={}",
+            report.ledger.len(),
+            report.commits,
+            report.rollbacks
+        );
+    }
+}
+
 fn verify_close(g: &Game) {
     use civvis::ai::Ai;
 
@@ -780,6 +833,7 @@ fn verify_close(g: &Game) {
 fn empty_duplicate_refused_and_masked_requests_are_bounded() {
     let g = board(B);
     verify_close(&g);
+    observed_checkpoint(&g);
     let unit = warrior(&g, 0);
     let a = Action::Fortify { unit };
     let menu = vec![a.clone(), Action::EndTurn];
