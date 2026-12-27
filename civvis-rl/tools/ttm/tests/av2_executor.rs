@@ -1,5 +1,7 @@
 #![cfg(feature = "v2-lab")]
 
+#[path = "support/faith_continuations.rs"]
+mod faith_continuations;
 #[path = "support/menu_controls.rs"]
 mod menu_controls;
 
@@ -584,6 +586,7 @@ fn check_faith_intervention(game: &Game, city: u32) {
     assert!(movement["error"].is_null());
     assert_eq!(movement["position"], serde_json::json!(hill));
     assert_ne!(movement["after"]["log"], deployment["before"]["log"]);
+    faith_continuations::verify(&staged, city, hill);
     let mut prior = staged.clone();
     prior.players[0].past_governments.insert("theocracy".into());
     let repeat = probe(&prior, 0, &buy).unwrap();
