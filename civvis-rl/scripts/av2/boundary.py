@@ -19,6 +19,9 @@ EVENTS = "becc3c0111d6fedab131bfb861241306cea896f44f1c66584091901e869aecf1"
 PAIRS = "577ef7fa24df2489790cbef96e400f3d944af21f134907fa84794038d49f0a74"
 SCHEDULE = "f42f5cab741318744bee9ca53931e0177444a433d8809a12508417d12065c859"
 SPLIT = "b27ea41f81635dc7efaed82a86c68cacec6029724af9918773729c7bd318aa75"
+ORIGINAL = "ff26ab3b60691ef5f80581396024f337fbee5efd7e77b6f1eb0f5a6752f4e764"
+REPORT = "64d75e7fb952187a3e41392ff3cb2ef5afbe371f27e5df956c0ccd6332305b3f"
+RECEIPT = "visibility/report.json"
 MEMORY = {"remembered_cities", "remembered_tiles", "turn_units", "turn_visible"}
 BUILD = ["cargo", "build", "--release", "--locked", "-p", "civvis-ttm", "--features",
          "v2-lab", "--example", "av2_boundary", "--message-format=json"]
@@ -223,6 +226,59 @@ def verify(root, rows):
                 ledger=sha(root / "ledger.jsonl"), starts=len(rows), confirmation="HOLD",
                 batches=Counter(r["reason"] for r in results),
                 comparisons=Counter(r["reason"] for r in results for _ in r["arms"]), results=results)
+
+
+def link_proof(entry, result, arm):
+    """Only attach a verified batch to its observed break and separate later omission."""
+    require(arm in {"E+-exact", "E+-expanded", "F+-exact", "F+-expanded"}
+            and arm in result["arms"] and arm in result["later"], "wrong visibility arm")
+    first, split = entry["first"], entry["first_log"]
+    later = result["later"][arm]
+    reason = "deferred_visibility_and_gameplay" if result["gameplay"] else "deferred_visibility"
+    require(entry["blocking"] is True and entry["mechanism"] == "unknown_boundary"
+            and entry["log_equal"] is False and result["reason"] == reason
+            and first and first["status"] == "first_board_difference"
+            and split and split["status"] == "first_log_difference"
+            and first["arm"] == split["arm"] == arm
+            and first["seat"] == split["seat"] == result["seat"]
+            and result["turn"] == first["turn"] < split["turn"] == later["turn"]
+            and first["sequence"] < later["gap"] < split["sequence"] == later["split"]
+            and entry["aligned_orders"] == later["prefix"], "mismatched visibility break")
+    return dict(entry, mechanism=reason, blocking=False,
+                visibility=dict(report=REPORT, proof=result["proof"], original=entry["mechanism"],
+                                later=later))
+
+
+def attach(root, binding, records, specs):
+    """Join the frozen intervention only after regenerating the original HOLD and all proofs.
+
+    Receipt bytes, including the ledger, binary and each proof digest, are
+    committed by the 17th input. The worker receives no extra action data.
+    """
+    folder = root / "visibility"
+    path = root / RECEIPT
+    require(not folder.is_symlink() and not path.is_symlink() and path.is_file()
+            and sha(path) == REPORT, "missing or changed visibility report")
+    require(binding["reference/pairs.jsonl"] == PAIRS and binding["reference/first.jsonl"] == EVENTS
+            and causes.digest(sorted(specs)) == causes.PARALLEL_REFERENCE,
+            "visibility proof belongs to another panel")
+    original = causes.reference_check(records)
+    require(baseline.digest(compact(original, sort=True) + b"\n") == ORIGINAL,
+            "unexpected unresolved reference panel")
+    report = verify(folder, targets(root / "reference/first.jsonl"))
+    require(same(report, read(path)) and sha(path) == REPORT, "inconsistent visibility evidence")
+    pending = {(causes.case(item["key"]), item["variant"]) for item in original["blockers"]}
+    resolved = {}
+    for result in report["results"]:
+        slot = (result["seed"], result["seat"], "full")
+        for arm in result["arms"]:
+            key = (slot, arm)
+            require(key in pending and key not in resolved, "unrelated or duplicate visibility proof")
+            resolved[key] = link_proof(records[slot][arm], result, arm)
+    require(resolved.keys() == pending and len(pending) == 62, "incomplete visibility evidence")
+    for (slot, arm), item in resolved.items():
+        records[slot][arm] = item
+    binding[RECEIPT] = REPORT
 
 
 def run(root, rows, commit):

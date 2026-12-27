@@ -221,3 +221,74 @@ def test_require_matching_lab_binary_before_any_reservation(field,bad):
     b.check_stamp(stamp,source,binary)
     with pytest.raises(ValueError):
         b.check_stamp(dict(stamp, **{field:bad}), source,binary)
+
+
+def _joined_case():
+    arm = "E+-exact"
+    before = dict(arm=arm, turn=25, seat=1, status="first_board_difference", sequence=1)
+    split = dict(arm=arm, turn=28, seat=1, status="first_log_difference", sequence=3)
+    entry = dict(blocking=True, mechanism="unknown_boundary", first=before, first_log=split,
+                 log_equal=False, aligned_orders=362)
+    later = dict(turn=28, split=3, gap=2, prefix=362, kind="trade", mechanism="executable_unlisted")
+    proof = dict(seed=10007, seat=1, turn=25, arms=[arm], proof="a"*64, later={arm:later},
+                 reason="deferred_visibility_and_gameplay", gameplay=["/players/1/explored"])
+    return entry, proof
+
+
+def test_visibility_proof_preserves_both_breaks_and_original_observation():
+    entry, proof = _joined_case()
+    original = deepcopy(entry)
+    linked = b.link_proof(entry, proof, "E+-exact")
+    assert entry == original
+    assert linked["first"] == original["first"]
+    assert linked["first_log"] == original["first_log"]
+    assert linked["mechanism"] == proof["reason"] and linked["blocking"] is False
+    assert linked["visibility"]["proof"] == proof["proof"]
+    assert linked["visibility"]["later"] == proof["later"]["E+-exact"]
+
+
+@pytest.mark.parametrize("path,value", [
+    (("blocking",),False), (("mechanism",),"N_U_drift"), (("mechanism",),"unknown_success_prefix"),
+    (("first","status"),"first_log_difference"), (("first","arm"),"E0"), (("first","turn"),26),
+    (("first","seat"),0), (("first_log","turn"),29), (("first_log","seat"),0),
+    (("first_log","sequence"),5), (("first_log","arm"),"F+-expanded"),
+    (("first_log","status"),"terminal"), (("aligned_orders",),361), (("log_equal",),True),
+])
+def test_visibility_proof_cannot_excuse_a_different_failure(path, value):
+    entry, proof = _joined_case()
+    data = entry
+    for key in path[:-1]:
+        data = data[key]
+    data[path[-1]] = value
+    with pytest.raises(ValueError):
+        b.link_proof(entry, proof, "E+-exact")
+
+
+@pytest.mark.parametrize("field,value", [
+    ("reason","unexplained"), ("reason","deferred_visibility"),
+    ("arms",["E0"]), ("arms",["F+-exact"]), ("gameplay",[]),
+])
+def test_unexplained_or_relabelled_batch_still_blocks(field, value):
+    entry, proof = _joined_case()
+    proof[field] = value
+    with pytest.raises(ValueError):
+        b.link_proof(entry, proof, "E+-exact")
+
+
+def test_swapped_arm_cannot_clear_an_e0_or_unsupplemented_break():
+    for arm in ("E0","E-exact","F-expanded"):
+        entry, proof = _joined_case()
+        proof["arms"] = [arm]
+        proof["later"][arm] = proof["later"].pop("E+-exact")
+        entry["first"]["arm"] = entry["first_log"]["arm"] = arm
+        with pytest.raises(ValueError):
+            b.link_proof(entry, proof, arm)
+
+
+@pytest.mark.parametrize("report", [b"{}", b'{"batches":{"deferred_visibility":26}}'])
+def test_missing_or_synthetic_replay_cannot_change_the_receipt(tmp_path, report):
+    folder = tmp_path / "visibility"
+    folder.mkdir()
+    (folder / "report.json").write_bytes(report)
+    with pytest.raises(ValueError,match="report"):
+        b.attach(tmp_path, {}, {}, {})

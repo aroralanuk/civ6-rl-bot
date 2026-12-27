@@ -541,7 +541,7 @@ def _read_evidence(root):
             and read(root / "split.json")["confirmation"]["state"] == "HOLD", "campaign identity")
     sources = controls(root, binding, manifest, frozen)
     # Reader-only cross-check before binding or printing a schedule. This file
-    # never enters the 16 Rust inputs and is never supplied to a teacher.
+    # never enters the Rust inputs and is never supplied to a teacher.
     for slot, item in historical_m().items():
         require(all(sources[slot]["U"][k] == v for k,v in item["U"].items()),
                 f"historical U terminal differs at {slot}")
@@ -595,6 +595,9 @@ def _read_evidence(root):
     require(next(joined, None) is None, "extra reference cases")
     for k, arms in endpoints.items():
         check_control_identity(records[k]["E0"], arms)
+    if (root / "visibility").exists() or (root / "visibility").is_symlink():
+        from . import boundary
+        boundary.attach(root, binding, records, specs)
     return binding, frozen, records, endpoints
 
 
@@ -613,6 +616,7 @@ def reference_check(records):
     require(set(records) == {case(key) for key in panel}, "incomplete reference cases")
     blockers = []
     counts = Counter()
+    later = Counter()
     for key in panel:
         variants = records[case(key)]
         require(set(variants) == set(VARIANTS), "incomplete reference variants")
@@ -620,11 +624,17 @@ def reference_check(records):
             item = variants[variant]
             reason = item["mechanism"]
             counts[reason] += 1
+            if "visibility" in item:
+                later[item["visibility"]["later"]["mechanism"]] += 1
             if item["blocking"] is not False or (variant == "E0" and reason != "script_identity"):
                 blockers.append(dict(key=key, variant=variant, reason=reason,
                                      run_sha256=item["run_sha256"], first=item["first"]))
-    return dict(schema="task27.reference-check/1", cases=sum(counts.values()), mechanisms=counts,
-                ready=not blockers, blockers=blockers, confirmation="HOLD")
+    result = dict(schema="task27.reference-check/1", cases=sum(counts.values()), mechanisms=counts,
+                  ready=not blockers, blockers=blockers, confirmation="HOLD")
+    if later:
+        from . import boundary
+        result["visibility"] = dict(original=boundary.ORIGINAL, report=boundary.REPORT, later=later)
+    return result
 
 
 def evidence(root):

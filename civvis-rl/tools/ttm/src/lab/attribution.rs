@@ -37,6 +37,7 @@ use super::supplements::Offers;
 use super::{Handler, Result};
 
 mod identity;
+mod visibility;
 
 pub const HANDLER: Handler = Handler::Ready(plans);
 type Counts = BTreeMap<String, u64>;
@@ -217,7 +218,6 @@ fn plans(input: &Inputs) -> Result<Vec<Plan>> {
         || caps["pin"] != PIN
         || caps["constructors"] != 3600
         || variants.len() != 9
-        || hashes.len() != 16
     {
         return Err("incomplete causes input binding".into());
     }
@@ -289,6 +289,11 @@ fn plans(input: &Inputs) -> Result<Vec<Plan>> {
     {
         return Err("unreviewed parallel reference panel".into());
     }
+    let replay = hashes
+        .contains_key(visibility::FILE)
+        .then(|| read(visibility::FILE))
+        .transpose()?;
+    visibility::check(&hashes, workers == 6, replay.as_deref())?;
     reference_streams(input, &specs, &hashes)?;
     for file in [
         "controls/pairs.jsonl",
