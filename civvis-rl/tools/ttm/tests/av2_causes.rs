@@ -352,6 +352,41 @@ impl TraceSink for Witnesses {
         assert_eq!(event.sequence, self.0.len() as u64);
         assert_eq!(event.arm, "M");
         assert_eq!(event.key, key());
+        if event.status == "request" {
+            let field = |name: &str| event.resources.iter().find(|c| c.field == name).unwrap();
+            let request = &field("request").after;
+            if request["kind"] == "move_to" {
+                // The same one-hex outcome reached through different typed
+                // orders is a log split, with identical remaining budgets.
+                let reachable = field("reachable");
+                assert_eq!(reachable.before, reachable.after);
+                let survival = &field("survival").after;
+                assert_eq!(survival["consequential"], false);
+                assert_eq!(survival["options"], false);
+                assert_eq!(field("projected_vs_actual").after, field("state").after);
+            } else if request["primary"] == "advanced" {
+                // This EndTurn arrived after auto-single. Freeze the actor
+                // state at the cutoff, excluding the following BasicAI batch.
+                let auto = self
+                    .0
+                    .iter()
+                    .find(|v| v["status"] == "auto_single")
+                    .unwrap();
+                assert_eq!(auto["turn"], event.turn);
+                assert_eq!(auto["before"], json!(event.before));
+                assert_eq!(auto["before"], json!(event.after));
+                assert_eq!(request["prior_auto"]["source"], "auto_single");
+                assert_eq!(request["kind"], "end_turn");
+                assert_eq!(
+                    field("survival").after["automatic_end"],
+                    request["prior_auto"]["step"]
+                );
+                assert_eq!(
+                    field("projected_vs_actual").after["game"],
+                    auto["after"]["game"]
+                );
+            }
+        }
         self.0.push(json!(event));
         Ok(())
     }
@@ -363,6 +398,7 @@ impl TraceSink for Witnesses {
 #[test]
 fn bad_inputs_fail_closed_before_any_start() {
     let design = civvis_ttm::lab::attribution::design(Study::C, 250);
+    assert_eq!(design.settings["attribution_diagnostics"], 2);
     assert_eq!(design.settings["starts"], json!(["N", "M", "M-toggle"]));
     assert_eq!(design.config.k_max, 512);
     assert_eq!(design.config.order_cap, 64);

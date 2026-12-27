@@ -709,6 +709,7 @@ def check_samples(row, events, counts):
     """A sparse stream may omit producers. Every retained description must agree."""
     retained, descriptions, choices = {}, {}, {}
     sampled, refusals, branching = Counter(), Counter(), Counter()
+    automatic = {}
     first = effect = None
     local = {}
     current = counts["attribution_diagnostics"] == 2
@@ -735,12 +736,22 @@ def check_samples(row, events, counts):
                 require(e["index"] == 0 and e["refused"] is False and e["error"] is None
                         and e["source"] == "fallback" and e["seat"] == row["key"]["seat"], "invalid fallback")
                 selected(step, e["decision"], e["prefix_len"], e["action"], None, e["turn"])
+            else:
+                automatic[step] = data["state"]
+                retained[step]["error"] = e["error"]
             continue
         if status != "request":
             continue
         r = data["request"][1]
         step, primary, flags, kind = r["step"], r["primary"], set(r["flags"]), r["kind"]
         difference, survived = survival(e, r, data, current)
+        if current and "advanced" in flags and r["prior_auto"] is not None:
+            cutoff = r["prior_auto"]["step"]
+            if cutoff in automatic:
+                before, after = automatic[cutoff]
+                require(same(data["state"], (before, before))
+                        and ("survival" not in data or same(data["projected_vs_actual"][1], after)),
+                        "detached automatic transition")
         require(e["seat"] == row["key"]["seat"] and r["prior"] == first
                 and r["first"] == (first is None and difference)
                 and r["consequential"] == (effect is None and survived)
@@ -756,6 +767,8 @@ def check_samples(row, events, counts):
                 "inconsistent turn attribution")
         if difference:
             local[e["plan"]] = start or step
+        if survived:
+            sampled["consequential_turn."+primary] += 1
         exact = bool(r["choices"]) and "expansion" not in flags
         keep(step, turn=e["turn"], action=e["action"], decision=e["decision"], offset=e["order_offset"],
              kind=kind, primary=primary, executed=exact and e["error"] is None,

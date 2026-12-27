@@ -455,6 +455,60 @@ def synthetic_case():
     return row,events
 
 
+def cutoff_case():
+    row, events = synthetic_case()
+    counts = row["ttm_detail"]["counters"]
+    counts["automatic.auto_single"] = 1
+    del counts["flag.unknown_consequence"]
+    tail = events[2]
+    data = c.fields(tail)
+    request = data["request"][1]
+    request["step"] = request["root"]["root"] = request["root"]["step"] = 4
+    request["aligned_prefix"] = True
+    request["flags"].remove("unknown_consequence")
+    request["prior_auto"] = dict(action={"type":"end_turn"},source="auto_single",step=3,turn=1,error=None)
+    before = data["state"][0]
+    after = dict(before,game="fnv1a64:"+"2"*16,log_len=3)
+    auto = dict(status="auto_single",action={"type":"end_turn"},turn=1,seat=0,error=None,resources=[
+        dict(field="step",before=None,after=3), dict(field="state",before=before,after=after)])
+    events.insert(2, auto)
+    tail["resources"].extend([
+        dict(field="projected_vs_actual",before=deepcopy(after),after=deepcopy(after)),
+        dict(field="survival",before=None,after=dict(material=False,options=False,termination=False,
+                                                      consequential=False,automatic_end=3))])
+    return row, events
+
+
+def test_automatic_end_comparison_cannot_use_a_later_opponent_boundary():
+    row, events = cutoff_case()
+    assert c.inspect_m(row,events)["consequential"] is None
+    comparison = c.fields(events[3])["projected_vs_actual"]
+    for fingerprint in comparison:
+        fingerprint.update(game="fnv1a64:"+"e"*16, log_len=12)
+    with pytest.raises(ValueError,match="automatic"):
+        c.inspect_m(row,events)
+
+
+def test_cap_effect_is_supported_even_without_a_new_learner_decision():
+    row, events = cutoff_case()
+    tail = events[3]
+    tail["action"] = dict(type="fortify",unit=66)
+    data = c.fields(tail)
+    r = data["request"][1]
+    r["root"].update(action=tail["action"],kind="fortify")
+    r.update(kind="fortify",consequential=True)
+    data["survival"][1].update(material=True,consequential=True)
+    data["projected_vs_actual"][0].update(game="fnv1a64:"+"d"*16)
+    events[-1]["resources"][0]["after"] = 4
+    requested = row["coverage"]["requested"]
+    requested["fortify"] = requested.pop("end_turn")
+    counts = row["ttm_detail"]["counters"]
+    counts["kind.fortify.advanced"] = counts.pop("kind.end_turn.advanced")
+    counts["consequential_game.advanced"] = 1
+    counts["consequential_turn.advanced"] = 1
+    assert c.inspect_m(row,events)["consequential"] == 4
+
+
 @pytest.mark.parametrize("mutation", [
     "decision", "producer", "probe", "origin", "seat", "refused", "typed", "step", "lower_bound",
     "survival", "options", "last_error", "reachability", "plan_local", "cutoff",
