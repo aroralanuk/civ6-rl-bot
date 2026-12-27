@@ -1,7 +1,8 @@
 //! Proposed Task 29 whole-game comparisons. No run function or seed authority.
 //! The run's own design_sha256 also includes the resolved opponent and lab
 //! configuration. contrast_sha256 identifies the complete Python draft.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::LazyLock;
 
 use civvis_env::config::{EnvConfig, SeatKind};
 use civvis_env::manifest;
@@ -118,4 +119,23 @@ pub fn templates(bytes: &[u8]) -> Result<Vec<Design>> {
         return Err("partial control grid".into());
     }
     Ok(result)
+}
+
+/// Bind the whole design to the reviewed draft, including variant, teacher,
+/// vocabulary and world. Valid individual fields can form an invalid pair.
+/// A match does not authorize a map or enable the intervention handler.
+pub(super) fn validate_treatment(d: &Design) -> Result<()> {
+    static DRAFT: LazyLock<Result<BTreeSet<String>>> = LazyLock::new(|| {
+        templates(include_bytes!("../../tests/fixtures/av2_screen1.json"))?
+            .iter()
+            .map(digest)
+            .collect()
+    });
+    let allowed = DRAFT
+        .as_ref()
+        .map_err(|e| format!("invalid Task 29 draft: {e}"))?;
+    if !allowed.contains(&digest(d)?) {
+        return Err("unregistered comparison design".into());
+    }
+    Ok(())
 }

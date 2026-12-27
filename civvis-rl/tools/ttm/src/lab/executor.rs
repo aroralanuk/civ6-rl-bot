@@ -12,7 +12,7 @@ use civvis_domination::menu::domination_profile;
 use civvis_domination::verdict::{DominationJudge, DominationState};
 use civvis_env::config::{EnvConfig, SeatKind};
 use civvis_env::env::{Env, Status};
-use civvis_env::plugin::{DecisionCtx, Encoder, EndCause, JudgeState, ObsRowMut};
+use civvis_env::plugin::{DecisionCtx, Encoder, EndCause, JudgeState, ObsRowMut, Profile};
 use civvis_env::{hash, manifest, trace};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -1245,17 +1245,46 @@ fn worker_watchdog(limit: Duration) -> Result<Option<std::sync::mpsc::Sender<()>
     Ok(Some(cancel))
 }
 
-fn run(key: &CaseKey, d: &Design, sink: &mut dyn TraceSink) -> Result<Outcome> {
+/// Resolve the same scalar executor in engineering fixtures and registered
+/// F/M comparisons. Pure configuration only. No game or allocation authority.
+pub fn menu_configuration(key: &CaseKey, d: &Design) -> Result<(EnvConfig, Profile, Settings)> {
     let cfg = key.config(d)?;
-    let settings: Settings =
-        serde_json::from_value(d.settings.get("teacher").ok_or("missing teacher")?.clone())?;
-    if !SEEDS.contains(&key.seed)
-        || !key.fog_honest
-        || !self::settings().any(|s| s == settings)
-        || digest(d)? != digest(&design(settings))?
-    {
-        return Err("invalid executor fixture".into());
+    match key.study {
+        Study::Engineering => {
+            let settings: Settings = serde_json::from_value(
+                d.settings.get("teacher").ok_or("missing teacher")?.clone(),
+            )?;
+            if !SEEDS.contains(&key.seed)
+                || !key.fog_honest
+                || !self::settings().any(|s| s == settings)
+                || digest(d)? != digest(&design(settings))?
+            {
+                return Err("invalid executor fixture".into());
+            }
+            Ok((
+                cfg,
+                domination_profile(Default::default(), Default::default()),
+                settings,
+            ))
+        }
+        Study::Screen1 if matches!(d.profile.as_str(), "F" | "M") => {
+            super::contrasts::validate_treatment(d)?;
+            let control: super::interventions::menu::MenuControl =
+                serde_json::from_value(d.settings["treatment"].clone())?;
+            if cfg != control.config(key)? {
+                return Err("comparison configuration drift".into());
+            }
+            Ok((cfg, control.profile(), control.settings()))
+        }
+        _ => Err("not an executor menu".into()),
     }
+}
+
+fn run(key: &CaseKey, d: &Design, sink: &mut dyn TraceSink) -> Result<Outcome> {
+    if key.study != Study::Engineering {
+        return Err("executor is engineering only".into());
+    }
+    let (cfg, profile, settings) = menu_configuration(key, d)?;
     let n = native::native(key)?;
     for (sequence, t) in n.turns.iter().enumerate() {
         let mut event = boundary(
@@ -1284,7 +1313,6 @@ fn run(key: &CaseKey, d: &Design, sink: &mut dyn TraceSink) -> Result<Outcome> {
     end.status = "terminal".into();
     end.end_cause = Some(n.detail.end_cause.clone());
     sink.event(&end)?;
-    let profile = domination_profile(Default::default(), Default::default());
     let mut env = Env::try_new(cfg.clone(), profile)?;
     let mut teacher = Teacher::new(key.seat, key.fog_honest, settings)?;
     env.set_trace(true);

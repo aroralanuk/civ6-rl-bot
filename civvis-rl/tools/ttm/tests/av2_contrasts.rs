@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use civvis_env::config::SeatKind::{Advanced, Basic, Learner, Random};
 use civvis_ttm::lab::contrasts;
+use civvis_ttm::lab::executor::menu_configuration;
 use civvis_ttm::lab::interventions::menu::MenuControl;
 use civvis_ttm::lab::protocol::{digest, BuildStamp, Study};
 use civvis_ttm::lab::runner::{fixture, Inputs, Plan, Protocol};
@@ -65,6 +66,20 @@ fn every_template_resolves_the_same_ordered_cases_as_the_python_reducer() {
             let cfg = key.config(&spec.design).unwrap();
             if let Some(control) = control {
                 assert_eq!(control.config(key).unwrap(), cfg);
+                let (resolved, profile, teacher) = menu_configuration(key, &spec.design).unwrap();
+                assert_eq!(resolved, cfg);
+                assert_eq!(teacher, control.settings());
+                assert_eq!(
+                    profile.menu.auto_single(),
+                    control.profile().menu.auto_single()
+                );
+                assert_eq!(
+                    profile.encoder.cand_vocab(),
+                    spec.design.vocabulary.as_slice()
+                );
+            } else {
+                // U is always a control. Never give it a through-menu teacher.
+                assert!(menu_configuration(key, &spec.design).is_err());
             }
             assert_eq!(cfg.seats[key.seat], spec.design.config.seats[0]);
             assert_eq!(cfg.seats[1 - key.seat], opp);
@@ -150,4 +165,56 @@ fn changed_rehashed_partial_or_ambiguous_plans_are_rejected() {
     duplicated.extend_from_slice(&DRAFT[1..]);
     assert!(contrasts::templates(&duplicated).is_err());
     assert!(contrasts::templates(&DRAFT[..DRAFT.len() - 2]).is_err());
+}
+
+#[test]
+fn a_valid_teacher_or_world_cannot_be_substituted_into_another_treatment() {
+    use civvis_ttm::lab::protocol::CaseKey;
+    let designs = contrasts::templates(DRAFT).unwrap();
+    let named = |name: &str| {
+        designs
+            .iter()
+            .find(|d| d.variant == name && d.config.seats[1] == Basic)
+            .unwrap()
+            .clone()
+    };
+    let key = CaseKey {
+        study: Study::Screen1,
+        seed: 760_100,
+        seat: 1,
+        fog_honest: true,
+        opp: Basic,
+        free_cities: Basic,
+        max_turns: 250,
+        replicate: 0,
+        opponent_seed_salt: 0,
+    };
+    let menu = named("M");
+    let full = named("F");
+    let (cfg, _, _) = menu_configuration(&key, &menu).unwrap();
+    assert_eq!(cfg.seats, [Basic, Learner, Basic]);
+    let mut bad = menu.clone();
+    bad.settings = full.settings;
+    assert!(menu_configuration(&key, &bad).is_err());
+    let mut bad = menu.clone();
+    bad.variant = "F".into();
+    assert!(menu_configuration(&key, &bad).is_err());
+    let mut bad = menu.clone();
+    bad.config.k_max = 1024;
+    assert!(menu_configuration(&key, &bad).is_err());
+    let mut bad = menu.clone();
+    bad.encoder = "none".into();
+    assert!(menu_configuration(&key, &bad).is_err());
+    let mut bad = menu.clone();
+    bad.settings.insert(
+        "teacher".into(),
+        json!({"mode":"R", "extra":1,"fresh_per_turn":false}),
+    );
+    assert!(menu_configuration(&key, &bad).is_err());
+    let mut bad_key = key.clone();
+    bad_key.fog_honest = false;
+    assert!(menu_configuration(&bad_key, &menu).is_err());
+    bad_key = key;
+    bad_key.study = Study::Engineering;
+    assert!(menu_configuration(&bad_key, &menu).is_err());
 }
