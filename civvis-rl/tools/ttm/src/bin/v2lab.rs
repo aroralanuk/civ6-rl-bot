@@ -3,7 +3,7 @@
 
 use civvis_ttm::lab::{
     handler,
-    protocol::Split,
+    protocol::{digest, BuildStamp, Split},
     runner::{dispatch, init, Inputs},
     Result,
 };
@@ -41,6 +41,30 @@ fn run() -> Result<()> {
     }
     if command == "check-custody" && worker.is_none() {
         println!("{}", Split::load_campaign(&root)?.commitment()?);
+        return Ok(());
+    }
+    // Exercise the same frozen inputs and plan factory as the parent and
+    // workers, before any reservation. Never enter dispatch in check mode.
+    if command == "check-causes" {
+        if worker.is_some() || workers != 1 {
+            return Err("check-causes requires a single coordinator".into());
+        }
+        let input = Inputs {
+            split: Split::load_campaign(&root)?,
+            protocol: serde_json::from_slice(&fs::read(root.join("protocol.json"))?)?,
+            root,
+            command: "causes".into(),
+            workers,
+        };
+        let build = BuildStamp::current()?;
+        build.validate()?;
+        input.protocol.validate()?;
+        let mut plans = handler(&input.command)?.require()?(&input)?;
+        if plans.len() != 1 {
+            return Err("expected one attribution plan".into());
+        }
+        let spec = input.resolve(build, plans.remove(0))?;
+        println!("{}", digest(&spec)?);
         return Ok(());
     }
     handler(&command)?.require()?;

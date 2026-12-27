@@ -346,6 +346,22 @@ fn split_cli_only_needs_the_split_and_writes_nothing() {
     for (cmd, workers) in [("check-split", "0"), ("other", "1"), ("controls", "1")] {
         assert!(!check(cmd, workers).status.success());
     }
+    // A check cannot run a worker, write shards or use a split by itself.
+    assert!(!check("check-causes", "1").status.success());
+    for rejected in [
+        check("check-causes", "2"),
+        Command::new(env!("CARGO_BIN_EXE_v2lab"))
+            .args(["check-causes", "--root"])
+            .arg(&root)
+            .args(["--worker", "synthetic", "10000"])
+            .output()
+            .unwrap(),
+    ] {
+        assert_eq!(rejected.status.code(), Some(2));
+        assert!(rejected.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&rejected.stderr)
+            .contains("check-causes requires a single coordinator"));
+    }
     fs::write(path, b"{}").unwrap();
     assert!(!check("check-split", "1").status.success());
     assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
