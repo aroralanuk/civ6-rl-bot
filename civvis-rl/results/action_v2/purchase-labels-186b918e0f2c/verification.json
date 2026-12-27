@@ -1,0 +1,281 @@
+{
+  "physical_starts": 28,
+  "rows": [
+    {
+      "branch": "blocked",
+      "city": 5,
+      "indices": [
+        18,
+        19
+      ],
+      "orders": [
+        {
+          "city": 5,
+          "currency": "gold",
+          "formation": 0,
+          "type": "buy",
+          "unit": "warrior"
+        },
+        {
+          "city": 5,
+          "currency": "gold",
+          "formation": 0,
+          "type": "buy",
+          "unit": "scout"
+        }
+      ],
+      "original": "66b5d2dd80a23571ea248aa0fa47df618e769165729651cbcef2e666aaa9e495",
+      "production_ids": [
+        132,
+        109
+      ],
+      "production_indices": [
+        11,
+        8
+      ],
+      "production_swap": "6e6db1169175b94ff3ca4687ef92eb8649cd398f93a8a0c8e563160dc9b13d87",
+      "purchase_swap": "66b5d2dd80a23571ea248aa0fa47df618e769165729651cbcef2e666aaa9e495",
+      "quotes": [
+        80.0,
+        60.0
+      ],
+      "seat": 0,
+      "seed": 100123,
+      "turn": 17
+    },
+    {
+      "branch": "open",
+      "city": 5,
+      "indices": [
+        19,
+        20
+      ],
+      "orders": [
+        {
+          "city": 5,
+          "currency": "gold",
+          "formation": 0,
+          "type": "buy",
+          "unit": "warrior"
+        },
+        {
+          "city": 5,
+          "currency": "gold",
+          "formation": 0,
+          "type": "buy",
+          "unit": "scout"
+        }
+      ],
+      "original": "b5c2c5439475e2f85c13c3b9f93e300d04bb2924258715ed94c3929c2c34dba9",
+      "production_ids": [
+        132,
+        109
+      ],
+      "production_indices": [
+        12,
+        9
+      ],
+      "production_swap": "4b416ec0b09cd6c8833c61393f3c6782c3a5f38bafcbf142ba935b8c85b53c04",
+      "purchase_swap": "b5c2c5439475e2f85c13c3b9f93e300d04bb2924258715ed94c3929c2c34dba9",
+      "quotes": [
+        80.0,
+        60.0
+      ],
+      "seat": 0,
+      "seed": 100123,
+      "turn": 17
+    },
+    {
+      "branch": "blocked",
+      "city": 5,
+      "indices": [
+        19,
+        20
+      ],
+      "orders": [
+        {
+          "city": 5,
+          "currency": "gold",
+          "formation": 0,
+          "type": "buy",
+          "unit": "warrior"
+        },
+        {
+          "city": 5,
+          "currency": "gold",
+          "formation": 0,
+          "type": "buy",
+          "unit": "scout"
+        }
+      ],
+      "original": "ccbb32e96b76fb4e15b46f4f1906590dc97c7ccf63f06f57cf99ddcde67174c8",
+      "production_ids": [
+        132,
+        109
+      ],
+      "production_indices": [
+        10,
+        7
+      ],
+      "production_swap": "0e72e21aebaa36ad817e37ca16d427539870fe5af7fba8f974c99f22cbc54fcb",
+      "purchase_swap": "ccbb32e96b76fb4e15b46f4f1906590dc97c7ccf63f06f57cf99ddcde67174c8",
+      "quotes": [
+        80.0,
+        60.0
+      ],
+      "seat": 1,
+      "seed": 100123,
+      "turn": 15
+    },
+    {
+      "branch": "open",
+      "city": 5,
+      "indices": [
+        22,
+        23
+      ],
+      "orders": [
+        {
+          "city": 5,
+          "currency": "gold",
+          "formation": 0,
+          "type": "buy",
+          "unit": "warrior"
+        },
+        {
+          "city": 5,
+          "currency": "gold",
+          "formation": 0,
+          "type": "buy",
+          "unit": "scout"
+        }
+      ],
+      "original": "7dae4240ca4f137b1f58d3aa03bd7553eeb8ee1fe629d50a4b2809fad4a38311",
+      "production_ids": [
+        132,
+        109
+      ],
+      "production_indices": [
+        13,
+        10
+      ],
+      "production_swap": "d5ae24cdb1716a74358899050e009f52043b6380aff85f904a30f65d82dc0a6e",
+      "purchase_swap": "7dae4240ca4f137b1f58d3aa03bd7553eeb8ee1fe629d50a4b2809fad4a38311",
+      "quotes": [
+        80.0,
+        60.0
+      ],
+      "seat": 1,
+      "seed": 100123,
+      "turn": 15
+    },
+    {
+      "branch": "blocked",
+      "city": 5,
+      "indices": [
+        12,
+        13
+      ],
+      "orders": [
+        {
+          "city": 5,
+          "currency": "gold",
+          "formation": 0,
+          "type": "buy",
+          "unit": "warrior"
+        },
+        {
+          "city": 5,
+          "currency": "gold",
+          "formation": 0,
+          "type": "buy",
+          "unit": "scout"
+        }
+      ],
+      "original": "7aab712826f2d482f8d104318321d5742108c1a8c27e5d5c6dc3c54c5c49213c",
+      "production_ids": [
+        132,
+        109
+      ],
+      "production_indices": [
+        5,
+        2
+      ],
+      "production_swap": "b6fa91a316b0af1908fb03851986ba820da16f3123e39f50d41ba3be2948b4ba",
+      "purchase_swap": "7aab712826f2d482f8d104318321d5742108c1a8c27e5d5c6dc3c54c5c49213c",
+      "quotes": [
+        80.0,
+        60.0
+      ],
+      "seat": 0,
+      "seed": 100139,
+      "turn": 17
+    },
+    {
+      "branch": "open",
+      "city": 5,
+      "indices": [
+        18,
+        19
+      ],
+      "orders": [
+        {
+          "city": 5,
+          "currency": "gold",
+          "formation": 0,
+          "type": "buy",
+          "unit": "warrior"
+        },
+        {
+          "city": 5,
+          "currency": "gold",
+          "formation": 0,
+          "type": "buy",
+          "unit": "scout"
+        }
+      ],
+      "original": "b5fb4d8be78c9538bd91bc36b630fd2f4d781638769936a4478b048b30e9ad87",
+      "production_ids": [
+        132,
+        109
+      ],
+      "production_indices": [
+        11,
+        8
+      ],
+      "production_swap": "ccdb79e457371c87dfc01cdac1bb8df03cdec9c37aff5a4a691b6c1f85e05412",
+      "purchase_swap": "b5fb4d8be78c9538bd91bc36b630fd2f4d781638769936a4478b048b30e9ad87",
+      "quotes": [
+        80.0,
+        60.0
+      ],
+      "seat": 0,
+      "seed": 100139,
+      "turn": 17
+    }
+  ],
+  "runs": {
+    "capture-01": {
+      "binary": "4396bb78f5c0c11f421289f6e7ba331b1000d30bdf699ea7338136de41130663",
+      "ledger": "e6c59c09ca172e1e163b23ec4cb95ae82bb628d6b0571eb714f19e6b5c6fcb39",
+      "physical_starts": 8,
+      "revision": "92c75645716ddcf0eb30d0ec02e6c6514e6bf696",
+      "stdout": "d5f157f14f4380b7d58f88a05ee65cf221f72d31fa9987b7fa331e43bddf8288"
+    },
+    "debug-01": {
+      "binary": "a3c549cbe4d3392d8e0e6ce90c67bf203521575dd7df56115f48c0e816799277",
+      "ledger": "e6c59c09ca172e1e163b23ec4cb95ae82bb628d6b0571eb714f19e6b5c6fcb39",
+      "physical_starts": 8,
+      "revision": "99e362af6593a79965d136a439b8669c6725b3e3",
+      "stdout": "4d974d83d70cfe5949c813e2200987e96fb5f7cd56934f59626df43f4b07e3a8"
+    },
+    "release-01": {
+      "binary": "41bff5ac50defece335624ba4533d30de901f4da8bb21f395a62ca75d773c8a7",
+      "ledger": "712a01fe7fc7ccf7f5409684c5d6b4acb06c95e92b996204e11c80f20a1c11a0",
+      "physical_starts": 12,
+      "revision": "99e362af6593a79965d136a439b8669c6725b3e3",
+      "stdout": "4e0baa6d2562e2670649b6ac5f7b854c3cd32a0fc73dc87b6a121257b269480d"
+    }
+  },
+  "simulator": "0e087d42e7e21ccba2bf941a528bf305fc9da50f"
+}
