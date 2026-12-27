@@ -48,7 +48,7 @@ CHECKS = {
     27: [rust_test("causes"), python_test("causes")],
     28: [rust_test("executor")],
     29: [rust_test("interventions"), rust_test("contrasts"),
-         python_test("interventions"), python_test("faith")],
+         python_test("interventions"), python_test("faith"), python_test("purchase_opening")],
     30: [domain("profile")],
     31: [domain("placement")],
     32: [domain("movement"), rust_test("paths")],

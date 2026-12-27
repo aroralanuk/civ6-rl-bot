@@ -144,7 +144,7 @@ def test_refresh_each_branch_and_each_witness_order_without_reusing_actor_ranks(
 def test_no_visible_substitution_or_newly_seen_hill_in_the_witness():
     common, blocked, opened = branches()
     pair = p.matched(common, blocked, opened)
-    after = replace(opened, orders=4, units=(GUARD, *opened.units), offers=(END, H, W))
+    after = replace(opened, orders=4, gold=0, units=(GUARD, *opened.units), offers=(END, H, W))
     assert p.deployment(pair, opened, after) == 1  # same rank as old guard in common
     for units in ((GUARD,), (GUARD, *opened.units, GUARD), (replace(GUARD, owner=0), *opened.units)):
         with pytest.raises(ValueError):
@@ -153,6 +153,78 @@ def test_no_visible_substitution_or_newly_seen_hill_in_the_witness():
     with pytest.raises(ValueError):
         p.deployment(pair, opened, replace(after, sight=(*after.sight, tile(unseen, True)),
                                            offers=(END, p.Move(0, unseen), W)))
+
+
+@pytest.mark.parametrize("remaining", [80, 79.5, 1, -1])
+def test_free_wrongly_priced_or_overdrawn_birth_is_not_a_visible_witness(remaining):
+    common, blocked, opened = branches()
+    pair = p.matched(common, blocked, opened)
+    after = replace(opened, orders=4, gold=remaining, units=(GUARD, *opened.units), offers=(END, H, W))
+    with pytest.raises(ValueError, match="debit"):
+        p.deployment(pair, opened, after)
+
+
+def test_fractional_gold_and_visible_debit_are_compared_on_the_same_order():
+    common, blocked, opened = (replace(v, gold=101.3) for v in branches())
+    opened = replace(opened, offers=(*opened.offers[:-1], replace(PAY, quote=79.7)))
+    pair = p.matched(common, blocked, opened)
+    after = replace(opened, orders=4, gold=21.6, units=(GUARD, *opened.units), offers=(END, H, W))
+    assert p.deployment(pair, opened, after) == 1
+    with pytest.raises(ValueError, match="debit"):
+        p.deployment(pair, opened, replace(after, gold=21.601))
+
+
+def test_research_cue_distinguishes_the_scored_pair_but_fails_at_the_two_other_prefixes():
+    common, blocked, opened = branches()
+    cleared = replace(opened, orders=4, offers=(END, PAY, TRAIN))
+    # Simulate "buy iff research appears, else move", with EndTurn if
+    # the requested action is absent. This picks both scored first steps.
+    pair = p.matched(common, blocked, opened)
+    shortcut = (0, pair.blocked_move, pair.open_buy, 0)
+    d = p.cue_probe(common, blocked, opened, cleared, shortcut)
+    assert d["research_offered"] == (True, False, True, False)
+    assert d["orders"] == (2,3,3,4)
+    assert d["research_separates_pair"] is True
+    assert d["matches_intent"] == (False, True, True, False)
+    # The same move target and buy are at different indices on each path.
+    refreshed = (common.offers.index(E), pair.blocked_move, pair.open_buy, cleared.offers.index(PAY))
+    assert all(p.cue_probe(common, blocked, opened, cleared, refreshed)["matches_intent"])
+    # Production of the same military unit is never a purchase.
+    train = (common.offers.index(W), pair.blocked_move, opened.offers.index(TRAIN), cleared.offers.index(TRAIN))
+    assert p.cue_probe(common, blocked, opened, cleared, train)["matches_intent"] == (True,True,False,False)
+
+
+def test_no_research_cue_is_inferred_from_omitted_or_masked_candidates():
+    common, blocked, opened = branches()
+    opened = replace(opened, offers=(END, TRAIN, PAY))
+    cleared = replace(opened, orders=4)
+    d = p.cue_probe(common, blocked, opened, cleared, (1,1,2,2))
+    assert d["research_separates_pair"] is False
+    for invalid in ((1,1,2), (True,1,2,2), (1,1,3,2), (1,-1,2,2)):
+        with pytest.raises(ValueError):
+            p.cue_probe(common, blocked, opened, cleared, invalid)
+    with pytest.raises(ValueError):
+        p.cue_probe(common, blocked, opened, replace(cleared, offers=(END, TRAIN, PAY, p.Research("mining"))),
+                    (1,1,2,2))
+    with pytest.raises(ValueError):
+        p.cue_probe(common, blocked, replace(opened, offers=(END, TRAIN)), cleared, (1,1,1,2))
+
+
+def test_garrison_move_requires_a_spent_movement_point_or_fraction():
+    common, blocked, opened = branches()
+    for moves in (0, 1.75):
+        assert p.matched(common, blocked, replace(opened, units=(replace(GUARD, at=EAST, moves=moves),)))
+    with pytest.raises(ValueError, match="departure"):
+        p.matched(common, blocked, replace(opened, units=(replace(GUARD, at=EAST),)))
+
+
+@pytest.mark.parametrize("order", [
+    p.Move(0, (2, True)), p.Buy((2, False), WAR, "gold", 0, 80), p.Produce((2, 0.0), WAR),
+    p.Move(0, (2, 8)), p.Move(0, (-1, 0)), p.Research(""), p.Civic(""),
+])
+def test_invalid_projected_operand_cannot_alias_a_tile_or_win_a_tie(order):
+    with pytest.raises(ValueError):
+        replace(start(), offers=(END, order))
 
 
 def test_quote_only_on_refreshed_open_offer_with_same_production_distractor():

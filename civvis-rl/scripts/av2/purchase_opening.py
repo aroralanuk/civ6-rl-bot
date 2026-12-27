@@ -12,7 +12,7 @@ result establishes legality, birth, debit, arrival, or permission to run.
 """
 from collections import Counter
 from dataclasses import dataclass
-from math import isfinite
+from math import isclose, isfinite
 
 Pos = tuple[int, int]
 
@@ -132,9 +132,14 @@ class View:
             elif not isinstance(head, str) or head.partition(":")[0] not in (
                     "building", "district", "wonder", "project", "repair", "product"):
                 raise ValueError("need typed unit or formation front")
-        for row, col in (x.at for x in (*self.cities, *self.units, *self.sight)):
-            if type(row) is not int or type(col) is not int or row < 0 or not 0 <= col < self.width:
+        def check_position(pos):
+            # The tuple comparison (2, False) == (2, 0) must never bind an order.
+            if (not isinstance(pos, tuple) or len(pos) != 2 or any(type(x) is not int for x in pos)
+                    or pos[0] < 0 or not 0 <= pos[1] < self.width):
                 raise ValueError("noncanonical tile")
+
+        for x in (*self.cities, *self.units, *self.sight):
+            check_position(x.at)
         for group in (self.sight, self.cities):
             if len({x.at for x in group}) != len(group):
                 raise ValueError("ambiguous tile")
@@ -151,6 +156,14 @@ class View:
             if isinstance(a, (Found, Move)) and (
                     type(a.actor) is not int or not 0 <= a.actor < len(self.units)):
                 raise ValueError("stale visible rank")
+            if isinstance(a, Move):
+                check_position(a.to)
+            if isinstance(a, (Buy, Produce)):
+                check_position(a.city)
+            if isinstance(a, Research) and not (isinstance(a.tech, str) and a.tech.strip()):
+                raise ValueError("invalid technology")
+            if isinstance(a, Civic) and not (isinstance(a.name, str) and a.name.strip()):
+                raise ValueError("invalid civic")
             if isinstance(a, Produce) and not isinstance(a.item, Kind) and not (
                     isinstance(a.item, str) and a.item.startswith("building:") and a.item[9:]):
                 raise ValueError("invalid production projection")
@@ -302,7 +315,7 @@ def matched(common: View, blocked: View, opened: View) -> Pair | None:
     del free[dest]
     if (opened.gold != common.gold or opened.center() or len(moved) != 1
             or moved[0].owner != common.seat or moved[0].kind != guard.kind
-            or moved[0].linked or moved[0].moves > guard.moves or opened.free() != free
+            or moved[0].linked or moved[0].moves >= guard.moves or opened.free() != free
             or opened.own() + Counter([guard]) != common.own() + Counter(moved)):
         raise ValueError("unmatched garrison departure")
     # A blocked slot has no quote. Only a real refreshed exposed Buy paired
@@ -320,10 +333,35 @@ def buy_after_clear(opened: View, cleared: View) -> int:
     _next(opened, cleared)
     buys = _funded(opened)
     if (not buys or buys != _funded(cleared) or opened.gold != cleared.gold
+            or any(isinstance(a, Research) for a in cleared.offers)
             or opened.own() != cleared.own() or opened.production() != cleared.production()
             or opened.center() or cleared.center() or opened.free() != cleared.free()):
         raise ValueError("unmatched purchase choices")
     return cleared.offers.index(buys[0])
+
+
+def cue_probe(common: View, blocked: View, opened: View, cleared: View,
+              choices: tuple[int, int, int, int]):
+    """Offline only. Audit four independent greedy predictions after inference.
+
+    At the common prefix Research is available but the guard still blocks
+    the buy. On the cleared path research has started and the buy is open.
+    These two extra observations check a shortcut in the scored pair. No
+    choice here is executed or counts toward rollout success.
+    """
+    if matched(common, blocked, opened) is None:
+        raise ValueError("no matched public opportunity")
+    buy_after_clear(opened, cleared)
+    views = (common, blocked, opened, cleared)
+    if len(choices) != len(views) or any(type(i) is not int or not 0 <= i < len(v.offers)
+                                          for v, i in zip(views, choices)):
+        raise ValueError("expected one live index per observation")
+    research = tuple(any(isinstance(a, Research) for a in v.offers) for v in views)
+    return dict(orders=tuple(v.orders for v in views), research_offered=research,
+                research_separates_pair=research[1] != research[2],
+                matches_intent=(choices[0] in common.exits().values(), choices[1] in blocked.exits().values(),
+                                opened.offers[choices[2]] in _funded(opened),
+                                cleared.offers[choices[3]] in _funded(cleared)))
 
 
 def deployment(pair: Pair, before: View, after: View) -> int:
@@ -333,6 +371,10 @@ def deployment(pair: Pair, before: View, after: View) -> int:
     if (pair.buy not in _funded(before) or before.center() or len(center) != 1
             or center[0].kind != pair.buy.unit or after.own() != before.own() + Counter(center)):
         raise ValueError("no matching center unit")
+    # Compare only our public balance immediately around this attempted order.
+    # The independent evaluator still verifies the authoritative transaction.
+    if not isclose(before.gold - after.gold, pair.buy.quote, rel_tol=0, abs_tol=1e-8):
+        raise ValueError("visible gold debit differs from the selected quote")
     exits, free = after.exits(), after.free()
     hills = [p for p in pair.hills if p in exits and free[p].hills]
     if not hills or not any(p in exits and not free[p].hills for p in pair.flats):
