@@ -120,6 +120,9 @@ impl Variant {
                 ("slice_k".into(), json!(false)),
                 ("fog_memory".into(), json!(true)),
                 ("war_ledger".into(), json!(false)),
+                // V2 fingerprints an already projected probe directly and
+                // records the offset of the first different AI log entry.
+                ("reference_diagnostics".into(), json!(2)),
                 (
                     "judge".into(),
                     json!("DominationJudge, per scalar attempt, per AI batch including fallback"),
@@ -224,13 +227,54 @@ impl MenuSource for Script {
     }
 }
 
-/// Replay a precomputed U through one fresh scalar reset. Opponents are the
-/// normal Env controllers, preserving BasicAi's visibility update batches.
-pub fn scripted(u: &Episode, sink: &mut dyn TraceSink) -> Result<Outcome> {
+/// Validate U provenance before constructing E0. The terminal log alone
+/// cannot tell a proposed EndTurn from the same order supplied as fallback.
+pub fn check_transcript(u: &Episode) -> Result<()> {
     authorize(&u.key)?;
     if u.detail.id != "U" {
         return Err("E0 requires a U transcript".into());
     }
+    let mut requested = 0u64;
+    for turn in u.teacher_turns() {
+        let proposal = turn.proposal.as_ref().ok_or("missing U proposal")?;
+        // Native AI notes need not survive replay. Only the successful log
+        // slice, excluding fallback, is shared by the proposal and U.
+        if proposal.log_len.checked_sub(turn.before.log_len) != Some(turn.orders.len())
+            || proposal.log_len != turn.after_ai.log_len
+            || proposal.log != turn.after_ai.log
+        {
+            return Err(format!("U proposal mismatch at turn {}", turn.turn).into());
+        }
+        requested += turn.orders.len() as u64;
+    }
+    for (field, expected) in [
+        ("replay_requested", requested),
+        ("replay_applied", requested),
+        ("replay_skips", 0),
+        ("replay_refusals", 0),
+        (
+            "ai_fallbacks",
+            u.turns.iter().filter(|t| t.fallback).count() as u64,
+        ),
+    ] {
+        if u.detail.counters.get(field) != Some(&expected) {
+            return Err(format!("U {field} mismatch").into());
+        }
+    }
+    if u.coverage.decisions != requested
+        || u.coverage.requested.values().sum::<u64>() != requested
+        || u.coverage.requested != u.coverage.covered
+        || !u.coverage.refusals.is_empty()
+    {
+        return Err("U coverage mismatch".into());
+    }
+    Ok(())
+}
+
+/// Replay a precomputed U through one fresh scalar reset. Opponents are the
+/// normal Env controllers, preserving BasicAi's visibility update batches.
+pub fn scripted(u: &Episode, sink: &mut dyn TraceSink) -> Result<Outcome> {
+    check_transcript(u)?;
     let mut entries = BTreeMap::new();
     for turn in u.teacher_turns() {
         for (offset, entry) in turn
@@ -340,7 +384,12 @@ fn inspect_effect(game: &Game, seat: usize, action: &Action) -> Result<(Inspecti
     if seat >= game.players.len() {
         return Err("invalid offline probe seat".into());
     }
-    fn probe(board: &Game, seat: usize, action: &Action) -> (Probe, Game) {
+    fn probe(
+        board: &Game,
+        seat: usize,
+        action: &Action,
+        fingerprint: impl Fn(&Game) -> Fingerprint,
+    ) -> (Probe, Game) {
         let ctx = DecisionCtx {
             game: board,
             view: None,
@@ -365,14 +414,19 @@ fn inspect_effect(game: &Game, seat: usize, action: &Action) -> Result<(Inspecti
                 plus_rank: rank(Offers::EPlus),
                 error,
                 movement,
-                before: Fingerprint::of(board, seat),
-                after: Fingerprint::of(&after, seat),
+                before: fingerprint(board),
+                after: fingerprint(&after),
             },
             after,
         )
     }
-    let (real, after) = probe(game, seat, action);
-    let (view, _) = probe(&game.player_decision_view(seat), seat, action);
+    let (real, after) = probe(game, seat, action, |g| Fingerprint::of(g, seat));
+    let (view, _) = probe(
+        &game.player_decision_view(seat),
+        seat,
+        action,
+        Fingerprint::of_projected,
+    );
     Ok((Inspection { real, view }, after))
 }
 
@@ -769,7 +823,7 @@ impl<'a> Replay<'a> {
             return self.fail(before, "non-continuing reference prefix", None, None);
         }
         if self.aligned == self.chain.len {
-            for entry in after.log.since(self.chain.len) {
+            for (batch_offset, entry) in after.log.since(self.chain.len).enumerate() {
                 let expected = self.baseline.log.get(self.aligned);
                 if expected != Some(entry) {
                     if self.scripted() {
@@ -793,6 +847,9 @@ impl<'a> Replay<'a> {
                     } else {
                         event.action = Some(entry.1.clone());
                         event.source = Source::AiLog;
+                        // The index identifies a successful log entry. The
+                        // only states we observed still bracket the AI batch.
+                        event.order_offset = u32::try_from(batch_offset)?;
                         deltas(&mut event, before, after);
                     }
                     event
@@ -1599,6 +1656,15 @@ impl<'a> Replay<'a> {
             Some("terminal log chain mismatch")
         } else if summary.verdict != verdict {
             Some("Env and shadow verdict mismatch")
+        } else if self.scripted()
+            && (count("requested") != control.detail.counters["replay_requested"]
+                || count("exact_applied") != control.detail.counters["replay_applied"]
+                || self.coverage.requested != control.coverage.requested
+                || count("verified_orders") != count("requested") + count("teacher_fallbacks")
+                || count("teacher_fallbacks") + count("ai_fallbacks")
+                    != control.detail.counters["ai_fallbacks"])
+        {
+            Some("U and E0 request provenance mismatch")
         } else if self.scripted()
             && (!same_log
                 || !equal

@@ -98,6 +98,8 @@ pub struct Fingerprint {
     pub game: u64,
     pub log: u64,
     pub log_len: usize,
+    /// Digest of the serialized diagnostic view. This includes the allocator
+    /// and may include AI notes. Compare learner tensors separately.
     pub visible: String,
     pub view_without_notes: String,
     pub notes: String,
@@ -110,6 +112,16 @@ impl Fingerprint {
     }
 
     fn read(game: &Game, teacher: usize, log: u64) -> Self {
+        Self::with_view(game, log, game.player_decision_view(teacher))
+    }
+
+    /// The reference probe already operates on a disposable player view.
+    /// Projecting it again would lose public facts about redacted rivals.
+    pub(super) fn of_projected(view: &Game) -> Self {
+        Self::with_view(view, hash::log_hash(view), view.clone())
+    }
+
+    fn with_view(game: &Game, log: u64, mut view: Game) -> Self {
         let notes: Vec<_> = game.players.iter().map(|p| p.counters.notes()).collect();
         let fog: Vec<_> = game
             .players
@@ -123,7 +135,6 @@ impl Fingerprint {
                 )
             })
             .collect();
-        let mut view = game.player_decision_view(teacher);
         let visible = digest(&view).expect("serializable view");
         // Only this disposable view is edited. A serialized player view can
         // contain the observer's own AI notes even though C14 excludes them.

@@ -67,6 +67,7 @@ fn nine_distinct_plans_are_pure_and_complete() {
         assert_eq!(design.config.order_cap, u32::MAX);
         assert_eq!(design.config.max_decisions, 0);
         assert_eq!(design.settings["starts"], serde_json::json!(design.arms));
+        assert_eq!(design.settings["reference_diagnostics"], 2);
         let mut counts = [0, 0];
         for &seed in &spec.seeds {
             for key in spec.keys(&input.split, seed).unwrap() {
@@ -233,6 +234,46 @@ fn missing_move_and_site_apply_offline_and_have_independent_supplements() {
 fn view_hypothesis_and_c10_are_independent_of_authority() {
     let mut poor = found(opening(B));
     poor.players[0].gold = 0.;
+    // A second player_decision_view pass would recompute the public count
+    // from a redacted opponent. Probe the board actually given to F.
+    let mut known = poor.clone();
+    known.players[0].met.insert(1);
+    known.players[1].met.insert(0);
+    known.players[1].techs.insert(Name::new("mining"));
+    let once = known.player_decision_view(0);
+    let twice = once.player_decision_view(0);
+    assert_eq!(
+        once.observed_public_empire_stats[&1].techs,
+        Some(known.players[1].techs.len())
+    );
+    assert_ne!(
+        once.observed_public_empire_stats[&1].techs,
+        twice.observed_public_empire_stats[&1].techs
+    );
+    let inspection = reference::inspect(&known, 0, &Action::EndTurn).unwrap();
+    assert_eq!(inspection.view.before.visible, digest(&once).unwrap());
+    assert_eq!(
+        inspection.real.before.visible,
+        inspection.view.before.visible
+    );
+    let mut predicted = once.clone();
+    predicted.apply(0, &Action::EndTurn).unwrap();
+    assert_eq!(inspection.view.after.visible, digest(&predicted).unwrap());
+
+    // An allocator difference alone can change this diagnostic hash without
+    // changing either ordered menu. The hash is not an observation contract.
+    let mut other = known.clone();
+    other.next_id += 10_000;
+    let shifted = other.player_decision_view(0);
+    assert_ne!(digest(&once).unwrap(), digest(&shifted).unwrap());
+    for source in [F, FPlus] {
+        let turn = TurnState::default();
+        assert_eq!(
+            list(source, &known, &once, &turn),
+            list(source, &other, &shifted, &turn)
+        );
+    }
+
     let mut rich = poor.clone();
     rich.players[0].gold = 10000.;
     let view = rich.player_decision_view(0);
@@ -341,13 +382,43 @@ impl TraceSink for Events {
 fn only_explicit_fallback_can_follow_the_sentinel_and_hash_drift_stops() {
     let key = case(B, 0, true);
     let mut u = native::unrestricted(&key).unwrap();
+    reference::check_transcript(&u).unwrap();
     let end = u.turns[0].orders.pop().unwrap();
     assert_eq!(end.action, Action::EndTurn);
     u.turns[0].after_ai = end.before.clone();
+    u.turns[0].fallback = true;
+    // Relabelling the real teacher end preserves the final board and log,
+    // but disagrees with its proposal. Check this without another reset.
+    assert!(reference::check_transcript(&u)
+        .unwrap_err()
+        .to_string()
+        .contains("proposal"));
+    let old_proposal = u.turns[0].proposal.replace(end.before.clone());
+    let old_counts = u.detail.counters.clone();
+    let old_coverage = u.coverage.clone();
+    *u.detail.counters.get_mut("ai_fallbacks").unwrap() += 1;
+    *u.coverage.requested.get_mut("end_turn").unwrap() -= 1;
+    *u.coverage.covered.get_mut("end_turn").unwrap() -= 1;
+    u.coverage.decisions -= 1;
+    for field in ["replay_requested", "replay_applied"] {
+        assert!(reference::check_transcript(&u)
+            .unwrap_err()
+            .to_string()
+            .contains(field));
+        *u.detail.counters.get_mut(field).unwrap() -= 1;
+    }
+    reference::check_transcript(&u).unwrap();
+    // Even with consistent request accounting, an unmarked end stalls.
+    u.turns[0].fallback = false;
+    *u.detail.counters.get_mut("ai_fallbacks").unwrap() -= 1;
     let mut missing = Events::default();
     let early = reference::scripted(&u, &mut missing);
     u.turns[0].fallback = true;
+    *u.detail.counters.get_mut("ai_fallbacks").unwrap() += 1;
     let valid = reference::scripted(&u, &mut Events::default());
+    u.turns[0].proposal = old_proposal;
+    u.detail.counters = old_counts;
+    u.coverage = old_coverage;
     u.turns[0].fallback = false;
     u.turns[0].after_ai = end.after.clone();
     u.turns[0].orders.push(end);
@@ -379,7 +450,12 @@ fn only_explicit_fallback_can_follow_the_sentinel_and_hash_drift_stops() {
         event["before"], event["after"],
         "stop before executing a changed request"
     );
-    assert_eq!(valid.unwrap().ttm_detail.counters["teacher_fallbacks"], 1);
+    let valid = valid.unwrap();
+    assert_eq!(valid.ttm_detail.counters["teacher_fallbacks"], 1);
+    assert_eq!(
+        valid.ttm_detail.counters["requested"],
+        valid.native_detail.counters["replay_requested"]
+    );
     for (events, reason) in [(missing, "sentinel"), (pre, "pre"), (post, "post")] {
         let last = events.0.last().unwrap();
         assert!(last["error"].as_str().unwrap().contains(reason), "{last}");
@@ -479,6 +555,12 @@ fn short_deterministic_both_modes_both_seats_and_all_variants() {
         );
         if design.variant == "E0" {
             assert!(same_summary(&outcome.native, &outcome.ttm));
+            for field in ["replay_requested", "replay_applied"] {
+                assert_eq!(
+                    arm.counters["requested"],
+                    outcome.native_detail.counters[field]
+                );
+            }
             assert_eq!(arm.counters["sentinels"], 3);
             assert_eq!(
                 arm.counters["aligned_orders"],
