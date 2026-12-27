@@ -1173,6 +1173,100 @@ fn move_expansion_does_not_take_a_seventeenth_offered_step() {
     assert_eq!(s.taken.last(), Some(&Action::EndTurn));
 }
 
+fn assert_melee_suffix(
+    game: &Game,
+    attack: &Action,
+    follow: &Action,
+    update: fn(&mut Game, &Action) -> bool,
+    status: &str,
+) {
+    let mut s = Script::new(
+        game.clone(),
+        vec![
+            vec![attack.clone(), Action::EndTurn],
+            vec![follow.clone(), Action::EndTurn],
+        ],
+    );
+    s.update = update;
+    let report = teacher(0)
+        .observed_turn(&mut s, |_, _| {
+            Frame::ordinary([attack.clone(), follow.clone()])
+        })
+        .unwrap();
+    assert_eq!(report.ledger[0].status, status, "{report:?}");
+    let expected = match status {
+        "exact" => vec![attack.clone(), follow.clone(), Action::EndTurn],
+        "missing_target" => vec![Action::EndTurn],
+        _ => vec![attack.clone(), Action::EndTurn],
+    };
+    assert_eq!(s.taken, expected, "{report:?}");
+    let exact = status == "exact";
+    assert_eq!(report.commits, u64::from(exact), "{report:?}");
+    assert_eq!(report.cancelled, u64::from(!exact), "{report:?}");
+}
+
+fn stage_defending_district(game: &Game, guard: u32, kind: Name) -> Game {
+    let mut g = game.clone();
+    let pos = g.units[&guard].pos;
+    let center = g
+        .units
+        .values()
+        .find(|u| u.owner == 1 && u.kind == "settler")
+        .unwrap()
+        .pos;
+    let home = g.map.tiles[&pos].owner_city.unwrap();
+    g.cities
+        .get_mut(&home)
+        .unwrap()
+        .owned_tiles
+        .retain(|p| *p != pos && *p != center);
+    g.map.tiles.get_mut(&center).unwrap().owner_city = None;
+    let cid = g.place_city(1, center, None);
+    let tile = g.map.tiles.get_mut(&pos).unwrap();
+    tile.owner_city = Some(cid);
+    tile.district = Some(kind);
+    // Match the pin's public wall capacity without private wall buildings.
+    std::sync::Arc::make_mut(&mut g.observed_city_max_wall_hp).insert(cid, 100);
+    let c = g.cities.get_mut(&cid).unwrap();
+    c.owned_tiles.push(pos);
+    c.wall_hp = 100;
+    if kind == "encampment" {
+        // Legacy observed cities have only the tile and inline combat pools.
+        c.encampment_hp = 100;
+        c.encampment_wall_hp = 100;
+    } else {
+        c.districts.insert(kind, pos);
+        c.defending_districts.push(civvis::game::DefendingDistrict {
+            kind,
+            pos,
+            hp: 100,
+            wall_hp: 100,
+            struck: false,
+            extra_strikes_used: 0,
+            last_attacked: 0,
+            pillaged: false,
+        });
+    }
+    g
+}
+
+fn damage_guarded_district(g: &mut Game, a: &Action, hp: i32, walls: i32) -> bool {
+    apply(g, a);
+    if let Action::Attack { target, .. } = *a {
+        assert_eq!(g.units[&warrior(g, 1)].hp, 100);
+        let cid = g.map.tiles[&target].owner_city.unwrap();
+        let c = g.cities.get_mut(&cid).unwrap();
+        let (health, outer) = match c.defending_districts.first_mut() {
+            Some(d) => (&mut d.hp, &mut d.wall_hp),
+            None => (&mut c.encampment_hp, &mut c.encampment_wall_hp),
+        };
+        assert!(*health < 100 && *outer < 100);
+        *health -= hp;
+        *outer -= walls;
+    }
+    false
+}
+
 #[test]
 fn surviving_target_releases_only_the_conditional_reserve() {
     let (mut g, city, target) = war(board(B));
@@ -1191,6 +1285,135 @@ fn surviving_target_releases_only_the_conditional_reserve() {
     let ordinary = Action::Research {
         tech: g.available_techs(0)[0],
     };
+    // Both warriors survive. The defender earns counter-damage credit on
+    // the simulation, but the next observation hides only its private data.
+    let mut healthy = g.clone();
+    healthy.units.get_mut(&target).unwrap().hp = 100;
+    let check = |game: &Game, update: fn(&mut Game, &Action) -> bool, status| {
+        assert_melee_suffix(game, &attack, &ordinary, update, status)
+    };
+    check(
+        &healthy,
+        |g, a| {
+            apply(g, a);
+            if matches!(a, Action::Attack { .. }) {
+                let rival = &g.units[&warrior(g, 1)];
+                assert!(rival.hp > 0 && rival.hp < 100 && rival.damage_dealt > 0);
+            }
+            false
+        },
+        "exact",
+    );
+    check(
+        &healthy,
+        |g, a| {
+            apply(g, a);
+            if let Action::Attack { unit, .. } = *a {
+                g.units.get_mut(&unit).unwrap().damage_dealt += 1;
+            }
+            false
+        },
+        "unit_changed",
+    );
+    check(
+        &healthy,
+        |g, a| {
+            apply(g, a);
+            if matches!(a, Action::Attack { .. }) {
+                let guard = warrior(g, 1);
+                g.units.get_mut(&guard).unwrap().hp -= 1;
+            }
+            false
+        },
+        "unit_changed",
+    );
+    let mut ready = healthy.clone();
+    let pad = ready.units[&unit].pos;
+    let encampment = Name::new("encampment");
+    ready.map.tiles.get_mut(&pad).unwrap().district = Some(encampment);
+    let home = ready.cities.get_mut(&city).unwrap();
+    home.districts.insert(encampment, pad);
+    home.buildings.push(Name::new("walls"));
+    home.wall_hp = 100;
+    home.encampment_hp = 100;
+    home.encampment_wall_hp = 100;
+    check(
+        &ready,
+        |g, a| {
+            apply(g, a);
+            if matches!(a, Action::Attack { .. }) {
+                let id = g.player_city_ids(0)[0];
+                g.cities.get_mut(&id).unwrap().encampment_struck = true;
+            }
+            false
+        },
+        "city_changed",
+    );
+
+    for kind in ["encampment", "oppidum"] {
+        let mut fort = stage_defending_district(&healthy, target, Name::new(kind));
+        check(&fort, apply, "exact");
+        check(
+            &fort,
+            |g, a| damage_guarded_district(g, a, 1, 0),
+            "city_changed",
+        );
+        check(
+            &fort,
+            |g, a| damage_guarded_district(g, a, 0, 1),
+            "city_changed",
+        );
+        if kind == "encampment" {
+            // Remove the guard through the engine so occupancy agrees. No
+            // unit, city center or roster entry can satisfy the target check.
+            fort.current = 1;
+            fort.apply(1, &Action::DisbandUnit { unit: target })
+                .unwrap();
+            fort.current = 0;
+            assert!(fort.unit_ids_at(pos).is_empty());
+            let parent = fort.map.tiles[&pos].owner_city.unwrap();
+            assert!(fort.cities[&parent].districts.is_empty());
+            check(&fort, apply, "exact");
+            fort.map.tiles.get_mut(&pos).unwrap().pillaged = true;
+            check(&fort, apply, "missing_target");
+        }
+    }
+
+    let volley = || {
+        Frame::conditional(
+            vec![
+                (target, vec![attack.clone()]),
+                (target, vec![backup.clone()]),
+            ],
+            [ordinary.clone()],
+        )
+    };
+    // The missing predicted kill is the first mismatch. A simultaneous
+    // change in a city's defenses must still veto the conditional exception.
+    ready.units.get_mut(&target).unwrap().hp = 1;
+    let mut changed = Script::new(
+        ready,
+        vec![vec![attack.clone()], vec![backup.clone(), Action::EndTurn]],
+    );
+    changed.update = |g, a| {
+        if let Action::Attack { unit, .. } = *a {
+            g.units.get_mut(&unit).unwrap().attacks_left = 0;
+            let id = g.player_city_ids(0)[0];
+            g.cities.get_mut(&id).unwrap().encampment_wall_hp -= 1;
+            return false;
+        }
+        apply(g, a)
+    };
+    let report = teacher(0)
+        .observed_turn(&mut changed, |_, _| volley())
+        .unwrap();
+    assert_eq!(
+        changed.taken,
+        [attack.clone(), Action::EndTurn],
+        "{report:?}"
+    );
+    assert_eq!((report.rollbacks, report.cancelled), (1, 2));
+
     let mut s = Script::new(
         g,
         vec![
@@ -1209,17 +1432,7 @@ fn surviving_target_releases_only_the_conditional_reserve() {
         }
         apply(g, a)
     };
-    let report = teacher(0)
-        .observed_turn(&mut s, |_, _| {
-            Frame::conditional(
-                vec![
-                    (target, vec![attack.clone()]),
-                    (target, vec![backup.clone()]),
-                ],
-                [ordinary.clone()],
-            )
-        })
-        .unwrap();
+    let report = teacher(0).observed_turn(&mut s, |_, _| volley()).unwrap();
     assert_eq!(s.taken, [attack, backup, Action::EndTurn], "{report:?}");
     assert_eq!((report.rollbacks, report.cancelled), (1, 1));
 }

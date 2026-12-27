@@ -2,7 +2,7 @@
 //! The pin's private AI reversal history cannot be repaired from this ledger.
 use std::collections::BTreeMap;
 
-use civvis::game::{Action, Game, Unit};
+use civvis::game::{Action, City, DefendingDistrict, Game, Unit};
 use civvis::name::Name;
 use civvis::Pos;
 use serde::Serialize;
@@ -116,16 +116,109 @@ impl Bindings {
         self.units.iter().chain(&self.cities).any(|(a, b)| a != b)
     }
 
-    fn unit_matches(&self, a: &Unit, b: &Unit) -> bool {
+    fn unit_matches(&self, a: &Unit, b: &Unit, seat: usize) -> bool {
         let mut mapped = a.clone();
         mapped.id = b.id;
-        if let Some(link) = a.linked_to {
+        // Melee credits the defender for counter-damage even on V's
+        // disposable board. Feedback has already hidden rival ledgers.
+        if mapped.owner != seat {
+            super::observed::redact_rival(&mut mapped);
+        }
+        if let Some(link) = mapped.linked_to {
             let Some(&id) = self.units.get(&link) else {
                 return false;
             };
             mapped.linked_to = Some(id);
         }
         &mapped == b
+    }
+
+    fn defenses_match(a: &City, b: &City, seat: usize) -> bool {
+        // The pin exposes rival health and pillage state, but clears strike
+        // counters and attack timers in public_city and remembered forts.
+        let owned = a.owner == seat;
+        let fort = |d: &DefendingDistrict| {
+            (
+                d.kind,
+                d.pos,
+                d.hp,
+                d.wall_hp,
+                d.pillaged,
+                owned.then_some((d.struck, d.extra_strikes_used, d.last_attacked)),
+            )
+        };
+        a.hp == b.hp
+            && a.wall_hp == b.wall_hp
+            && a.encampment_hp == b.encampment_hp
+            && a.encampment_wall_hp == b.encampment_wall_hp
+            && a.encampment_pillaged == b.encampment_pillaged
+            && (!owned
+                || (a.struck == b.struck
+                    && a.extra_strikes_used == b.extra_strikes_used
+                    && a.last_attacked == b.last_attacked
+                    && a.encampment_struck == b.encampment_struck
+                    && a.encampment_extra_strikes_used == b.encampment_extra_strikes_used
+                    && a.encampment_last_attacked == b.encampment_last_attacked))
+            && a.defending_districts
+                .iter()
+                .map(fort)
+                .eq(b.defending_districts.iter().map(fort))
+    }
+
+    fn check_cities(
+        expected: &Game,
+        actual: &View,
+        city_id: impl Fn(u32) -> Option<u32>,
+    ) -> Check<()> {
+        let g = actual.game();
+        for city in expected.cities.values() {
+            let id = city_id(city.id).ok_or("unbound_city")?;
+            let c = g.cities.get(&id).ok_or("missing_city")?;
+            if c.id != id
+                || city.owner != c.owner
+                || city.pos != c.pos
+                || city.original_owner != c.original_owner
+                || city.captured_from != c.captured_from
+                || city.pop != c.pop
+                || city.queue != c.queue
+                || city.buildings != c.buildings
+                || city.production != c.production
+                || !Self::defenses_match(city, c, actual.seat)
+                || expected.city_max_wall_hp(city) != g.city_max_wall_hp(c)
+                || !city.districts.iter().eq(c.districts.iter())
+            {
+                return Err("city_changed");
+            }
+        }
+        // A public Encampment can be absent from the city roster. Its tile
+        // also has an independent pillage bit that disables its defenses.
+        if expected.map.tiles.len() != g.map.tiles.len() {
+            return Err("city_changed");
+        }
+        for (a, b) in expected.map.tiles.values().zip(g.map.tiles.values()) {
+            if a.district.is_none() && b.district.is_none() {
+                continue;
+            }
+            let owner = match a.owner_city {
+                Some(id) => Some(city_id(id).ok_or("unbound_city")?),
+                None => None,
+            };
+            if (a.pos, a.district, owner, a.pillaged)
+                != (b.pos, b.district, b.owner_city, b.pillaged)
+            {
+                return Err("city_changed");
+            }
+        }
+        Ok(())
+    }
+
+    /// A surviving unit can mask a simultaneous city mismatch because the
+    /// unit check runs first. Require unchanged defenses across both real
+    /// observations, even if a changed strike counter could be legitimate.
+    pub(super) fn districts_unchanged(before: &View, after: &View) -> bool {
+        before.seat == after.seat
+            && before.game().cities.len() == after.game().cities.len()
+            && Self::check_cities(before.game(), after, Some).is_ok()
     }
 
     /// Compare the live frame against the projection, never against an
@@ -139,30 +232,11 @@ impl Bindings {
         for unit in expected.units.values() {
             let id = self.units.get(&unit.id).ok_or("unbound_unit")?;
             let u = g.units.get(id).ok_or("missing_unit")?;
-            if u.id != *id || !self.unit_matches(unit, u) {
+            if u.id != *id || !self.unit_matches(unit, u, seat) {
                 return Err("unit_changed");
             }
         }
-        for city in expected.cities.values() {
-            let id = self.cities.get(&city.id).ok_or("unbound_city")?;
-            let c = g.cities.get(id).ok_or("missing_city")?;
-            if c.id != *id
-                || city.owner != c.owner
-                || city.pos != c.pos
-                || city.original_owner != c.original_owner
-                || city.captured_from != c.captured_from
-                || city.hp != c.hp
-                || city.wall_hp != c.wall_hp
-                || city.pop != c.pop
-                || city.queue != c.queue
-                || city.buildings != c.buildings
-                || city.production != c.production
-                || city.struck != c.struck
-                || !city.districts.iter().eq(c.districts.iter())
-            {
-                return Err("city_changed");
-            }
-        }
+        Self::check_cities(expected, actual, |id| self.cities.get(&id).copied())?;
         let p = &expected.players[seat];
         let q = &g.players[seat];
         if p.gold != q.gold
@@ -181,6 +255,49 @@ impl Bindings {
             return Err("economy_or_relations_changed");
         }
         Ok(())
+    }
+
+    fn district_target(view: &View, pos: Pos) -> bool {
+        let g = view.game();
+        let Some(tile) = g.map.get(pos) else {
+            return false;
+        };
+        let (Some(kind), Some(city)) = (
+            tile.district,
+            tile.owner_city.and_then(|id| g.cities.get(&id)),
+        ) else {
+            return false;
+        };
+        let districts = &g.rules.districts;
+        if tile.pillaged
+            || city.owner == view.seat
+            || !g.is_at_war(view.seat, city.owner)
+            || !g.player_can_see(view.seat, pos)
+            || kind == "city_center"
+            || !districts
+                .get_interned(kind)
+                .is_some_and(|s| s.defense > 0.0)
+        {
+            return false;
+        }
+        // As in the pin's defending_district_at, even a depleted fort is a
+        // melee target until pillaged. Only Encampments have a tile fallback.
+        let mut family = kind;
+        for _ in 0..districts.len() {
+            let Some(parent) = districts.get_interned(family).and_then(|s| s.replaces) else {
+                break;
+            };
+            family = parent;
+        }
+        if family == "encampment" {
+            !city.encampment_pillaged
+        } else {
+            city.districts.positions(kind).contains(&pos)
+                && city
+                    .defending_districts
+                    .iter()
+                    .any(|d| d.kind == kind && d.pos == pos && !d.pillaged)
+        }
     }
 
     /// Rewrite only typed handles. Coordinates, currencies, formation levels,
@@ -304,15 +421,16 @@ impl Bindings {
         | DistrictStrike { target, .. }
         | TheologicalAttack { target, .. } = order
         {
-            if !g
+            let has_target = g
                 .units
                 .values()
                 .any(|u| u.owner != view.seat && u.pos == target && u.hp > 0)
-                && !g.cities.values().any(|c| {
-                    c.owner != view.seat
-                        && (c.pos == target || c.districts.iter().any(|(_, p)| *p == target))
-                })
-            {
+                || g.cities
+                    .values()
+                    .any(|c| c.owner != view.seat && c.pos == target)
+                || matches!(order, Attack { .. } | Ranged { .. })
+                    && Self::district_target(view, target);
+            if !has_target {
                 return Err("missing_target");
             }
         }
@@ -365,7 +483,7 @@ impl Bindings {
                     || a.cities[city].owner != seat
                     || *unit != v.kind
                     || *formation != v.formation
-                    || !self.unit_matches(u, v)
+                    || !self.unit_matches(u, v, seat)
                     || self.units.values().any(|id| *id == v.id)
                 {
                     return Err("ambiguous_buy");
