@@ -580,10 +580,17 @@ def screen_fixture():
                     arm = dict(draw,winner=0,verdict=1,turn=96)
                 executor = settings.get("mode","U")
                 detail = screen_detail(arm, key["max_turns"], executor)
-                detail.update(cpu_ns=0 if variant == "M" else 7, overflows=2)
+                detail.update(cpu_ns=0 if variant == "M" else 7)
+                if executor != "U":
+                    k = settings["k"]
+                    detail.update(branching=[[4,2],[k or 1300,2]], overflows=2 if k else 0)
+                    labels = "labels_checked" if settings["profile"] == "M" else "unencoded_choices"
+                    detail["counters"] = {labels:4, "original_requests":5, "plans":2}
+                coverage = dict(decisions=4, turns=2, requested={"move":4,"buy":1}, covered={"move":4},
+                                refusals=[], capture_fallbacks=0, move_to_progress=0, produce={})
                 row = dict(schema="av2.outcome/1",key=key,variant=variant,executor=executor,
                            native=draw,native_detail=dict(native_detail, wall_ns=len(rows)+1),
-                           ttm=arm,ttm_detail=detail,coverage=dict(decisions=4))
+                           ttm=arm,ttm_detail=detail,coverage=coverage)
                 rows.append((design["design_sha256"],settings,before,row))
     return maps, roster, rows
 
@@ -615,6 +622,99 @@ def test_screen_is_fully_assigned_paired_and_opponent_stratified():
         assert m["paired"]["military_losses"] == (12 if opp=="Basic" else 0)
         assert m["cpu_ns"] is None and part["variants"]["U"]["cpu_ns"] == 7*12*width
         assert m["decisions"] == 4*12*width and m["overflows"] == 2*12*width
+        assert m["execution"]["requested"] == 5*12*width
+        assert m["execution"]["misses"] == {"buy":12*width}
+        assert m["execution"]["decisions_per_teacher_turn"] == 2
+        assert m["execution"]["decisions_per_episode"] == 4
+        assert m["execution"]["offered_p95"] == 512
+        assert m["execution"]["labels_checked"] == m["decisions"]
+        assert m["execution"]["decision_unit"] == "offered_index"
+        assert part["variants"]["F"]["execution"]["unencoded_choices"] == 4*12*width
+        assert part["variants"]["F"]["execution"]["offered_p95"] == 1300
+        assert part["variants"]["U"]["execution"]["offered_p95"] is None
+        assert part["variants"]["U"]["execution"]["labels_checked"] == 0
+        assert part["variants"]["U"]["execution"]["decision_unit"] == "replay_order"
+
+
+def test_request_coverage_can_differ_from_the_number_of_indexed_choices():
+    _, _, rows = screen_fixture()
+    _, settings, _, row = next(r for r in rows if r[3]["variant"] == "M-V-1-checkpoint")
+    d, v = row["ttm_detail"], row["coverage"]
+    d.update(replans=1, caps=1)
+    d["counters"].update(plans=3, original_requests=4, replan_requests=1, replan_decisions=2,
+                         recovered=1, ambiguous_menus=1)
+    v.update(covered={"move":3}, refusals=[[1, {"type":"move"}]])
+    result = iv.execution.summarize([row], settings)
+    assert (result["requested"], result["decisions"], result["covered"]) == (5,4,3)
+    assert result["misses"] == {"buy":1, "move":1}
+    assert (result["recovered"], result["replan_decisions"]) == (1,2)
+    assert result["refusal_rate"] == .25
+    assert result["ambiguous_menus"] == 1 and not result["ambiguous_labels"]
+
+
+def test_automated_only_episode_has_no_choice_rate_or_branching_denominator():
+    _, _, rows = screen_fixture()
+    _, settings, _, row = next(r for r in rows if r[3]["variant"] == "M")
+    row["ttm_detail"].update(branching=[], counters={}, overflows=0)
+    row["coverage"].update(requested={}, covered={}, turns=0, decisions=0)
+    result = iv.execution.summarize([row], settings)
+    assert result["episodes"] == 1 and result["decisions_per_episode"] == 0
+    assert all(result[k] is None for k in
+               ("decisions_per_teacher_turn","refusal_rate","offered_max","offered_p95"))
+
+
+@pytest.mark.parametrize("fault", [
+    "underflow", "unrequested", "unknown_width", "duplicate_width", "too_wide", "too_many_overflows",
+    "uncapped", "unsliced", "refused", "teacher_budget", "no_recovery", "rolled", "wrong_labels",
+    "ambiguous", "mislabeled", "replan_attempts", "incomplete", "unrestricted",
+])
+def test_execution_does_not_confuse_coverage_sampling_and_planner_retries(fault):
+    _, _, rows = screen_fixture()
+    name = {"uncapped":"F", "unsliced":"F", "mislabeled":"F", "unrestricted":"U"}.get(fault,"M")
+    _, settings, _, row = next(r for r in rows if r[3]["variant"] == name)
+    d = row["ttm_detail"]
+    v = row["coverage"]
+    c = d["counters"]
+    iv.execution.summarize([row],settings)
+    if fault == "underflow":
+        v["covered"]["move"] = 5
+    if fault == "unrequested":
+        v["covered"]["attack"] = 1
+    if fault == "unknown_width":
+        d["branching"] = [[4,3]]
+    if fault == "duplicate_width":
+        d["branching"] = [[512,2],[512,2]]
+    if fault == "too_wide":
+        d["branching"][-1][0] = 513
+    if fault == "too_many_overflows":
+        d["overflows"] = 3
+    if fault == "uncapped":
+        d["caps"] = 1
+    if fault == "unsliced":
+        d["overflows"] = 1
+    if fault == "refused":
+        v["refusals"] = [[1,{"type":"move"}]] * 5
+    if fault == "teacher_budget":
+        d["replans"] = 1
+        c["plans"] += 1
+    if fault == "no_recovery":
+        c["recovered"] = 1
+    if fault == "rolled":
+        c["plans"] += 1
+    if fault == "wrong_labels":
+        c["labels_checked"] = 3
+    if fault == "ambiguous":
+        c["ambiguous_labels"] = 1
+    if fault == "mislabeled":
+        c.update(labels_checked=4,unencoded_choices=0)
+    if fault == "replan_attempts":
+        c["replan_decisions"] = 1
+    if fault == "incomplete":
+        c["original_requests"] -= 1
+    if fault == "unrestricted":
+        d["branching"] = [[4,4]]
+    with pytest.raises(ValueError):
+        iv.execution.summarize([row],settings)
 
 
 @pytest.mark.parametrize("fault", ["no_key","duplicate_key","missing","duplicate","collapsed_map","duplicate_seed",

@@ -21,7 +21,7 @@ import re
 import numpy as np
 
 from scripts import ttm_stats
-from . import baseline, causes, custody, faith, gates
+from . import baseline, causes, custody, execution, faith, gates
 from .causes import require, same, uint
 
 LEGACY = "M-L-0-legacy"
@@ -344,7 +344,8 @@ def screen_panel(seeds, assignments, observations):
                 costs["decisions"] += r["coverage"]["decisions"]
             if any(r["ttm_detail"]["cpu_ns"] == 0 for r in rows):
                 costs["cpu_ns"] = None  # The lab uses zero when CPU was unmeasured.
-            results[name] = {**contrast("N",name,"interface"), **costs}
+            results[name] = {**contrast("N",name,"interface"), **costs,
+                             "execution":execution.summarize(rows,variants[name])}
         production = compare(("U","U-queue","U-site","U-exact-queue"),("exact_membership","queue_rules"))
         return dict(pairs=len(ids), variants=results, edges=[contrast(**e) for e in plan["edges"]],
                     production=production, native=compare(("N","U"),("interface",))["cells"]["0"])
@@ -709,6 +710,14 @@ def audited_cases(root):
     return cases
 
 
+def engineering_execution(cases):
+    """Use the same counter definitions for the short M runs as the full screen."""
+    treatments = contrast_plan()["variants"]
+    return {name:execution.summarize([cases[name,seed,seat]["row"] for seed in SEEDS for seat in range(2)],
+                                     treatments["M" if name == LEGACY else name])
+            for name in VARIANTS}
+
+
 def transcript(case):
     r = case["row"]
     ordered = [e for e in case["events"] if e["arm"] == r["executor"]]
@@ -791,7 +800,9 @@ def main():
     elif args.historical:
         result = historical()
     else:
-        result = diagnose(audited_cases(args.root))
+        cases = audited_cases(args.root)
+        result = diagnose(cases)
+        result["execution"] = engineering_execution(cases)
         result["audit_sha256"] = causes.sha(args.root / "coordinator-audit.json")
     print(json.dumps(result, sort_keys=True, allow_nan=False))
 
