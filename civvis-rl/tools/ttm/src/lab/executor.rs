@@ -836,6 +836,9 @@ impl<T: Table> Turn<'_, T> {
         let mut reserve_only = None;
         let mut broken = frame.requests.is_empty();
         let mut last_actual = None;
+        // A single observed frame can plan a settlement before it has seen
+        // the new city's offers. Remember only real, verified foundations.
+        let mut unassigned = Vec::new();
         for (offset, r) in frame.requests.iter().enumerate() {
             self.requested(&r.action);
             if broken || !self.active() || reserve_only.is_some() && reserve_only != r.target {
@@ -878,6 +881,25 @@ impl<T: Table> Turn<'_, T> {
                     continue;
                 }
             };
+            // Give V another ordinary plan before closing the turn if
+            // production has just opened. Keep verified intervening orders.
+            // Neither the planner nor this check can see past the offered K.
+            if action == Action::EndTurn
+                && !unassigned.is_empty()
+                && self.report.plans <= u64::from(self.teacher.settings.extra)
+                && self.offer().menu.contains(&action)
+                && !self.blocked(&action)
+                && self.offer().menu.iter().any(|a| {
+                    matches!(a, Action::Produce { city, .. } if unassigned.contains(city)
+                        && before.game().cities.get(city).is_some_and(|c|
+                            c.owner == before.seat && c.queue.is_empty()))
+                        && !self.blocked(a)
+                })
+            {
+                self.report.record(offset, &r.action, "production_opened");
+                broken = true;
+                continue;
+            }
             let result = self.execute(&action, offset)?;
             let mut reason = result.reason;
             if let Some(after) = result.after {
@@ -935,6 +957,25 @@ impl<T: Table> Turn<'_, T> {
                 } else {
                     if result.reason == "exact" {
                         self.covered(&r.action);
+                        if self.teacher.settings.mode == Mode::V {
+                            match &action {
+                                // bind() already verified exactly one new
+                                // owned city at the Settler's location.
+                                Action::FoundCity { .. } => unassigned.extend(
+                                    after
+                                        .game()
+                                        .cities
+                                        .values()
+                                        .filter(|c| {
+                                            c.owner == seat
+                                                && !before.game().cities.contains_key(&c.id)
+                                        })
+                                        .map(|c| c.id),
+                                ),
+                                Action::Produce { city, .. } => unassigned.retain(|id| id != city),
+                                _ => {}
+                            }
+                        }
                     }
                     if self.active() && ids.check(&projection, self.view()).is_err() {
                         reason = "automatic_change";
