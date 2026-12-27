@@ -5,7 +5,11 @@
 use civvis::ai::{player, AdvancedAi, Ai, BasicAi};
 use civvis::game::{Action, Game};
 use civvis_env::hash::{gameplay_hash, log_hash};
-use civvis_ttm::lab::observed::{self, View};
+use civvis_ttm::lab::{
+    executor::{Feedback, Offer, Selection, Settings, Table, Teacher},
+    observed::{self, Frame, View},
+    Result,
+};
 use serde_json::json;
 
 fn teacher() -> AdvancedAi {
@@ -14,18 +18,29 @@ fn teacher() -> AdvancedAi {
     ai
 }
 
-fn native(g: &Game) -> Vec<Action> {
+fn native(g: &Game) -> (Vec<Action>, i64) {
     let mut clone = g.clone();
     let begin = clone.log.len();
     teacher().take_turn(&mut clone, 1);
-    clone
-        .log
-        .since(begin)
-        .map(|(seat, a)| {
-            assert_eq!(*seat, 1);
-            a.clone()
-        })
-        .collect()
+    let replans = |g: &Game| {
+        g.players[1]
+            .counters
+            .get("player:replans")
+            .copied()
+            .unwrap_or(0)
+    };
+    let delta = replans(&clone) - replans(g);
+    (
+        clone
+            .log
+            .since(begin)
+            .map(|(seat, a)| {
+                assert_eq!(*seat, 1);
+                a.clone()
+            })
+            .collect(),
+        delta,
+    )
 }
 
 fn visible(view: &View) -> Vec<Action> {
@@ -51,6 +66,98 @@ fn ordinary(g: &Game) -> Vec<Action> {
         .collect()
 }
 
+// A minimal visible-menu test double. Each accepted index is still applied
+// on a real clone. Do not query authoritative legality to decide an offer.
+struct Opening {
+    board: Game,
+    pending: Option<Offer>,
+    allow_production: bool,
+}
+
+impl Opening {
+    fn refresh(&mut self) {
+        self.pending = (self.board.current == 1 && self.board.turn == 1).then(|| {
+            let view = View::observe(&self.board, 1);
+            let mut menu = view.game().legal_actions(1);
+            if !self.allow_production {
+                menu.retain(|a| !matches!(a, Action::Produce { .. }));
+            }
+            Offer {
+                view,
+                menu,
+                refused: vec![],
+            }
+        });
+    }
+}
+
+impl Table for Opening {
+    fn offer(&self) -> Option<&Offer> {
+        self.pending.as_ref()
+    }
+    fn step(&mut self, choice: &Selection) -> Result<Feedback> {
+        let action = self.offer().unwrap().menu[choice.index].clone();
+        self.board.apply(1, &action).unwrap();
+        self.refresh();
+        Ok(Feedback {
+            after: View::observe(&self.board, 1),
+            refused: false,
+            automatic_captures: 0,
+        })
+    }
+}
+
+fn retry(board: &Game, expected: &[Action], budget: u8, offered: bool, earlier: bool) {
+    let mut table = Opening {
+        board: board.clone(),
+        pending: None,
+        allow_production: offered,
+    };
+    table.refresh();
+    let mut bot = Teacher::new(1, true, Settings::observed(budget)).unwrap();
+    let mut seen = vec![];
+    let result = bot
+        .observed_turn(&mut table, |ai, view| {
+            seen.push(view.digest());
+            if earlier {
+                // A deliberate decision to end when the city already existed
+                // at frame entry must not be overridden.
+                Frame::ordinary([Action::EndTurn])
+            } else {
+                observed::plan(ai, view)
+            }
+        })
+        .unwrap();
+    let actual: Vec<_> = result.attempts.iter().map(|a| a.action.clone()).collect();
+    assert_eq!(
+        actual, expected,
+        "extra={budget}, offered={offered}, existing={earlier}"
+    );
+    let refresh = offered && !earlier && budget > 0;
+    assert_eq!(result.plans, 1 + u64::from(refresh));
+    assert_eq!(result.ai_clones, result.plans);
+    assert_eq!(result.synthetic, 0);
+    assert_eq!(seen.len() as u64, result.plans);
+    assert_eq!(
+        result
+            .ledger
+            .iter()
+            .filter(|d| d.status == "production_opened")
+            .count(),
+        usize::from(refresh)
+    );
+    if refresh {
+        assert_eq!(result.ledger[2].action, Action::EndTurn);
+        assert_eq!(result.ledger[2].status, "production_opened");
+        assert_eq!(result.attempts[2].selection.plan, 2);
+        assert_eq!(result.rollbacks + result.commits, 2);
+        assert!(result.rollbacks > 0 && seen[0] != seen[1]);
+        assert_eq!(result.bindings, 1);
+        assert_eq!(result.recovered, 1);
+        assert_eq!(table.board.cities[&5].queue.len(), 1);
+    }
+}
+
 pub fn check(initial: &Game) {
     let mut g = initial.clone();
     BasicAi::new().take_turn(&mut g, 0);
@@ -70,7 +177,9 @@ pub fn check(initial: &Game) {
         (0x33823956fa199df7, 0x09c96b94a7643e34),
         (0xc961f45f51319e63, 0xddf8cec19a311c44),
     ];
-    let mut evidence = vec![];
+    let scout: Action =
+        serde_json::from_value(json!({"type":"produce","city":5,"item":{"unit":"scout"}})).unwrap();
+    let mut start = None;
     for (i, pair) in states.iter().enumerate() {
         assert_eq!((g.current, g.turn), (1, 1));
         assert_eq!((gameplay_hash(&g), log_hash(&g)), *pair);
@@ -78,24 +187,38 @@ pub fn check(initial: &Game) {
         if i >= 3 {
             let v = visible(&view);
             let one = ordinary(&g);
-            let r = native(&g);
-            let offered: Vec<_> = view
-                .game()
-                .legal_actions(1)
-                .into_iter()
-                .filter(|a| matches!(a, Action::Produce { .. }))
-                .collect();
-            evidence.push(json!({"after":i,"V":v,"ordinary":one,"native":r,"production":offered,
-                "view":view.digest(),"game":format!("{:016x}",pair.0),"log":format!("{:016x}",pair.1)}));
+            let (r, refreshes) = native(&g);
+            let offered = view.game().legal_actions(1);
+            assert_eq!(one, v, "a single stock frame and the V frame disagree");
+            assert_eq!(offered.contains(&scout), i >= 4);
+            match i {
+                3 => {
+                    let found = prefix[3].clone();
+                    let step = prefix[4].clone();
+                    assert_eq!(v, [found.clone(), step.clone(), Action::EndTurn]);
+                    assert_eq!(r, [found, step, scout.clone(), Action::EndTurn]);
+                    assert!(refreshes > 0);
+                    start = Some((g.clone(), v, r));
+                }
+                4 => {
+                    assert_eq!(r, v);
+                    assert_eq!(v, [scout.clone(), prefix[4].clone(), Action::EndTurn]);
+                }
+                _ => {
+                    assert_eq!(r, v);
+                    assert_eq!(v, [scout.clone(), Action::EndTurn]);
+                    retry(&g, &[Action::EndTurn], 2, true, true);
+                }
+            }
         }
         if let Some(action) = prefix.get(i) {
             assert!(view.game().legal_actions(1).contains(action));
             g.apply(1, action).unwrap();
         }
     }
-    eprintln!("av2_founding probe {}", json!(evidence));
-    assert_eq!(
-        evidence[0]["V"], evidence[0]["native"],
-        "single observed frame versus native turn"
-    );
+    let (before, v, r) = start.unwrap();
+    retry(&before, &v, 0, true, false);
+    retry(&before, &v, 2, false, false);
+    retry(&before, &r, 1, true, false);
+    retry(&before, &r, 2, true, false);
 }
