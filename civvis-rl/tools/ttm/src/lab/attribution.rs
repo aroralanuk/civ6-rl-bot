@@ -1,6 +1,8 @@
 //! Privileged attribution for the frozen Task 16 L policy. No diagnostic
 //! predicate participates in selecting M's actions. A separate fresh reset
 //! tests at most one view-offered change, then follows the same L policy.
+mod balances;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -383,6 +385,7 @@ pub struct Birth {
 pub struct Lineage {
     pub units: BTreeMap<u32, Birth>,
     changes: BTreeMap<String, u64>,
+    balances: balances::Balances,
 }
 
 impl Lineage {
@@ -403,6 +406,9 @@ impl Lineage {
     // Both ledgers start at the same prefix. If each has a different
     // producer, require evidence that one superseded the other.
     fn producer(&self, other: &Self, key: &str) -> Option<u64> {
+        if matches!(key, "gold" | "faith") || key.starts_with("strategic.") {
+            return self.balances.source(&other.balances, key);
+        }
         match (self.source(key), other.source(key)) {
             (Some(p), Some(r)) if p != r => {
                 let previous = format!("previous.{key}");
@@ -428,6 +434,8 @@ impl Lineage {
 
     pub fn observe(&mut self, before: &Game, after: &Game, seat: usize, step: u64) {
         let (a, b) = (&before.players[seat], &after.players[seat]);
+        self.balances.record("gold", step, a.gold, b.gold);
+        self.balances.record("faith", step, a.faith, b.faith);
         for (name, changed) in [
             ("gold", a.gold != b.gold),
             ("faith", a.faith != b.faith),
@@ -462,7 +470,14 @@ impl Lineage {
                 .chain(b.strategic_resources.keys())
             {
                 if before.strategic_stockpile(seat, name) != after.strategic_stockpile(seat, name) {
-                    self.change(&format!("strategic.{name}"), step);
+                    let key = format!("strategic.{name}");
+                    self.balances.record(
+                        &key,
+                        step,
+                        before.strategic_stockpile(seat, name),
+                        after.strategic_stockpile(seat, name),
+                    );
+                    self.change(&key, step);
                 }
             }
         }
@@ -2697,6 +2712,9 @@ impl Driver<'_> {
         let turn = proposal.turn;
         let start = proposal.log.len();
         let ctx = self.env.decision().ok_or("missing plan boundary")?;
+        // The new proposal starts from the actual treasury, even if the
+        // last proposal ended with different balances.
+        self.actual.balances = balances::Balances::default();
         let mut plan = Projection {
             game: proposal.clone(),
             turn,
@@ -3040,7 +3058,13 @@ pub fn links(
             if (p.kind, p.formation) != (r.kind, r.formation) {
                 links.insert("replacement", source(&format!("replacement.{id}")));
             }
-            if movement_state(p) != movement_state(r) {
+            // Fortify sets movement to zero regardless of prior movement,
+            // attacks or escort. Its location still matters.
+            let movement_changed = match a {
+                Action::Fortify { .. } => p.pos != r.pos,
+                _ => movement_state(p) != movement_state(r),
+            };
+            if movement_changed {
                 links.insert("movement", source(&format!("movement.{id}")));
             }
         }
