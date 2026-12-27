@@ -697,7 +697,7 @@ fn strike(action: &Action) -> Option<Pos> {
     }
 }
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Serialize)]
 struct Defense {
     city: u32,
     owner: usize,
@@ -829,6 +829,21 @@ fn strike_targets(
         ids.dedup();
     }
     (None, ids)
+}
+
+/// Diagnostic board inventory and the subset targetable by this strike.
+/// A district uses its own pools even when its owning city is elsewhere.
+pub fn strike_witness(game: &Game, seat: usize, action: &Action) -> Option<Value> {
+    let pos = strike(action)?;
+    let (defender, targetable) = strike_targets(game, seat, action, pos);
+    Some(json!({
+        "pos":pos,
+        "city":game.city_at(pos).map(|id| (id,game.cities[&id].owner)),
+        "units":game.unit_ids_at(pos).iter().map(|id| (*id,game.units[id].owner)).collect::<Vec<_>>(),
+        "visible":game.player_can_see(seat, pos),
+        "defense":defender,
+        "targetable_units":targetable,
+    }))
 }
 
 fn ownership(
@@ -2454,13 +2469,16 @@ impl Driver<'_> {
                     production_audit::queue(&plan.game, id),
                 ));
             }
-            if let Some(pos) = strike(a) {
-                let targets = |g: &Game| {
-                    json!({"pos":pos,"city":g.city_at(pos).map(|id|(id,g.cities[&id].owner)),
-                    "units":g.unit_ids_at(pos).iter().map(|id|(*id,g.units[id].owner)).collect::<Vec<_>>()})
-                };
-                e.captures
-                    .push(change("target", targets(&before), targets(after)));
+            if let Some(target) = strike_witness(&before, seat, a) {
+                let targets = |g: &Game| strike_witness(g, seat, a).expect("same strike action");
+                e.captures.push(change("target", target, targets(after)));
+                if reconstructed {
+                    e.captures.push(change(
+                        "projected_target",
+                        targets(&expected),
+                        targets(&plan.game),
+                    ));
+                }
             }
             if reconstructed {
                 e.resources.push(change(
@@ -2936,7 +2954,7 @@ fn resource_links(
         _ => return,
     };
     let material = kind
-        .and_then(|k| expected.rules.units.get(&k)?.requires_resource)
+        .and_then(|k| expected.rules.units.get(k)?.requires_resource)
         .filter(|name| {
             expected.strategic_stockpile(seat, name) != before.strategic_stockpile(seat, name)
         });

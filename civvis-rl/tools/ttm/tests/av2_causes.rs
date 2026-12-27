@@ -6,8 +6,8 @@ use civvis_env::config::{EnvConfig, SeatKind::Basic};
 use civvis_env::plugin::TurnState;
 use civvis_ttm::lab::{
     attribution::{
-        actor_flags, classify, consequential, evaluate, links, reference_version, Birth, Lineage,
-        PRIORITY,
+        actor_flags, classify, consequential, evaluate, links, reference_version, strike_witness,
+        Birth, Lineage, PRIORITY,
     },
     handler,
     native::Fingerprint,
@@ -391,6 +391,13 @@ fn same_front_can_still_place_a_foundation() {
     fort.cities.get_mut(&city).unwrap().encampment_hp = 0;
     let mut pillaged = fort.clone();
     pillaged.cities.get_mut(&city).unwrap().encampment_pillaged = true;
+    let depleted = strike_witness(&fort, 0, &order).unwrap();
+    assert!(depleted["city"].is_null());
+    assert_eq!(depleted["defense"]["district"], "encampment");
+    assert_eq!(depleted["defense"]["city"], city);
+    assert_eq!(depleted["defense"]["hp"], 0);
+    assert!(strike_witness(&pillaged, 0, &order).unwrap()["defense"].is_null());
+    assert!(strike_witness(&fort, 0, &Action::EndTurn).is_none());
     let mut other = planned.clone();
     other.observe(&fort, &pillaged, 0, 6);
     let inputs = links(&order, &fort, &pillaged, &planned, &other, 0);
@@ -434,6 +441,10 @@ fn same_front_can_still_place_a_foundation() {
         });
     let mut hit = fort.clone();
     hit.cities.get_mut(&city).unwrap().defending_districts[0].hp -= 10;
+    let damage = strike_witness(&hit, 0, &order).unwrap();
+    assert_eq!(damage["defense"]["district"], "oppidum");
+    assert_eq!(damage["defense"]["hp"], 90);
+    assert_eq!(damage["defense"]["wall_hp"], 0);
     let mut other = planned.clone();
     other.observe(&fort, &hit, 0, 8);
     let mut damaged = hit.clone();
