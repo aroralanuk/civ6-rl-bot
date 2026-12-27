@@ -7,7 +7,11 @@ use civvis::game::{Action, Game};
 use civvis_env::plugin::TurnState;
 
 use super::replay::{ReplayFilter, Selection};
-use crate::lab::{native, Result};
+use crate::lab::{
+    native,
+    reference::{movement_between, Movement},
+    Result,
+};
 
 #[derive(Debug)]
 pub struct Attempt {
@@ -22,6 +26,7 @@ pub struct Request {
     /// Only a successful logged attempt establishes execution.
     pub reason: &'static str,
     pub attempts: Vec<Attempt>,
+    pub movement: Option<Movement>,
 }
 
 #[derive(Debug)]
@@ -58,6 +63,14 @@ impl ReplayFilter {
         let mut requests = Vec::with_capacity(proposal.log.len() - start);
         let strict = self.is_unrestricted();
         for (_, request) in proposal.log.since(start) {
+            // Snapshot the actor on the actual board. A stale ID may be
+            // absent and a successful MoveTo can stop short of its target.
+            let origin = match *request {
+                Action::MoveTo { unit, to } => {
+                    Some((unit, to, game.units.get(&unit).map(|u| u.pos)))
+                }
+                _ => None,
+            };
             let mut attempts = Vec::new();
             let mut selection = self.select(game, &history, request);
             while let Some(action) = selection.action() {
@@ -75,6 +88,9 @@ impl ReplayFilter {
                 requested: request.clone(),
                 reason: selection.reason(),
                 attempts,
+                movement: origin.map(|(unit, target, from)| {
+                    movement_between(game, from, game.units.get(&unit).map(|u| u.pos), target)
+                }),
             });
         }
         if strict {

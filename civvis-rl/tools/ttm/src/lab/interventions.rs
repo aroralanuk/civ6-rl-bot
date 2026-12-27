@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 pub mod batch;
 pub mod menu;
 pub mod replay;
+pub mod teacher;
 
 pub const HANDLER: super::Handler = super::Handler::Pending(29);
 

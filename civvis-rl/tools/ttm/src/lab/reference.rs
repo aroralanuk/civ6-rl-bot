@@ -331,13 +331,22 @@ pub struct Movement {
 pub fn movement(before: &Game, after: &Game, unit: u32, target: Pos) -> Movement {
     let from = before.units.get(&unit).map(|u| u.pos);
     let to = after.units.get(&unit).map(|u| u.pos);
+    movement_between(before, from, to, target)
+}
+
+pub(super) fn movement_between(
+    board: &Game,
+    from: Option<Pos>,
+    to: Option<Pos>,
+    target: Pos,
+) -> Movement {
     Movement {
         from,
         to,
         moved: from.zip(to).is_some_and(|(a, b)| a != b),
         advanced: from
             .zip(to)
-            .is_some_and(|(a, b)| before.wdist(b, target) < before.wdist(a, target)),
+            .is_some_and(|(a, b)| board.wdist(b, target) < board.wdist(a, target)),
         arrived: to == Some(target),
     }
 }

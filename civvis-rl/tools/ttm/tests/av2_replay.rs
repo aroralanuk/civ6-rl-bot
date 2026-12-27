@@ -1,10 +1,12 @@
 //! Guarded engineering fixture for the lab-only Task 29 U executor.
 #![cfg(feature = "v2-lab")]
 
+use civvis::ai::{AdvancedAi, Ai, BasicAi};
 use civvis::game::{Action, Game};
 use civvis::name::Name;
 use civvis_env::config::EnvConfig;
 use civvis_ttm::lab::interventions::replay::ReplayFilter;
+use civvis_ttm::lab::interventions::teacher::ReplayTeacher;
 use civvis_ttm::lab::native::{finish_seat, replay_turn, Fingerprint};
 use serde_json::Value;
 
@@ -15,6 +17,76 @@ fn control(name: &str) -> ReplayFilter {
 
 fn select(game: &Game, test: impl Fn(&Action) -> bool) -> Action {
     game.legal_actions(0).into_iter().find(test).unwrap()
+}
+
+// Independently fork the stock teacher over three seat-turns. Compare
+// every request and actual board with the previously verified U replay.
+fn teacher_round_trip(initial: &Game, seat: usize) -> Value {
+    let mut actual = initial.clone();
+    let mut expected = initial.clone();
+    let mut teacher = ReplayTeacher::new(seat, control("U")).unwrap();
+    let mut original: Box<dyn Ai + Send> = Box::new(AdvancedAi::new());
+    original.set_fog_honest(true);
+    let mut opponents = [BasicAi::new(), BasicAi::new()];
+    let mut opponent = |actual: &mut Game, expected: &mut Game| {
+        for (ai, game) in opponents.iter_mut().zip([&mut *actual, &mut *expected]) {
+            assert_eq!(game.current, 1 - seat);
+            ai.take_turn(game, 1 - seat);
+            finish_seat(game, 1 - seat).unwrap();
+        }
+        assert_eq!(
+            Fingerprint::of(actual, seat),
+            Fingerprint::of(expected, seat)
+        );
+    };
+    let mut requests = 0;
+    let mut progress = 0;
+    for turn in 1..=3 {
+        if seat == 1 {
+            opponent(&mut actual, &mut expected);
+        }
+        assert_eq!((actual.turn, actual.current), (turn, seat));
+        let mut next = original.fork().unwrap();
+        let mut proposal = expected.clone();
+        next.take_turn(&mut proposal, seat);
+        original = next;
+        let orders = replay_turn(&mut expected, &proposal, seat).unwrap();
+        requests += orders.len() as u64;
+        progress += orders.iter().filter(|o| o.move_to_advanced).count() as u64;
+        let result = teacher.play(&mut actual).unwrap();
+        assert_eq!(result.proposal, Fingerprint::of(&proposal, seat));
+        assert_eq!(result.after_ai, Fingerprint::of(&expected, seat));
+        assert_eq!(result.fallback, finish_seat(&mut expected, seat).unwrap());
+        assert!(result
+            .batch
+            .requests
+            .iter()
+            .map(|r| &r.requested)
+            .eq(orders.iter().map(|o| &o.action)));
+        let end = Fingerprint::of(&expected, seat);
+        assert!(teacher.play(&mut actual).is_err());
+        assert_eq!(Fingerprint::of(&actual, seat), end);
+        assert_eq!(teacher.totals.coverage.turns, u64::from(turn));
+        assert_eq!(teacher.totals.coverage.decisions, requests);
+        assert_eq!(teacher.totals.coverage.move_to_progress, progress);
+        assert_eq!(teacher.totals.counters["replay_applied"], requests);
+        assert_eq!(teacher.totals.counters["replay_requested"], requests);
+        assert_eq!(teacher.totals.counters["replay_refusals"], 0);
+        assert_eq!(teacher.totals.counters["replay_skips"], 0);
+        assert_eq!(
+            teacher.totals.coverage.requested,
+            teacher.totals.coverage.covered
+        );
+        if seat == 0 {
+            opponent(&mut actual, &mut expected);
+        }
+    }
+    assert!(requests > 3);
+    assert!(teacher.play(&mut actual).is_err());
+    let end = Fingerprint::of(&actual, seat);
+    serde_json::json!({"seat":seat, "requests":requests, "progress":progress,
+        "turns":teacher.totals.coverage.turns, "log_len":end.log_len,
+        "log":format!("{:016x}",end.log),"game":format!("{:016x}",end.game)})
 }
 
 // Engineering-only intervention with staged gold. All menu queries for this
@@ -101,6 +173,9 @@ fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
     let mut game = cfg.build(100123).unwrap();
     game.set_fog_memory(true);
     game.set_war_ledger(false);
+    assert!(ReplayTeacher::new(2, control("U")).is_err());
+    let parity = [0, 1].map(|seat| teacher_round_trip(&game, seat));
+    eprintln!("av2_replay parity {}", serde_json::json!(parity));
     let found = select(&game, |a| matches!(a, Action::FoundCity { .. }));
     game.apply(0, &found).unwrap();
     game.players[0].gold += 100000.;
@@ -163,6 +238,15 @@ fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
     assert!(filtered.requests[1].attempts.is_empty());
     assert_eq!(filtered.requests[2].attempts[0].action, fortify);
     assert!(filtered.requests[2].attempts[0].error.is_some());
+    let mut totals = civvis_ttm::lab::interventions::teacher::Totals::default();
+    totals.record(&filtered);
+    assert_eq!(totals.counters["replay_requested"], 6);
+    assert_eq!(totals.counters["replay_skips"], 1);
+    assert_eq!(totals.counters["replay_refusals"], 1);
+    assert_eq!(totals.counters["replay_applied"], 4);
+    assert_eq!(totals.coverage.refusals, [(1, fortify.clone())]);
+    assert_eq!(totals.coverage.decisions, 5);
+    assert_eq!(totals.coverage.covered.values().sum::<u64>(), 4);
     assert_eq!(filtered.history.refused, [fortify]);
     assert_eq!(filtered.history.orders, 5);
     assert_eq!(filtered.history.produced, [city, city]);
@@ -192,6 +276,12 @@ fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
     );
     assert!(path.history.refused.is_empty());
     assert_eq!(path.history.orders, 6);
+    let mut totals = civvis_ttm::lab::interventions::teacher::Totals::default();
+    totals.record(&path);
+    assert_eq!(totals.coverage.covered["move_to"], 1);
+    assert_eq!(totals.coverage.move_to_progress, 1);
+    assert_eq!(totals.counters["expanded_steps"], 1);
+    assert_eq!(totals.counters["expanded_arrivals"], 1);
 
     // Reject a proposal from the wrong seat or one that includes a
     // successful opponent order before changing any actual state.
