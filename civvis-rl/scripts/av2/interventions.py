@@ -19,7 +19,7 @@ import re
 import numpy as np
 
 from scripts import ttm_stats
-from . import baseline, causes, gates
+from . import baseline, causes, custody, gates
 from .causes import require, same, uint
 
 LEGACY = "M-L-0-legacy"
@@ -252,6 +252,95 @@ def paired_panel(roster, rows, *, factors, replicates):
                 factors=list(factors), replicates=replicates, effects=effects_by_mask,
                 cells={"".join(map(str,k)):v for k,v in summary.items()},
                 unreachable=[missing[k] for k in sorted(missing)])
+
+
+def screen_keys(seeds):
+    """Project the Rust screen1 CaseKeys. This is not a map authorization."""
+    plan = contrast_plan()
+    seeds = list(seeds)
+    require(len(seeds) == plan["maps"] and all(uint(k) and k in range(*custody.POLICY["screen"]) for k in seeds)
+            and len(set(seeds)) == len(seeds), "wrong screen1 panel")
+    for panel in plan["panels"]:
+        for seed, seat, rep in product(sorted(seeds), plan["seats"], range(panel["replicates"])):
+            salt = custody.random_salt(plan["study"],seed,seat,rep) if panel["opp"] == "Random" else 0
+            yield dict(study=plan["study"], seed=seed, seat=seat, fog_honest=True, replicate=rep,
+                       opponent_seed_salt=salt, opp=panel["opp"], free_cities="Basic", max_turns=panel["max_turns"])
+
+
+def screen_panel(seeds, assignments, observations):
+    """Section 5.3 step 1, for audited whole games only. No selection or grading.
+
+    The producer supplies independently fixed (key, initial digest, N summary)
+    assignments and (plan digest, variant settings, initial digest, OutcomeRow)
+    observations. The caller verifies custody, build, witnesses and run manifests
+    before this reduction. Even a never-triggered switch owes a full outcome.
+    Unreachable shared-prefix experiments use paired_panel separately.
+    """
+    plan = contrast_plan()
+    variants = plan["variants"]
+
+    def slot(key):
+        return (key["opp"], *_panel_key(key))
+
+    expected = {slot(k):k for k in screen_keys(seeds)}
+    assigned, cases = {}, {}
+    for key, origin, native in assignments:
+        i = slot(key)
+        require(i not in assigned and same(expected.get(i),key) and isinstance(origin,str)
+                and re.fullmatch("[a-f0-9]{64}",origin), "misaligned screen1 control")
+        gates._validate_arm(native,key["seat"],key["max_turns"],"screen1 N")
+        assigned[i] = origin, native
+    require(assigned.keys() == expected.keys(), "missing screen1 control")
+    for design, settings, origin, row in observations:
+        key, name = row["key"], row["variant"]
+        i = slot(key)
+        require(row["schema"] == "av2.outcome/1" and same(expected.get(i),key)
+                and design == plan["design_sha256"] and name in variants and (i,name) not in cases
+                and same(variants[name],settings) and row["executor"] == settings.get("mode","U"),
+                "unmatched screen1 treatment")
+        require(assigned[i][0] == origin and same(row["native"],assigned[i][1]), "unpaired game or native")
+        require(row["ttm"] is not None, "missing whole-game outcome")
+        gates._validate_arm(row["ttm"],key["seat"],key["max_turns"],"screen1 treatment")
+        require(uint(row["coverage"]["decisions"]) and all(uint(row["ttm_detail"][field])
+                for field in ("cpu_ns","caps","overflows","replans")), "invalid screen1 cost")
+        cases[i,name] = row
+    require(len(cases) == plan["outcomes"], "incomplete screen1 outcomes")
+
+    def analyse(panel):
+        opp = panel["opp"]
+        ids = [i for i in expected if i[0] == opp]
+        roster = [(expected[i],assigned[i][0]) for i in ids]
+
+        def compare(names, factors):
+            def rows():
+                for i in ids:
+                    for j, name in enumerate(names):
+                        bits = tuple(map(int,format(j, f"0{len(factors)}b")))
+                        arm = assigned[i][1] if name == "N" else cases[i,name]["ttm"]
+                        yield expected[i], assigned[i][0], bits, arm, None
+            return paired_panel(roster, rows(), factors=factors, replicates=panel["replicates"])
+
+        def contrast(control, variant, factor):
+            p = compare((control,variant),(factor,))
+            return dict(control=control, variant=variant, factor=factor,
+                        paired=p["cells"]["1"], effects=p["effects"]["1"])
+
+        results = {}
+        for name in variants:
+            rows = [cases[i,name] for i in ids]
+            costs = Counter()
+            for r in rows:
+                costs.update({k:r["ttm_detail"][k] for k in ("cpu_ns","caps","overflows","replans")})
+                costs["decisions"] += r["coverage"]["decisions"]
+            if any(r["ttm_detail"]["cpu_ns"] == 0 for r in rows):
+                costs["cpu_ns"] = None  # The lab uses zero when CPU was unmeasured.
+            results[name] = {**contrast("N",name,"interface"), **costs}
+        production = compare(("U","U-queue","U-site","U-exact-queue"),("exact_membership","queue_rules"))
+        return dict(pairs=len(ids), variants=results, edges=[contrast(**e) for e in plan["edges"]],
+                    production=production, native=compare(("N","U"),("interface",))["cells"]["0"])
+
+    return dict(schema="task29.screen1/1", design_sha256=plan["design_sha256"], promotion="HOLD",
+                outcomes=len(cases), panels={p["opp"]:analyse(p) for p in plan["panels"]})
 
 
 def historical():

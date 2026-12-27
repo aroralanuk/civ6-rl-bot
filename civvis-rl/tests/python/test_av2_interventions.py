@@ -543,3 +543,106 @@ def test_prior_end_and_past_k_are_not_actor_misses():
     melee = iv.control_case(*args)["melee"]
     assert melee["unit_missing"] == 0 and melee["missed"] == 3
     assert melee["ended"] == melee["past_k"] == melee["refused"] == 1
+
+
+def screen_fixture():
+    # Fabricated keys within the screen domain, no split or constructor.
+    design = iv.contrast_plan()
+    maps = tuple(range(760100,760112))
+    roster, rows = [], []
+    for seed, seat, opp in product(maps, range(2), ("Basic","Random")):
+        for rep in range(1 + (opp == "Random")):
+            salt = (0xB1 << 56 | seed << 8 | seat << 4 | rep) ^ seed ^ (1-seat) if opp == "Random" else 0
+            key = dict(study="screen1",seed=seed,seat=seat,opp=opp,free_cities="Basic",fog_honest=True,
+                       max_turns=250 if opp == "Basic" else 100,replicate=rep,opponent_seed_salt=salt)
+            before = iv.causes.digest(["initial",key])
+            draw = dict(score=[30,40],cities=[1,2],power=[10,9],winner=None,verdict=2,turn=key["max_turns"]+1)
+            win = dict(draw, winner=seat, verdict=0, turn=50)
+            roster.append((key,before,draw))
+            for variant, settings in design["variants"].items():
+                arm = win if variant == "U-exact-queue" and seed == maps[0] else draw
+                if variant == "M" and opp == "Basic" and seat == 1:
+                    arm = dict(draw,winner=0,verdict=1,turn=96)
+                row = dict(schema="av2.outcome/1",key=key,variant=variant,executor=settings.get("mode","U"),
+                           native=draw,ttm=arm,ttm_detail=dict(cpu_ns=0 if variant == "M" else 7,
+                           caps=0,overflows=2,replans=0),coverage=dict(decisions=4))
+                rows.append((design["design_sha256"],settings,before,row))
+    return maps, roster, rows
+
+
+def test_screen_is_fully_assigned_paired_and_opponent_stratified():
+    maps, roster, rows = screen_fixture()
+    keys = list(iv.screen_keys(maps))
+    assert len(keys) == len(roster) == 72
+    assert {iv.causes.compact(k,sort=True) for k in keys} == {
+        iv.causes.compact(k,sort=True) for k,_,_ in roster}
+    assert len({(k["seed"] ^ (1-k["seat"]) ^ k["opponent_seed_salt"]) for k in keys if k["opp"]=="Random"}) == 48
+    result = iv.screen_panel(maps, reversed(roster), reversed(rows))
+    assert result["promotion"] == "HOLD" and result["outcomes"] == 4032
+    for opp, width in (("Basic",2),("Random",4)):
+        part = result["panels"][opp]
+        assert len(part["edges"]) == 69 and len(part["variants"]) == 56
+        assert part["pairs"] == 12*width
+        interaction = part["production"]["effects"]["11"]["military"]
+        assert interaction["map_sums"] == [width]+[0]*11
+        assert interaction["delta"] == pytest.approx(1/12)
+        edge = next(e for e in part["edges"] if e["control"]=="U-queue" and e["variant"]=="U-exact-queue")
+        assert edge["effects"]["military"] == interaction
+        assert edge["paired"]["retained_civvis"] == 0 and edge["paired"]["gained_civvis"] == width
+        m = part["variants"]["M"]
+        assert m["paired"]["military_losses"] == (12 if opp=="Basic" else 0)
+        assert m["cpu_ns"] is None and part["variants"]["U"]["cpu_ns"] == 7*12*width
+        assert m["decisions"] == 4*12*width and m["overflows"] == 2*12*width
+
+
+@pytest.mark.parametrize("fault", ["no_key","duplicate_key","missing","duplicate","collapsed_map","duplicate_seed",
+                                   "salt","seat","horizon","origin","native","treatment","design","off_support",
+                                   "cost","executor","fog","variant","scope","stale"])
+def test_screen_refuses_partial_or_unpaired_evidence(fault):
+    maps, roster, rows = screen_fixture()
+    sha, settings, origin, row = rows[0]
+    if fault == "no_key":
+        roster.pop()
+    if fault == "duplicate_key":
+        roster[0] = roster[1]
+    if fault == "missing":
+        rows.pop()
+    if fault == "duplicate":
+        rows[0] = rows[1]
+    if fault == "collapsed_map":
+        maps = maps[:-1]
+        roster = [r for r in roster if r[0]["seed"] in maps]
+        rows = [r for r in rows if r[3]["key"]["seed"] in maps]
+    if fault == "duplicate_seed":
+        maps = (*maps[:-1],maps[0])
+    if fault == "salt":
+        # Even a change in both the supplied assignment and every observed arm must fail.
+        roster[1][0]["opponent_seed_salt"] ^= 0xFF
+    if fault == "seat":
+        row["key"] = dict(row["key"],seat=False)
+    if fault == "horizon":
+        row["key"]["max_turns"] = 100
+    if fault == "origin":
+        rows[0] = sha, settings, "2"*64, row
+    if fault == "native":
+        row["native"] = dict(row["native"],power=[11,9])
+    if fault == "treatment":
+        rows[0] = sha, dict(settings,queue=True), origin, row
+    if fault == "design":
+        rows[0] = "0"*64, settings, origin, row
+    if fault == "off_support":
+        row["ttm"] = None
+    if fault == "cost":
+        row["ttm_detail"]["cpu_ns"] = False
+    if fault == "executor":
+        row["executor"] = "R"
+    if fault == "fog":
+        row["key"]["fog_honest"] = False
+    if fault == "variant":
+        row["variant"] = "U-unknown"
+    if fault == "scope":
+        row["key"]["study"] = "screen2"
+    if fault == "stale":
+        row["schema"] = "av2.outcome/0"
+    with pytest.raises(ValueError):
+        iv.screen_panel(maps,roster,rows)
