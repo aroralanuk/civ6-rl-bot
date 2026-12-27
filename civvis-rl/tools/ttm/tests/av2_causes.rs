@@ -2,6 +2,8 @@
 
 #[path = "support/av2_partners.rs"]
 mod av2_partners;
+#[path = "support/av2_slot_origins.rs"]
+mod av2_slot_origins;
 
 use civvis::game::{Action, Item};
 use civvis::name::Name;
@@ -250,6 +252,7 @@ fn same_front_can_still_place_a_foundation() {
     game.cities.get_mut(&city).unwrap().queue = vec![item.clone()];
     check_boundaries(&game, &cfg, city);
     av2_partners::check(&game, city, unit);
+    av2_slot_origins::check(&game, city, unit);
     let before = Fingerprint::of(&game, 0);
     let mut after = game.clone();
     let action = Action::Produce { city, item };
