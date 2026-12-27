@@ -1,0 +1,31 @@
+{
+  "by_seed": {
+    "100123": 107,
+    "100139": 23
+  },
+  "confirmation": "HOLD",
+  "details": "Compared exact diagnostic rows. Removed only wall durations and controls build-specific run IDs when comparing outcomes. Verified signatures with a temporary local test signer.",
+  "focused_targets": 8,
+  "head": "d9e6289cde2b73492fd51ce5d24237a31ff65f3d",
+  "ledger_sha256": "249d7cd9a58e24f45e737642754c5dd1b57de2e12a474567e6518281b9497262",
+  "matched_outcomes": 40,
+  "matched_trace_records": 52,
+  "matched_witnesses": 138,
+  "passed": {
+    "baseline": 50,
+    "controls": 8,
+    "custody": 75,
+    "fast": 23,
+    "gates": 56,
+    "protocol": 25,
+    "reference": 8,
+    "trace": 10
+  },
+  "schema": "av2.integrated-checks/1",
+  "seconds": 839.4111847080057,
+  "simulator": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "split_sha256": "b27ea41f81635dc7efaed82a86c68cacec6029724af9918773729c7bd318aa75",
+  "starts": 130,
+  "target_seconds": 300,
+  "tests": 255
+}
