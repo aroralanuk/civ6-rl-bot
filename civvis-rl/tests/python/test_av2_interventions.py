@@ -286,6 +286,38 @@ def test_incomplete_case_grid_and_version_fail_closed():
         iv.verify_design({"settings": {"executor_diagnostics": 2}})
 
 
+def completed_turn():
+    key = {"seed": 100123, "seat": 1}
+    state = {"game": "final", "log": "final", "visible": "final"}
+    row = dict(key=key, executor="R", coverage=dict(decisions=0, turns=1), ttm_detail=dict(replans=0))
+    end = dict(key=key, arm="R", schema="av2.event/1", sequence=0, decision=0, order_offset=0,
+               turn=2, prefix_len=0, index=None, action=None, status="terminal", resources=[],
+               before=state, after=state, end_cause="turn_cap")
+    report = dict(turn=1, plans=1, ledger=[], recovered=0)
+    last = dict(end, status="teacher_turn", sequence=1, turn=1, end_cause=None,
+                resources=[dict(field="executor", before=None, after=report)])
+    return dict(row=row, events=[end,last])
+
+
+def test_executor_emits_one_final_accounting_record_after_advance():
+    case = completed_turn()
+    assert iv.transcript(case) == ([], {1: dict(turn=1, plans=1, ledger=[], recovered=0)})
+    # Reference and attribution streams still terminate at the final observation.
+    with pytest.raises(ValueError, match="terminal"):
+        iv.causes.check_events(case["row"]["key"], "R", case["events"])
+
+
+@pytest.mark.parametrize("field,value", [
+    ("after", {}), ("before", {}), ("decision", 2), ("end_cause", "turn_cap"),
+    ("sequence", 0), ("action", MOVE), ("status", "applied"), ("index", 0),
+])
+def test_final_accounting_record_cannot_resume_play(field, value):
+    case = completed_turn()
+    case["events"][-1][field] = value
+    with pytest.raises(ValueError):
+        iv.transcript(case)
+
+
 def test_guard_binds_menu_order_and_even_unselected_actions():
     data = dict(events=[choice(0, MOVE)], row=dict(wall_ns=37))
     clone = deepcopy(data)

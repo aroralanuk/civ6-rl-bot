@@ -340,7 +340,7 @@ def audited_cases(root):
 def transcript(case):
     r = case["row"]
     ordered = [e for e in case["events"] if e["arm"] == r["executor"]]
-    causes.check_events(r["key"], r["executor"], ordered)
+    causes.check_events(r["key"], r["executor"], ordered, executor_report=True)
     choices, reports, automatic = [], {}, []
     for event in ordered:
         if menu(event) is not None:

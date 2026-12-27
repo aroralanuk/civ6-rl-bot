@@ -128,15 +128,26 @@ def uint(n):
     return type(n) is int and n >= 0
 
 
-def check_events(key, arm, events):
-    require(events and events[-1]["status"] == "terminal", f"missing terminal {arm} {key}")
+def check_events(key, arm, events, *, executor_report=False):
+    # Audit::observe sees the terminal advance inside play_turn. Audit::report
+    # records the completed teacher turn once play_turn returns. Only the
+    # executor stream has that non-playing record after its terminal state.
+    end = len(events) - (2 if executor_report else 1)
+    require(end >= 0 and events[end]["status"] == "terminal", f"missing terminal {arm} {key}")
+    if executor_report:
+        last, report = events[end:]
+        require(arm in ("L", "R", "V") and report["status"] == "teacher_turn"
+                and report["index"] is report["action"] is report["end_cause"] is None
+                and report["prefix_len"] == 0 and same(report["decision"], last["decision"])
+                and same(report["before"], last["after"]) and same(report["after"], last["after"]),
+                "detached executor report")
     for i, e in enumerate(events):
         require(same(e["key"], key) and e["arm"] == arm and e["schema"] == "av2.event/1"
                 and uint(e["sequence"]) and e["sequence"] == i
                 and uint(e["prefix_len"]) and uint(e["decision"]) and uint(e["order_offset"])
                 and uint(e["turn"]) and e["turn"] > 0
                 and (e["index"] is None or uint(e["index"]) and e["index"] < e["prefix_len"])
-                and (e["status"] == "terminal") == (i == len(events) - 1),
+                and (e["status"] == "terminal") == (i == end),
                 f"invalid event join {arm} {key} sequence {i}")
 
 
