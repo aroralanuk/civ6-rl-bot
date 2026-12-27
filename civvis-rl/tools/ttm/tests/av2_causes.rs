@@ -409,7 +409,13 @@ fn same_front_can_still_place_a_foundation() {
         Some(4)
     );
     let mut lost = bought.clone();
-    lost.units.remove(&new_id);
+    // Keep the roster and spatial index consistent for all later probes.
+    lost.apply(0, &Action::DisbandUnit { unit: new_id })
+        .unwrap();
+    assert!(!lost.units.contains_key(&new_id));
+    assert!(!lost
+        .unit_ids_at(bought.units[&new_id].pos)
+        .contains(&new_id));
     let mut other = planned.clone();
     other.observe(&bought, &lost, 0, 5);
     let inputs = links(&attack, &bought, &lost, &planned, &other, 0);
