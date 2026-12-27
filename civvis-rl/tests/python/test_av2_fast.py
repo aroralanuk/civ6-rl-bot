@@ -390,3 +390,11 @@ def test_lab_rejects_artifact_replaced_between_checks(lab, monkeypatch):
     report = fast.run(checks)
     assert [r["passed"] for r in report] == [True, True, True, True, False, True]
     assert [last["executable"]] not in [cmd for cmd, _, _ in calls]
+
+
+@pytest.mark.parametrize("doc", [roster(task=26), roster([26], 27)])
+def test_reference_slot_covers_the_offline_batch_comparison(doc):
+    checks, _ = fast.plan(doc, False)
+    assert [argv for task, argv in checks if task == 26] == [
+        fast.rust_test("reference"), fast.python_test("reference"), fast.python_test("boundary")
+    ]
