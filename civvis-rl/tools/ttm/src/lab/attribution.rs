@@ -3058,20 +3058,24 @@ fn secondary_unit(action: &Action) -> Option<u32> {
     }
 }
 
-fn secondary_movement_changed(
+fn operand_movement_changed(
     action: &Action,
+    primary: bool,
     p: &civvis::game::Unit,
     r: &civvis::game::Unit,
 ) -> bool {
     let position_or_link = (p.pos, p.linked_to) != (r.pos, r.linked_to);
     match action {
+        // Both directions of a link have exactly the same preconditions.
         Action::LinkUnits { .. } => position_or_link,
         Action::CombineUnits { .. } => {
             position_or_link || (p.moves_left > 0.) != (r.moves_left > 0.)
         }
-        Action::Swap { .. } => movement_state(p) != movement_state(r),
-        Action::CondemnHeretic { .. } => p.pos != r.pos,
-        _ => false,
+        Action::Swap { .. } => position_or_link || p.moves_left != r.moves_left,
+        Action::CondemnHeretic { .. } if !primary => p.pos != r.pos,
+        // Fortify spends remaining movement regardless of attacks or escort.
+        Action::Fortify { .. } => p.pos != r.pos,
+        _ => movement_state(p) != movement_state(r),
     }
 }
 
@@ -3116,14 +3120,7 @@ pub fn links(
             if (p.kind, p.formation) != (r.kind, r.formation) {
                 unit_link("replacement", source(&format!("replacement.{id}")));
             }
-            let movement_changed = match a {
-                // Fortify spends remaining movement regardless of attacks or
-                // escort. Its location still matters.
-                Action::Fortify { .. } => p.pos != r.pos,
-                _ if primary != Some(id) => secondary_movement_changed(a, p, r),
-                _ => movement_state(p) != movement_state(r),
-            };
-            if movement_changed {
+            if operand_movement_changed(a, primary == Some(id), p, r) {
                 unit_link("movement", source(&format!("movement.{id}")));
             }
         }
