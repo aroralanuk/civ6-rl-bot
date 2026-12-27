@@ -13,20 +13,31 @@ sys.path.pop(0)
 
 
 def row(variant="E0"):
-    u = dict(replay_requested=4, replay_applied=4, replay_skips=0, replay_refusals=0,
-             ai_fallbacks=2)
-    c = dict(requested=4, exact_applied=4, verified_orders=5, teacher_fallbacks=1,
-             ai_fallbacks=1, sentinels=2)
+    u = dict(successful_orders=25)
+    c = dict(successful_orders=25, aligned_orders=25, log_equal=1)
+    if variant == "E0":
+        u.update(replay_requested=4, replay_applied=4, replay_skips=0, replay_refusals=0,
+                 ai_fallbacks=2)
+        c.update(requested=4, exact_applied=4, verified_orders=5, teacher_fallbacks=1,
+                 ai_fallbacks=1, sentinels=2)
     return dict(key={"seat": 0}, variant=variant, native_detail=dict(
-        id="U" if variant == "E0" else "N", counters=u if variant == "E0" else {}),
-        ttm_detail=dict(id=variant, counters=c if variant == "E0" else {}),
+        id="U" if variant == "E0" else "N", counters=u),
+        ttm_detail=dict(id=variant, counters=c),
         coverage=dict(requested={"move": 3, "end_turn": 1}, covered={"move": 3, "end_turn": 1},
                       turns=2))
 
 
-def events(r, *items):
+def span(start, end):
+    return dict(field="state", before={"log_len": start}, after={"log_len": end})
+
+
+def events(r, *items, next_entry=None):
+    c = r["ttm_detail"]["counters"]
+    terminal = dict(status="terminal", resources=[
+        span(r["native_detail"]["counters"]["successful_orders"], c["successful_orders"]),
+        dict(field="common_prefix", before=next_entry, after=c["aligned_orders"])])
     return [dict(schema="av2.event/1", key=r["key"], arm=r["variant"], sequence=i,
-                 **e) for i, e in enumerate((*items, dict(status="terminal")))]
+                 **e) for i, e in enumerate((*items, terminal))]
 
 
 def fallback(source="fallback"):
@@ -165,6 +176,189 @@ def test_ai_divergence_uses_batch_relative_successful_log_offset():
         event["resources"][1].update(before=aligned, after=aligned)
         with pytest.raises(ValueError):
             reference.ai_log_offset(event)
+
+
+def log_case(source="ai_log", *, teacher=0, seat=1, action=None, offset=2, size=4, exhausted=False):
+    r = row("F-exact")
+    r["key"]["seat"] = teacher
+    r["coverage"]["decisions"] = 12
+    aligned = 14 + (offset if source == "ai_log" else 0)
+    c = r["ttm_detail"]["counters"]
+    c.update(aligned_orders=aligned, log_equal=0, ai_turns=3)
+    if source == "fallback":
+        c["ai_fallbacks"] = 1
+    if source == "automatic":
+        c["dead_seat_ends"] = 1
+    expected = [seat, dict(type="fortify", unit=5)]
+    if exhausted:
+        expected = None
+        r["native_detail"]["counters"]["successful_orders"] = aligned
+    action = action or dict(type="move", unit=1, to=[2, 3])
+    e = dict(status="first_log_difference", source=source, origin="observed", seat=seat,
+             action=action, decision=6, order_offset=offset, prefix_len=0, index=None, full_rank=None,
+             refused=None if source == "ai_log" else False, error=None, resources=[
+                 span(14, 14 + size), dict(field="log_entry", before=expected, after=[seat, deepcopy(action)]),
+                 dict(field="common_prefix", before=aligned, after=aligned)])
+    if source == "learner_attempt":
+        index = 0 if action["type"] == "end_turn" else 512
+        e.update(prefix_len=513, index=index, full_rank=index)
+    return r, events(r, e, next_entry=deepcopy(expected))
+
+
+def test_case_counts_the_successful_ai_offset_and_limits_the_archived_exception():
+    r, stream = log_case()
+    for legacy, offset in ((False, 2), (True, 0)):
+        stream[0]["order_offset"] = offset
+        counts = reference.check_case(r, stream, legacy=legacy)
+        assert counts["ai_log_batches"] == counts["ai_log_nonzero_offsets"] == 1
+        assert stream[0]["order_offset"] == offset
+    with pytest.raises(ValueError, match="AI offset"):
+        reference.check_case(r, stream, legacy=False)
+    stream[0]["order_offset"] = 1
+    with pytest.raises(ValueError, match="AI offset"):
+        reference.check_case(r, stream, legacy=True)
+
+
+@pytest.mark.parametrize("source,seat", [
+    ("ai_log", 0), ("ai_log", 2), ("fallback", 0), ("fallback", 2),
+    ("automatic", 1), ("learner_attempt", 1),
+])
+def test_successful_single_end_can_be_the_first_order_past_the_native_log(source, seat):
+    r, stream = log_case(source, teacher=1, seat=seat, action={"type": "end_turn"},
+                         offset=0, size=1, exhausted=True)
+    counts = reference.check_case(r, stream, legacy=False)
+    assert counts["ai_log_batches"] == int(source == "ai_log")
+    assert not counts["ai_log_nonzero_offsets"]
+
+
+def test_synthetic_end_is_still_a_successful_learner_order_at_its_turn_offset():
+    r, stream = log_case("learner_attempt", seat=0, action={"type": "end_turn"}, offset=4, size=1)
+    difference, terminal = stream
+    synthetic = dict(difference, status="synthetic_end", source="fallback", plan=1,
+                     resources=difference["resources"][:1])
+    r["ttm_detail"]["counters"]["synthetic_ends"] = 1
+    difference["sequence"], terminal["sequence"] = 1, 2
+    reference.check_case(r, [synthetic, difference, terminal], legacy=False)
+    difference.update(index=1, full_rank=1)
+    with pytest.raises(ValueError):
+        reference.check_case(r, [synthetic, difference, terminal], legacy=False)
+
+
+@pytest.mark.parametrize("change", [
+    dict(action={"type": "end_turn"}), dict(action=dict(type="move", unit=True, to=[2, 3])),
+    dict(seat=2), dict(seat=True), dict(source="proposal", order_offset=512),
+    dict(source="boundary"), dict(source="learner_attempt"), dict(source="fallback"),
+    dict(source="automatic"), dict(origin="reconstructed"), dict(refused=False),
+    dict(error="blocked"), dict(index=0, full_rank=0, prefix_len=1), dict(plan=1),
+])
+def test_ai_difference_rejects_detached_order_or_fabricated_source(change):
+    r, stream = log_case()
+    stream[0].update(change)
+    with pytest.raises(ValueError):
+        reference.check_case(r, stream, legacy=False)
+
+
+@pytest.mark.parametrize("source,seat", [
+    ("ai_log", 0), ("ai_log", 3), ("learner_attempt", 1), ("automatic", 1), ("fallback", 0),
+])
+def test_even_a_matching_end_tuple_must_come_from_the_right_controller(source, seat):
+    r, stream = log_case(source, seat=seat, action={"type": "end_turn"}, offset=0, size=1)
+    with pytest.raises(ValueError):
+        reference.check_case(r, stream)
+
+
+@pytest.mark.parametrize("source,seat", [("automatic", 0), ("fallback", 1)])
+def test_wrapper_attempts_can_only_log_a_successful_end(source, seat):
+    r, stream = log_case(source, seat=seat, offset=0, size=1)
+    with pytest.raises(ValueError):
+        reference.check_case(r, stream)
+
+
+def test_single_ai_end_and_wrapper_fallback_have_different_evidence():
+    r, stream = log_case(action={"type": "end_turn"}, offset=0, size=1)
+    e = stream[0]
+    e.update(source="fallback", refused=False)
+    with pytest.raises(ValueError):
+        reference.check_case(r, stream)
+    r["ttm_detail"]["counters"]["ai_fallbacks"] = 1
+    reference.check_case(r, stream)
+    e["order_offset"] = 1
+    with pytest.raises(ValueError):
+        reference.check_case(r, stream)
+
+
+@pytest.mark.parametrize("change", [
+    dict(order_offset=512), dict(order_offset=True), dict(refused=True), dict(refused=None),
+    dict(index=None, full_rank=None), dict(index=513, full_rank=513), dict(full_rank=0),
+    dict(source="ai_log"), dict(source="proposal"),
+])
+def test_learner_difference_retains_a_successful_menu_attempt(change):
+    r, stream = log_case("learner_attempt", seat=0, offset=4, size=1)
+    reference.check_case(r, stream, legacy=False)
+    stream[0].update(change)
+    with pytest.raises(ValueError):
+        reference.check_case(r, stream, legacy=False)
+
+
+@pytest.mark.parametrize("change", [
+    "extra_order", "empty", "shifted", "prefix", "total", "native", "terminal", "expected",
+    "equal", "missing", "duplicate", "no_entry", "two_entries", "null_action",
+])
+def test_difference_must_identify_the_unique_break_in_the_actual_log(change):
+    r, stream = log_case("learner_attempt", seat=0, offset=4, size=1)
+    e, terminal = stream
+    state, entry, prefix = e["resources"]
+    if change == "extra_order":
+        state["after"]["log_len"] += 1
+    elif change == "empty":
+        state["after"]["log_len"] -= 1
+    elif change == "shifted":
+        state.update(span(13, 14))
+    elif change == "prefix":
+        prefix["before"] = 14.0
+    elif change == "total":
+        r["ttm_detail"]["counters"]["aligned_orders"] -= 1
+    elif change == "native":
+        entry["before"] = terminal["resources"][1]["before"] = None
+    elif change == "terminal":
+        terminal["resources"][1]["after"] += 1
+    elif change == "expected":
+        entry["before"][1]["unit"] += 1
+    elif change == "equal":
+        entry["before"] = terminal["resources"][1]["before"] = entry["after"]
+    elif change == "missing":
+        stream = [dict(terminal, sequence=0)]
+    elif change == "duplicate":
+        stream = [e, dict(e, sequence=1), dict(terminal, sequence=2)]
+    elif change == "no_entry":
+        e["resources"].remove(entry)
+    elif change == "two_entries":
+        e["resources"].append(entry)
+    elif change == "null_action":
+        e["action"] = entry["after"][1] = None
+    with pytest.raises(ValueError):
+        reference.check_case(r, stream)
+
+
+def test_ai_batch_must_agree_with_the_final_prefix_and_fit_in_the_successful_log():
+    r, stream = log_case()
+    e = stream[0]
+    # The batch-relative offset remains internally consistent in each mutation.
+    e["resources"][2].update(before=15, after=15)
+    e["order_offset"] = 1
+    with pytest.raises(ValueError):
+        reference.check_case(r, stream, legacy=False)
+    e["resources"][2].update(before=16, after=16)
+    e["order_offset"] = 2
+    e["resources"][0]["after"]["log_len"] = 26
+    with pytest.raises(ValueError):
+        reference.check_case(r, stream, legacy=False)
+
+
+def test_finished_replay_with_only_a_native_tail_has_no_actual_difference():
+    r = row("F-exact")
+    r["ttm_detail"]["counters"].update(successful_orders=14, aligned_orders=14, log_equal=0)
+    reference.check_case(r, events(r, next_entry=[1, dict(type="end_turn")]))
 
 
 def test_updated_probe_must_start_from_a_single_decision_view():

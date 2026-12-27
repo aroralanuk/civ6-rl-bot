@@ -25,25 +25,33 @@ def require(ok, reason):
 
 
 def count(data, key, *, required=False):
+    require(isinstance(data, dict), f"invalid record for {key}")
     value = data.get(key, None if required else 0)
     require(type(value) is int and value >= 0, f"missing or invalid count {key}")
     return value
 
 
 def field(event, name):
-    matches = [r for r in event["resources"] if r["field"] == name]
+    resources = event.get("resources")
+    require(isinstance(resources, list) and all(isinstance(r, dict) and "field" in r for r in resources),
+            f"invalid resources for {name}")
+    matches = [r for r in resources if r["field"] == name]
     require(len(matches) == 1, f"missing or duplicate {name} evidence")
     return matches[0]
+
+
+def log_lengths(event):
+    span = field(event, "state")
+    return (count(span.get("before"), "log_len", required=True),
+            count(span.get("after"), "log_len", required=True))
 
 
 def ai_log_offset(event, *, legacy=True):
     """Successful log index within an AI batch. Deltas still cover the entire batch."""
     require(event["status"] == "first_log_difference" and event["source"] == "ai_log",
             "expected an AI log difference")
-    span = field(event, "state")
+    start, end = log_lengths(event)
     prefix = field(event, "common_prefix")
-    start = count(span["before"], "log_len", required=True)
-    end = count(span["after"], "log_len", required=True)
     aligned = count(prefix, "before", required=True)
     require(aligned == count(prefix, "after", required=True) and start <= aligned < end,
             "common prefix outside AI batch")
@@ -51,6 +59,91 @@ def ai_log_offset(event, *, legacy=True):
     offset = count(event, "order_offset", required=True)
     require(offset == aligned - start or (legacy and offset == 0), "inconsistent AI offset")
     return aligned - start
+
+
+def is_log_entry(entry):
+    return (isinstance(entry, list) and len(entry) == 2
+            and type(entry[0]) is int and 0 <= entry[0] <= 2
+            and isinstance(entry[1], dict) and isinstance(entry[1].get("type"), str)
+            and bool(entry[1]["type"]) and (entry[1]["type"] != "end_turn" or len(entry[1]) == 1))
+
+
+def check_log_source(row, event):
+    """Replay::append_log observes either an AI batch or a successful Env attempt."""
+    source = event.get("source")
+    require(source in ("ai_log", "learner_attempt", "automatic", "fallback")
+            and event.get("origin") == "observed"
+            and all(event.get(k) is None for k in ("plan", "parent", "frame", "end_cause"))
+            and {"error", "refused", "index", "full_rank"} <= event.keys()
+            and event["error"] is None and event["refused"] is (None if source == "ai_log" else False),
+            "invalid first log difference source")
+    c = row["ttm_detail"]["counters"]
+    teacher = count(row["key"], "seat", required=True)
+    seat = count(event, "seat", required=True)
+    decision = count(event, "decision", required=True)
+    decisions = count(row["coverage"], "decisions", required=True)
+    offset = count(event, "order_offset", required=True)
+    length = count(event, "prefix_len", required=True)
+    require(teacher < 2 and decision <= decisions and offset < 2**32, "invalid first log difference position")
+    if source in ("ai_log", "fallback"):
+        # Both the opponent and free cities are controlled by BasicAi.
+        require(seat != teacher and count(c, "ai_turns") > 0, "invalid AI log seat or batch")
+    else:
+        # The teacher's turn offset includes refused attempts.
+        require(seat == teacher and offset <= decision, "invalid teacher log seat or offset")
+    if source == "learner_attempt":
+        # Includes mandatory captures and synthetic ends. RawMenu always
+        # places EndTurn first when it is offered.
+        index = count(event, "index", required=True)
+        require(decision < decisions and index == count(event, "full_rank", required=True) < length
+                and (event["action"]["type"] != "end_turn" or index == 0),
+                "invalid first log difference learner attempt")
+        return
+    require(length == 0 and event["index"] is event["full_rank"] is None,
+            "unexpected menu at first log difference")
+    if source == "fallback":
+        require(event["action"] == {"type": "end_turn"} and count(c, "ai_fallbacks") > 0 and offset == 0,
+                "invalid AI fallback end")
+    if source == "automatic":
+        require(event["action"] == {"type": "end_turn"} and count(c, "dead_seat_ends") > 0,
+                "invalid eliminated learner end")
+
+
+def check_first_log(row, events, *, legacy):
+    """Join the first unequal successful order to the final shared prefix."""
+    c = row["ttm_detail"]["counters"]
+    native = count(row["native_detail"]["counters"], "successful_orders", required=True)
+    total = count(c, "successful_orders", required=True)
+    aligned = count(c, "aligned_orders", required=True)
+    terminal = field(events[-1], "common_prefix")
+    require(log_lengths(events[-1]) == (native, total) and aligned <= min(native, total)
+            and count(c, "log_equal", required=True) == int(aligned == native == total)
+            and count(terminal, "after", required=True) == aligned and "before" in terminal,
+            "inconsistent terminal log prefix")
+    expected = terminal["before"]
+    require(expected is None if aligned == native else is_log_entry(expected),
+            "invalid next native log entry")
+    # A native-only tail has no actual order for append_log to witness.
+    differences = [e for e in events if e["status"] == "first_log_difference"]
+    require(len(differences) == int(aligned < total) and (row["variant"] != "E0" or not differences),
+            "missing or unexpected first log difference")
+    if not differences:
+        return None
+    event = differences[0]
+    entry = field(event, "log_entry")
+    require("before" in entry and baseline.encode(entry["before"]) == baseline.encode(expected)
+            and is_log_entry(entry.get("after")) and entry["after"] != expected
+            and baseline.encode(entry["after"]) == baseline.encode([event.get("seat"), event.get("action")]),
+            "inconsistent first log entry")
+    check_log_source(row, event)
+    prefix = field(event, "common_prefix")
+    start, end = log_lengths(event)
+    require(count(prefix, "before", required=True) == count(prefix, "after", required=True) == aligned
+            and end <= total, "detached first log difference")
+    if event["source"] == "ai_log":
+        return ai_log_offset(event, legacy=legacy)
+    require(start == aligned and end == start + 1, "invalid single-order log span")
+    return None
 
 
 def omission(event):
@@ -131,10 +224,11 @@ def check_case(row, events, *, legacy=True):
             totals["first_unlisted_real_apply_ok"] += int(kind != "unlisted_refused")
             totals["first_unlisted_view_apply_ok"] += int(view_ok)
             totals["first_" + kind] += 1
-        if event["status"] == "first_log_difference" and event["source"] == "ai_log":
-            totals["ai_log_batches"] += 1
-            totals["ai_log_nonzero_offsets"] += int(ai_log_offset(event, legacy=legacy) > 0)
     require(seen == expected, f"unlisted witnesses for {arm} {row['key']}: {seen} != {expected}")
+    offset = check_first_log(row, events, legacy=legacy)
+    if offset is not None:
+        totals["ai_log_batches"] += 1
+        totals["ai_log_nonzero_offsets"] += int(offset > 0)
     return totals
 
 
