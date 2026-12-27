@@ -3,7 +3,7 @@
 //! original seat and turn. Call [`ReplayFilter::select`] in proposal order on
 //! the current replay board. Never pass the speculative end-of-turn board.
 //!
-//! The coordinator alone attempts each returned [`Selection::action`] once,
+//! [`ReplayFilter::apply_batch`] attempts each returned [`Selection::action`] once,
 //! records its result, and updates the ledger. Append a city to `produced` only
 //! on a successful actual Produce (including a substitute), and a refused
 //! action to `refused` only on error. For a Step, consume `next` with
@@ -149,6 +149,13 @@ fn active(game: &Game, turn: &TurnState) -> bool {
 }
 
 impl ReplayFilter {
+    pub(super) fn is_unrestricted(&self) -> bool {
+        self.0.skip.is_empty()
+            && self.0.move_to == MoveTo::Native
+            && self.0.membership == Membership::Unrestricted
+            && !self.0.queue
+    }
+
     pub fn validate(&self) -> Result<(), &'static str> {
         let v = &self.0;
         if v.profile != "U" || !v.retain_tail {
