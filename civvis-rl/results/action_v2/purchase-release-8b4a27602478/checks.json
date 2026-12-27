@@ -1,0 +1,41 @@
+{
+  "branches": 18,
+  "branches_sha256": "c2c6c63d14043b1f02eb87c1b657bfcc1fa1ec566019eee4940cdc63196524e5",
+  "checks": {
+    "av2_executor": {
+      "executable": "897716cb2f0032a40acad52fd1d6d4e5efcd749ca4f1d0e9177f0940a94f8045",
+      "log": "c12ee080d53688dbd74c8a27462607f827d8692e96648a733317248bd5fd2810",
+      "tests": 16
+    },
+    "av2_protocol": {
+      "executable": "48e76da8eaa838753770bd505f64cae6ff6434d3361e5abaa176ab623b14f6b5",
+      "log": "abf258ca9d71cd030e8cada0d2adc6d188e30bfdd0822796cd3ddd2b4fcc40a1",
+      "tests": 25
+    }
+  },
+  "earlier_attempt": {
+    "starts": 0,
+    "stop": "archived synthetic fixture missing native_mismatches"
+  },
+  "history": {
+    "cases": 36,
+    "missing_counter_rejected": 108,
+    "original_rehearsal": "2eadc654372e1c4ee317c2cf2666affe92945b417ce241c80ec2a6e5727063b3",
+    "release_sha256": "c2f6278314707d844b915dfdbea5927759836cec15f9bb0fd482e0a8e766c050"
+  },
+  "ledger": "d61967187b279a1aae49df83906d090331e36cfaa894a63e95cda2ba4905d982",
+  "matches_debug": true,
+  "per_map": {
+    "100123": 11,
+    "100139": 11
+  },
+  "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "promotion": "HOLD",
+  "recovery_cases": 2,
+  "report_sha256": "67a86b00aa03e2ac931438f380626191ebdd438e26de2a3d1faefb56d39b38a8",
+  "schedule": "e33e0fd8ea811b75c29962c6c25c5634ac735e0e5d2835b9712f32f8116da9fb",
+  "scope": "engineering",
+  "sealed_starts": 0,
+  "source": "53154992e701fc1365b4f4d3c8cdee273fb9101e",
+  "starts": 22
+}
