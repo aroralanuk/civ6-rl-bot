@@ -862,14 +862,17 @@ pub fn strike_witness(game: &Game, seat: usize, action: &Action) -> Option<Value
     }))
 }
 
-fn ownership(
+/// Compare ownership and lifetimes at the pending request. If the
+/// projection has been lost, only the observed ownership is available.
+pub fn ownership(
     game: &Game,
     seat: usize,
     action: &Action,
-    planned: &Lineage,
+    planned: Option<&Lineage>,
     actual: &Lineage,
 ) -> Flags {
     use Action::*;
+    let planned = planned.unwrap_or(actual);
     let mut flags = Flags::new();
     if let Some(id) = unit(action) {
         flags.extend(actor_flags(
@@ -2032,7 +2035,13 @@ impl Driver<'_> {
             // inferred producer or identity edge is valid past this boundary.
             Flags::new()
         } else {
-            ownership(&before, seat, a, &plan.lineage, &self.actual)
+            ownership(
+                &before,
+                seat,
+                a,
+                plan.known.then_some(&plan.lineage),
+                &self.actual,
+            )
         };
         // Dependencies describe the *pre*-states. Never let the consumer
         // replace its own birth, loss or treasury source.
@@ -2048,7 +2057,6 @@ impl Driver<'_> {
         let links = if plan.known && !advanced {
             links(a, &plan.game, &before, &plan.lineage, &self.actual, seat)
         } else {
-            flags.remove("id_collision");
             BTreeMap::new()
         };
         let aligned_prefix = plan.known

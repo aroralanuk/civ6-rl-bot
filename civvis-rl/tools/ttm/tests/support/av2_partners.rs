@@ -1,8 +1,8 @@
 //! Exercise both unit operands on copies of the existing production fixture.
 use civvis::game::{Action, Game};
 use civvis::name::Name;
-use civvis_ttm::lab::attribution::{links, Lineage};
-use std::collections::BTreeMap;
+use civvis_ttm::lab::attribution::{links, ownership as flags, Lineage};
+use std::collections::{BTreeMap, BTreeSet};
 
 fn purchase(game: &Game, city: u32, kind: &str) -> (Game, Lineage, u32) {
     let mut bought = game.clone();
@@ -33,6 +33,10 @@ pub fn check(game: &Game, city: u32, unit: u32) {
     let inputs = |actual: &Game, real: &Lineage| links(&link, &bought, actual, &planned, real, 0);
     let empty = Lineage::default();
     let birth = BTreeMap::from([("birth", Some(4))]);
+    let missing = BTreeSet::from(["missing_target"]);
+    let collision = BTreeSet::from(["partner_collision", "wrong_target"]);
+    assert_eq!(flags(&funded, 0, &link, Some(&planned), &empty), missing);
+    assert!(flags(&bought, 0, &link, Some(&planned), &planned).is_empty());
     assert_eq!(inputs(&funded, &empty), birth);
     assert!(inputs(&bought, &planned).is_empty());
 
@@ -40,6 +44,10 @@ pub fn check(game: &Game, city: u32, unit: u32) {
     let mut other = Lineage::default();
     other.observe(&funded, &bought, 0, 5);
     assert_eq!(inputs(&bought, &other), birth);
+    assert_eq!(flags(&bought, 0, &link, Some(&planned), &other), collision);
+    // Without a reconstructed prefix the live partner's owner is still
+    // observed, but its identity cannot be compared to the plan.
+    assert!(flags(&bought, 0, &link, None, &other).is_empty());
 
     let mut lost = bought.clone();
     lost.apply(0, &Action::DisbandUnit { unit: with }).unwrap();
@@ -47,6 +55,10 @@ pub fn check(game: &Game, city: u32, unit: u32) {
     real.observe(&bought, &lost, 0, 6);
     assert_eq!(inputs(&lost, &real), BTreeMap::from([("loss", Some(6))]));
     assert_eq!(inputs(&lost, &planned), BTreeMap::from([("loss", None)]));
+    assert_eq!(flags(&lost, 0, &link, Some(&planned), &real), missing);
+    real.observe(&lost, &bought, 0, 7);
+    assert_eq!(flags(&bought, 0, &link, Some(&planned), &real), collision);
+    assert_eq!(inputs(&bought, &real), BTreeMap::from([("loss", Some(6))]));
     // Losing an unrelated occupant of this ID cannot explain the missing ram.
     other.observe(&bought, &lost, 0, 6);
     assert_eq!(inputs(&lost, &other), birth);
@@ -67,6 +79,12 @@ pub fn check(game: &Game, city: u32, unit: u32) {
     real.observe(&bought, &captured, 0, 8);
     let ownership = BTreeMap::from([("ownership", Some(8))]);
     assert_eq!(inputs(&captured, &real), ownership);
+    for projection in [Some(&planned), None] {
+        assert_eq!(
+            flags(&captured, 0, &link, projection, &real),
+            BTreeSet::from(["wrong_target"])
+        );
+    }
     let mut both = captured.clone();
     both.units.get_mut(&unit).unwrap().owner = 1;
     real.observe(&captured, &both, 0, 9);
@@ -80,6 +98,13 @@ pub fn check(game: &Game, city: u32, unit: u32) {
     let mut other = planned.clone();
     other.observe(&bought, &spent, 0, 10);
     assert!(inputs(&spent, &other).is_empty());
+    // Linking is symmetric. Neither partner needs unspent movement.
+    let reversed = Action::LinkUnits {
+        unit: with,
+        with: unit,
+    };
+    spent.clone().apply(0, &reversed).unwrap();
+    assert!(links(&reversed, &bought, &spent, &planned, &other, 0).is_empty());
 
     // The hostile target is also an explicit unit ID. Treat it as present
     // at plan entry so its loss has no purchase provenance.
@@ -95,6 +120,11 @@ pub fn check(game: &Game, city: u32, unit: u32) {
         target_unit: with,
     };
     enemy.clone().apply(0, &condemn).unwrap();
+    assert!(flags(&enemy, 0, &condemn, Some(&empty), &empty).is_empty());
+    assert_eq!(
+        flags(&bought, 0, &condemn, None, &planned),
+        BTreeSet::from(["wrong_target"])
+    );
     let mut real = Lineage::default();
     real.observe(&enemy, &lost, 0, 11);
     assert_eq!(
@@ -123,6 +153,7 @@ pub fn check(game: &Game, city: u32, unit: u32) {
         pair.clone().apply(0, &action).unwrap();
         assert!(spent.clone().apply(0, &action).is_err());
         assert_eq!(links(&action, &pair, &funded, &planned, &empty, 0), birth);
+        assert_eq!(flags(&funded, 0, &action, Some(&planned), &empty), missing);
         assert_eq!(
             links(&action, &pair, &spent, &planned, &real, 0),
             BTreeMap::from([("movement", Some(12))])
