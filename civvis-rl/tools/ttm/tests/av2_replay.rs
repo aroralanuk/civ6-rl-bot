@@ -4,10 +4,13 @@
 use civvis::ai::{AdvancedAi, Ai, BasicAi};
 use civvis::game::{Action, Game};
 use civvis::name::Name;
-use civvis_env::config::EnvConfig;
+use civvis_env::config::{EnvConfig, SeatKind};
+use civvis_env::hash;
+use civvis_ttm::lab::interventions::episode::on_fixture;
 use civvis_ttm::lab::interventions::replay::ReplayFilter;
 use civvis_ttm::lab::interventions::teacher::ReplayTeacher;
 use civvis_ttm::lab::native::{finish_seat, replay_turn, Fingerprint};
+use civvis_ttm::lab::protocol::{CaseKey, Study};
 use serde_json::Value;
 
 fn control(name: &str) -> ReplayFilter {
@@ -84,6 +87,133 @@ fn teacher_round_trip(initial: &Game, seat: usize) -> Value {
     assert!(requests > 3);
     assert!(teacher.play(&mut actual).is_err());
     let end = Fingerprint::of(&actual, seat);
+    let key = CaseKey {
+        study: Study::Engineering,
+        seed: 100123,
+        seat,
+        fog_honest: true,
+        replicate: 0,
+        opponent_seed_salt: 0,
+        opp: SeatKind::Basic,
+        free_cities: SeatKind::Basic,
+        max_turns: 3,
+    };
+    let origin = Fingerprint::of(initial, seat);
+    let mut seen = 0;
+    let result = on_fixture(
+        &key,
+        initial,
+        &origin,
+        control("U"),
+        |before, turn, after| {
+            seen += 1;
+            assert_eq!(turn.batch.history.turn, seen);
+            assert_eq!(turn.batch.history.seat, seat);
+            assert_eq!(
+                turn.proposal.log_len - before.log_len,
+                turn.batch.requests.len()
+            );
+            assert_eq!(
+                after.log_len - turn.after_ai.log_len,
+                usize::from(turn.fallback)
+            );
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(seen, 3);
+    assert_eq!(result.before_finalization, end);
+    hash::finish_turn_cap(&mut actual, true);
+    assert_eq!(result.terminal, Fingerprint::of(&actual, seat));
+    assert_eq!(result.terminal.log, end.log);
+    assert_eq!(
+        (
+            result.summary.turn,
+            result.summary.winner,
+            result.summary.verdict
+        ),
+        (4, None, 2)
+    );
+    assert_eq!(result.detail.turns, 3);
+    assert_eq!(result.detail.end_cause, "turn_cap");
+    assert_eq!(result.detail.counters["ai_turns"], 6);
+    assert_eq!(result.detail.counters["judge_batches"], 6);
+    assert_eq!(
+        result.detail.counters["successful_orders"],
+        end.log_len as u64
+    );
+    assert_eq!(result.detail.counters["replay_requested"], requests);
+    assert_eq!(result.coverage.move_to_progress, progress);
+    assert_eq!(result.coverage.requested, teacher.totals.coverage.requested);
+    for s in &result.detail.snapshots {
+        assert!(s.terminal && !s.at_risk);
+        assert_eq!(s.cities, result.summary.cities);
+        assert_eq!(s.power, result.summary.power);
+        assert_eq!(s.score, result.summary.score);
+        assert_eq!(s.spend, result.detail.spend);
+    }
+    let mut missing = 0;
+    let filtered = on_fixture(
+        &key,
+        initial,
+        &origin,
+        control("U-without-Q"),
+        |_, turn, _| {
+            for request in &turn.batch.requests {
+                if matches!(request.requested, Action::Produce { .. }) {
+                    assert!(request.attempts.is_empty());
+                    assert_eq!(request.reason, "family");
+                    missing += 1;
+                }
+            }
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert!(missing > 0);
+    assert_eq!(filtered.detail.counters["replay_skips"], missing);
+    assert_eq!(filtered.coverage.requested["produce"], missing);
+    assert!(!filtered.coverage.covered.contains_key("produce"));
+    assert_ne!(filtered.terminal.log, result.terminal.log);
+    assert_eq!(
+        filtered.detail.counters["successful_orders"],
+        filtered.terminal.log_len as u64
+    );
+    assert_eq!(Fingerprint::of(initial, seat), origin);
+    let reject = |key: &CaseKey, fp: &Fingerprint| {
+        assert!(on_fixture(key, initial, fp, control("U"), |_, _, _| panic!(
+            "invalid fixture was run"
+        ))
+        .is_err());
+    };
+    reject(&key, &end);
+    reject(
+        &CaseKey {
+            fog_honest: false,
+            ..key.clone()
+        },
+        &origin,
+    );
+    reject(
+        &CaseKey {
+            study: Study::C,
+            ..key.clone()
+        },
+        &origin,
+    );
+    reject(
+        &CaseKey {
+            seed: 100139,
+            ..key
+        },
+        &origin,
+    );
+    eprintln!(
+        "av2_replay verdict {}",
+        serde_json::json!({"seat":seat,"summary":result.summary,
+        "game":format!("{:016x}", result.terminal.game),"turns":result.detail.turns,
+        "judge_batches":result.detail.counters["judge_batches"],"spend":result.detail.spend})
+    );
     serde_json::json!({"seat":seat, "requests":requests, "progress":progress,
         "turns":teacher.totals.coverage.turns, "log_len":end.log_len,
         "log":format!("{:016x}",end.log),"game":format!("{:016x}",end.game)})

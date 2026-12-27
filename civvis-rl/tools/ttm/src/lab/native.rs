@@ -24,7 +24,7 @@ type Controller = Box<dyn Ai + Send>;
 
 /// The dispatcher authorizes every CaseKey against its campaign split.
 /// Standalone calls have the same fixed C panel and just two CI fixtures.
-fn config(case: &CaseKey) -> Result<EnvConfig> {
+pub(super) fn config(case: &CaseKey) -> Result<EnvConfig> {
     case.validate()?;
     match case.study {
         Study::C => (),
@@ -95,7 +95,7 @@ pub(super) fn start(case: &CaseKey, arm: &str) {
     );
 }
 
-fn controllers(case: &CaseKey, cfg: &EnvConfig) -> Result<Vec<Controller>> {
+pub(super) fn controllers(case: &CaseKey, cfg: &EnvConfig) -> Result<Vec<Controller>> {
     cfg.seats
         .iter()
         .enumerate()
@@ -491,7 +491,7 @@ fn snapshot(game: &Game, seat: usize, spend: &Economy, horizon: u32, terminal: b
     }
 }
 
-struct Observer<'a> {
+pub(super) struct Observer<'a> {
     case: &'a CaseKey,
     judge: DominationState,
     turns: Vec<Turn>,
@@ -500,7 +500,7 @@ struct Observer<'a> {
 }
 
 impl<'a> Observer<'a> {
-    fn new(case: &'a CaseKey, game: &Game) -> Self {
+    pub(super) fn new(case: &'a CaseKey, game: &Game) -> Self {
         let mut judge = DominationJudge::default().start_episode(game);
         judge.observe(game, &game.log.iter().cloned().collect::<Vec<_>>());
         Self {
@@ -512,7 +512,7 @@ impl<'a> Observer<'a> {
         }
     }
 
-    fn entering(&mut self, before: &Game, traced: bool) -> Result<Fingerprint> {
+    pub(super) fn entering(&mut self, before: &Game, traced: bool) -> Result<Fingerprint> {
         if self.judge.end(before, EndCause::Continuing).is_some() {
             return Err("unexpected early DominationJudge outcome".into());
         }
@@ -535,7 +535,7 @@ impl<'a> Observer<'a> {
         }
     }
 
-    fn observe(&mut self, before: &Game, after: &Game, turn: Turn) -> Result<()> {
+    pub(super) fn observe(&mut self, before: &Game, after: &Game, turn: Turn) -> Result<()> {
         if !after.log.continues(&before.log) || turn.after.log_len != after.log.len() {
             return Err("non-continuing AI log".into());
         }
@@ -569,12 +569,20 @@ impl<'a> Observer<'a> {
         Ok(())
     }
 
-    fn finish(
+    fn finish(self, game: &Game, cause: EndCause, id: &str, started: Instant) -> Result<Episode> {
+        self.finish_recorded(game, cause, id, started, None)
+    }
+
+    // Filtered trials have two different order streams. Their request and
+    // attempt counts come from the replay driver. The judge, actual log,
+    // terminal fingerprint and economic horizons are identical to N/U.
+    pub(super) fn finish_recorded(
         mut self,
         game: &Game,
         cause: EndCause,
         id: &str,
         started: Instant,
+        trial: Option<(Coverage, BTreeMap<String, u64>)>,
     ) -> Result<Episode> {
         if !game.is_finished() || !matches!(cause, EndCause::TurnCap | EndCause::Finished) {
             return Err("control missing native terminal result".into());
@@ -608,7 +616,18 @@ impl<'a> Observer<'a> {
             ("opponent_gold_milli".into(), self.economy.gold[1 - seat]),
             ("opponent_faith_milli".into(), self.economy.faith[1 - seat]),
         ]);
-        if id == "U" {
+        if let Some((coverage, tally)) = trial {
+            if id != "U"
+                || self.coverage.turns != coverage.turns
+                || tally.keys().any(|k| counters.contains_key(k))
+            {
+                return Err(
+                    "trial disagrees with observed batches or overwrites native counts".into(),
+                );
+            }
+            self.coverage = coverage;
+            counters.extend(tally);
+        } else if id == "U" {
             let requested: u64 = self
                 .turns
                 .iter()
