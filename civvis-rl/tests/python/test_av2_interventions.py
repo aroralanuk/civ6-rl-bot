@@ -1071,3 +1071,105 @@ def test_screen_rejects_bad_trajectories_and_treatment_budgets(invalid):
         snapshots.pop()
     with pytest.raises(ValueError):
         iv.screen_panel(maps, roster, rows)
+
+
+def _screen_specs():
+    """Serialize the same field order as runner::Inputs::resolve, with invented provenance."""
+    c = iv.causes
+    plan = iv.contrast_plan()
+    _, sample = c.read(c.ROOT / "tools/ttm/tests/fixtures/av2_screen1_designs.json")
+    build = dict(repo_commit="e"*40, clean=True, civvis_commit=c.PIN, submodule_clean=True,
+                 cargo_lock_sha256="1"*64, civvis_lock_sha256="2"*64, scripts_config_sha256="3"*64,
+                 binary_sha256="4"*64, rustc="fixture", platform="mock", profile="release",
+                 rustflags="", features=c.FEATURES, rules_fingerprint="mock")
+    shared = dict(build_sha256=c.digest(build), protocol_sha256="5"*64, workers=1,
+                  split_sha256="6"*64, inputs_sha256={"control":"7"*64})
+    seeds = list(range(760100,760112))
+    runs = {}
+    for panel in plan["panels"]:
+        opp = panel["opp"]
+        for label, treatment in plan["variants"].items():
+            mode = treatment.get("mode","U")
+            profile = treatment["profile"]
+            settings = dict(contrast_sha256=plan["design_sha256"], intervention_diagnostics=1)
+            config = dict(sample["config"], max_turns=panel["max_turns"],
+                          seats=["Advanced" if profile=="U" else "Learner",opp,"Basic"])
+            if profile != "U":
+                config.update(k_max=treatment["k"] or 2**32-1, order_cap=treatment["cap"] or 2**32-1)
+                settings["teacher"] = {k:treatment[k] for k in ("extra","fresh_per_turn","mode")}
+            settings["treatment"] = dict(sorted(treatment.items()))
+            design = dict(sample,config=config,arms=["N",mode],executor=mode,variant=label,
+                          profile=profile,settings=settings)
+            if profile != "M":
+                design.update(encoder="none",vocabulary=[])
+            spec = dict(schema="av2.run/1", build=build, build_sha256=c.digest(build),
+                        executor_sha256=c.digest([build["repo_commit"],mode,settings]),
+                        command="interventions", workers=1, protocol_sha256=shared["protocol_sha256"],
+                        split_sha256=shared["split_sha256"], inputs_sha256=shared["inputs_sha256"],
+                        design=design,design_sha256=c.digest(design),seeds=seeds,
+                        seed_plan_sha256=c.digest([seeds,"screen1",[True],config]))
+            runs[opp,label] = spec
+    return seeds, shared, runs
+
+
+def _wire(specs):
+    return [(iv.causes.digest(v),iv.causes.compact(v)) for v in specs.values()]
+
+
+def test_all_rust_designs_and_reversed_outcomes_bind_to_one_committed_grid():
+    seeds, shared, specs = _screen_specs()
+    maps, assignment, rows = screen_fixture()
+    assert tuple(seeds) == maps
+    runs = {slot:iv.causes.digest(spec) for slot,spec in specs.items()}
+    observed = [(runs[row["key"]["opp"],row["variant"]], origin,
+                 dict(row,run_sha256=runs[row["key"]["opp"],row["variant"]])) for _,_,origin,row in rows]
+    panel = iv.verified_screen_panel(maps, assignment, reversed(observed), reversed(_wire(specs)), **shared)
+    assert panel["promotion"]=="HOLD" and panel["outcomes"]==4032
+    assert panel["runs"]=={opp:{n:r for (o,n),r in runs.items() if o==opp} for opp in ("Basic","Random")}
+    run, origin, row = observed[0]
+    for incorrect in (runs["Random",row["variant"]], runs["Basic","M"], "f"*64):
+        assert incorrect != run
+        for path, claimed in ((run,incorrect),(incorrect,run),(incorrect,incorrect)):
+            with pytest.raises(ValueError, match="run identity"):
+                iv.verified_screen_panel(maps,assignment,[(path,origin,dict(row,run_sha256=claimed))],
+                                         _wire(specs),**shared)
+
+
+@pytest.mark.parametrize("field", ["width","cap","vocabulary","build","clean","executor","seed",
+                                   "workers","command","profile","split","protocol","hash","inputs",
+                                   "duplicate","partial","duplicate_key","trailing","order"])
+def test_rehashed_or_detached_screen_spec_cannot_relabel_a_trial(field):
+    c = iv.causes
+    seeds, shared, specs = _screen_specs()
+    s = specs["Basic","M"]
+    d = s["design"]
+    if field=="width": d["config"]["width"] += 1
+    elif field=="cap": d["config"]["order_cap"] = 128
+    elif field=="vocabulary": d["vocabulary"] = d["vocabulary"][1:]
+    elif field=="build": s["build"] = dict(s["build"],binary_sha256="8"*64)
+    elif field=="clean":
+        s["build"]["clean"] = False
+        shared["build_sha256"] = c.digest(s["build"])
+        for spec in specs.values():
+            spec["build_sha256"] = shared["build_sha256"]
+    elif field=="executor": s["executor_sha256"] = "0"*64
+    elif field=="seed": s["seeds"] = list(reversed(seeds))
+    elif field=="workers": s["workers"] = True
+    elif field=="command": s["command"] = "screen"
+    elif field=="profile": d["profile"] = "F"
+    elif field=="split": s["split_sha256"] = "0"*64
+    elif field=="protocol": s["protocol_sha256"] = "0"*64
+    elif field=="inputs": s["inputs_sha256"] = {}
+    elif field=="order": specs["Basic","M"] = dict(reversed(s.items()))
+    s["design_sha256"] = c.digest(d)
+    s["build_sha256"] = c.digest(s["build"])
+    s["seed_plan_sha256"] = c.digest([s["seeds"],"screen1",[True],d["config"]])
+    wire = _wire(specs)
+    run, raw = wire[0]
+    if field=="hash": wire[0] = "0"*64, raw
+    elif field=="duplicate": wire[-1] = wire[0]
+    elif field=="partial": wire.pop()
+    elif field=="duplicate_key": wire[0] = run,b'{"workers":2,' + raw[1:]
+    elif field=="trailing": wire[0] = run,raw+b'\n'
+    with pytest.raises(ValueError, match="run digest|screen1 build|screen1 run|screen1 design|Rust design grid|duplicate JSON"):
+        iv.verified_screen_panel(seeds, [], [], wire, **shared)

@@ -270,3 +270,25 @@ fn a_valid_teacher_or_world_cannot_be_substituted_into_another_treatment() {
     bad_key.study = Study::Engineering;
     assert!(menu_configuration(&bad_key, &menu).is_err());
 }
+
+#[test]
+fn reader_pins_the_complete_design_grid_and_vocab() {
+    let designs = contrasts::templates(DRAFT).unwrap();
+    let mut digests = designs
+        .iter()
+        .map(|d| digest(d).unwrap())
+        .collect::<Vec<_>>();
+    digests.sort_unstable();
+    let menu = designs
+        .iter()
+        .find(|d| d.variant == "M" && d.config.seats[1] == Basic)
+        .unwrap();
+    let manifest = (digest(&digests).unwrap(), menu);
+    // The first field authenticates every full design. The second lets
+    // the offline tests build realistic RunSpecs with the real vocabulary.
+    let fixture = include_str!("fixtures/av2_screen1_designs.json");
+    assert_eq!(
+        serde_json::to_string(&manifest).unwrap(),
+        fixture.trim_end()
+    );
+}

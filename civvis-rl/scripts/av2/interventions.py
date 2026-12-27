@@ -284,6 +284,66 @@ def screen_keys(seeds):
                        opponent_seed_salt=salt, opp=panel["opp"], free_cities="Basic", max_turns=panel["max_turns"])
 
 
+def verified_screen_panel(seeds, assignments, observations, manifests, *, build_sha256,
+                          protocol_sha256, split_sha256, inputs_sha256, workers):
+    """Bind closed, audited shards to the exact 112 Rust runs before reduction.
+
+    Pass (directory digest, run.json bytes) and (directory digest, initial digest,
+    row) streams. The caller supplies independent custody, protocol, build and
+    input commitments and has already checked the constructor and event logs.
+    This reader neither authorizes a run nor certifies timing or capability.
+    """
+    seeds = sorted(seeds)
+    plan = contrast_plan()
+    pinned, _ = causes.read(causes.ROOT / "tools/ttm/tests/fixtures/av2_screen1_designs.json")
+    require(uint(workers) and workers > 0 and isinstance(inputs_sha256, dict)
+            and all(isinstance(k,str) and k for k in inputs_sha256)
+            and all(isinstance(h,str) and re.fullmatch("[0-9a-f]{64}",h)
+                    for h in (protocol_sha256, split_sha256, build_sha256, *inputs_sha256.values())),
+            "invalid screen1 commitments")
+    runs = {panel["opp"]:{} for panel in plan["panels"]}
+    identities = []
+    for run, data in manifests:
+        spec = causes.decode(data)
+        require(isinstance(spec,dict) and causes.digest(spec)==run, "invalid screen1 run digest")
+        build, d = spec.get("build"), spec.get("design")
+        require(isinstance(build,dict) and causes.digest(build)==build_sha256
+                and build["clean"] is True and build["submodule_clean"] is True
+                and build["features"]==causes.FEATURES and build["civvis_commit"]==causes.PIN
+                and build["profile"]=="release", "unreviewed screen1 build")
+        require(isinstance(d,dict) and isinstance(d.get("config"),dict)
+                and isinstance(d["config"].get("seats"),list) and len(d["config"]["seats"])==3
+                and isinstance(d["config"]["seats"][1],str) and isinstance(d.get("variant"),str)
+                and isinstance(d.get("executor"),str) and isinstance(d.get("settings"),dict),
+                "invalid screen1 design")
+        # Reproduce RunSpec's compact serialization, including the order of the
+        # fields. The draft digest is shared by all runs and cannot identify one.
+        identity = causes.digest(d)
+        expected = dict(schema="av2.run/1", build=build, build_sha256=build_sha256,
+                        executor_sha256=causes.digest([build["repo_commit"],d["executor"],d["settings"]]),
+                        command="interventions", workers=workers, protocol_sha256=protocol_sha256,
+                        split_sha256=split_sha256, inputs_sha256=dict(sorted(inputs_sha256.items())),
+                        design=d, design_sha256=identity, seeds=seeds,
+                        seed_plan_sha256=causes.digest([seeds,"screen1",[True],d["config"]]))
+        require(data == causes.compact(expected), "changed screen1 run or provenance")
+        opp, name = d["config"]["seats"][1], d["variant"]
+        require(opp in runs and name in plan["variants"] and name not in runs[opp]
+                and d["settings"].get("contrast_sha256")==plan["design_sha256"]
+                and same(d["settings"].get("treatment"), plan["variants"][name]), "wrong screen1 design")
+        runs[opp][name] = run
+        identities.append(identity)
+    require(causes.digest(sorted(identities))==pinned, "incomplete or changed Rust design grid")
+
+    def joined():
+        for directory, origin, row in observations:
+            name = row["variant"]
+            run = runs.get(row["key"]["opp"],{}).get(name)
+            require(run is not None and run==directory==row.get("run_sha256"), "wrong screen1 run identity")
+            yield plan["design_sha256"],plan["variants"][name],origin,row
+
+    return dict(screen_panel(seeds, assignments, joined()), runs=runs)
+
+
 def screen_panel(seeds, assignments, observations):
     """Section 5.3 step 1, for audited whole games only. No selection or grading.
 
