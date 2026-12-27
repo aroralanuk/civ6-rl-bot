@@ -652,3 +652,44 @@ def test_rust_screen_template_fixture_is_the_complete_current_draft():
     path = iv.causes.ROOT/"tools/ttm/tests/fixtures/av2_screen1.json"
     assert path.read_bytes() == (iv.json.dumps(iv.contrast_plan(),sort_keys=True,allow_nan=False)+"\n").encode()
     assert iv.causes.sha(path) == "9f895f0a2f3e03bf1f0a933da981ecb1ad6e7bb967356787d2ef0c3ae87cb0cf"
+
+
+def continuation(turns):
+    actions, reports = [], {}
+    for turn in range(1,turns+1):
+        _, local = simulated()
+        reports[turn] = local[1]
+        for plan, action in ((1,MOVE),(2,SCOUT)):
+            actions.append(dict(choice(len(actions),action,plan=plan),turn=turn))
+    return actions, reports
+
+
+@pytest.mark.parametrize("operation", ["split","frames"])
+def test_long_continuation_checks_each_offer_a_bounded_number_of_times(operation,monkeypatch):
+    actual = continuation(24)
+    peer = deepcopy(actual)
+    calls = 0
+    read = iv.menu
+    def counted(event):
+        nonlocal calls
+        calls += 1
+        return read(event)
+    monkeypatch.setattr(iv,"menu",counted)
+    if operation == "split":
+        assert iv.first_split(actual,peer) == dict(relation="matched_choices",decisions=48)
+    else:
+        records = iv.frames(actual,{"zero":peer})
+        assert len(records) == 24 and all(r["zero"]["relation"]=="same_choice" for r in records)
+    assert calls <= 3 * len(actual[0])
+
+
+def test_later_frame_never_recovers_a_shared_prefix_after_history_drift():
+    actual = continuation(5)
+    peer = deepcopy(actual)
+    peer[0][3] = dict(choice(3,END,plan=2),turn=2)
+    peer[0][7]["automatic_before"] = [{"action":MOVE}]
+    records = iv.frames(actual,{"legacy":peer})
+    assert [r["legacy"]["relation"] for r in records] == [
+        "same_choice","different_choice","unmatched","unmatched","unmatched"]
+    assert all(r["legacy"]==dict(relation="unmatched",reason="earlier_transition",first=3)
+               for r in records[2:])

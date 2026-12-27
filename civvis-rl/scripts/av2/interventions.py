@@ -11,7 +11,7 @@ offline alignment checks only. Matching them does not prove observation equivale
 import argparse
 from collections import Counter
 import csv
-from itertools import product
+from itertools import islice, product
 import json
 from pathlib import Path
 import re
@@ -478,27 +478,39 @@ def menu(event):
     return actions
 
 
+def _relations(actual, control):
+    """One pass. After a break, a later matching state never restores the prefix."""
+    blocked = None
+    for i, a in enumerate(actual):
+        if i >= len(control):
+            yield dict(relation="unmatched", reason="control_ended")
+            continue
+        if blocked is not None:
+            yield blocked.copy()
+            continue
+        b = control[i]
+        if (not all(same(a[k], b[k]) for k in ("decision","turn","before"))
+                or not same(a.get("automatic_before", []), b.get("automatic_before", []))):
+            blocked = dict(relation="unmatched", reason="state", first=i)
+            yield blocked.copy()
+            continue
+        left, right = menu(a), menu(b)
+        equal = same(left, right)
+        relation = "same_choice" if a["index"] == b["index"] else "different_choice"
+        if not equal:
+            relation = "different_menu"
+        after = same(a["after"], b["after"])
+        if relation != "same_choice" or not after or not same(a["refused"], b["refused"]):
+            blocked = dict(relation="unmatched", reason="earlier_transition", first=i)
+        yield dict(relation=relation, offered_by_control=equal or any(same(a["action"], r) for r in right),
+                   action=b["action"], index=b["index"], source=b["source"], menu=right,
+                   refused=b["refused"], same_after=after)
+
+
 def compare(actual, control, i):
     """Compare at the same choice offset only if the full prior prefix agrees."""
     require(uint(i) and i < len(actual), "bad decision offset")
-    if i >= len(control):
-        return {"relation": "unmatched", "reason": "control_ended"}
-    for j in range(i + 1):
-        a, b = actual[j], control[j]
-        if (not all(same(a[k], b[k]) for k in ("decision", "turn", "before"))
-                or not same(a.get("automatic_before", []), b.get("automatic_before", []))):
-            return {"relation": "unmatched", "reason": "state", "first": j}
-        left, right = menu(a), menu(b)
-        if j == i:
-            relation = "same_choice" if a["index"] == b["index"] else "different_choice"
-            if not same(left, right):
-                relation = "different_menu"
-            return dict(relation=relation,
-                        offered_by_control=any(same(a["action"], entry) for entry in right),
-                        action=b["action"], index=b["index"], source=b["source"], menu=right,
-                        refused=b["refused"], same_after=same(a["after"], b["after"]))
-        if not same(left, right) or not all(same(a[k], b[k]) for k in ("index", "refused", "after")):
-            return {"relation": "unmatched", "reason": "earlier_transition", "first": j}
+    return next(islice(_relations(actual,control), i, None))
 
 
 def proposal(reports, turn, plan):
@@ -517,11 +529,12 @@ def first_split(left, right):
                     source=e["source"], action=e["action"], refused=e["refused"], menu=menu(e),
                     proposal=proposal(side[1], e["turn"], e["plan"]))
 
+    aligned = _relations(a, b)
     for i in range(max(len(a), len(b))):
         if i >= min(len(a), len(b)):
             relation = "unmatched"
         else:
-            pair = compare(a, b, i)
+            pair = next(aligned)
             relation = pair["relation"]
             if relation == "same_choice":
                 if pair["same_after"] and a[i]["refused"] == b[i]["refused"]:
@@ -534,6 +547,16 @@ def first_split(left, right):
 def frames(case, controls):
     """One record per additional proposal, including empty and fallback-only frames."""
     decisions, reports = case
+    # Index the first attempted choice of each additional proposal. The
+    # witnesses below need no other decisions once a prefix has been checked.
+    first = {}
+    for e in decisions:
+        if e["plan"] > 1:
+            first.setdefault((e["turn"],e["plan"]),e)
+    needed = {e["decision"] for e in first.values()}
+    stop = max(needed,default=-1) + 1
+    matches = {name:{i:r for i,r in enumerate(islice(_relations(decisions,other),stop)) if i in needed}
+               for name,(other,_) in controls.items()}
     results = []
     for turn, report in reports.items():
         recovered = 0
@@ -544,7 +567,7 @@ def frames(case, controls):
             item = dict(turn=turn, plan=plan, recovered=success, proposal=orders,
                         initial=proposal(reports, turn, 1), selection=None)
             results.append(item)
-            selection = next((e for e in decisions if e["turn"] == turn and e["plan"] == plan), None)
+            selection = first.get((turn,plan))
             if selection is None:
                 require(not success, "recovered proposal without an attempt")
                 for name in controls:
@@ -555,7 +578,7 @@ def frames(case, controls):
                                      menu=menu(selection), source=selection["source"], decision=i,
                                      refused=selection["refused"], before=selection["before"])
             for name, (other, other_reports) in controls.items():
-                comparison = compare(decisions, other, i)
+                comparison = matches[name][i]
                 if comparison["relation"] != "unmatched":
                     comparison["proposal"] = proposal(other_reports, turn, other[i]["plan"])
                 item[name] = comparison
