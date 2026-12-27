@@ -931,7 +931,7 @@ def test_successful_intervention_is_the_next_order_and_cannot_be_replaced_by_a_l
         c.inspect_m(row, events)
 
 
-def test_terminal_before_next_turn_and_opaque_order_have_no_aligned_comparison():
+def test_terminal_before_next_turn_can_lack_a_successful_order():
     row, events, data = branch_fixture()
     branch = {r["field"]: r for r in events[1]["resources"]}
     branch["next_turn"]["after"] = None
@@ -944,10 +944,35 @@ def test_terminal_before_next_turn_and_opaque_order_have_no_aligned_comparison()
     branch["state"]["after"] = data["switch"][0]
     result = c.inspect_m(row, events)
     assert result["next_order_changed"] is result["next_order_board_changed"] is None
-    branch["next_order"]["after"] = dict(data["next_order"][1], source="ai_log", seat=1, state=None)
-    branch["state"]["after"] = data["next_order"][1]["state"]
-    result = c.inspect_m(row, events)
-    assert result["next_order_changed"] is result["next_order_board_changed"] is None
+
+
+@pytest.mark.parametrize("source", ["ai_log", "ai_fallback"])
+def test_opponent_cannot_supply_first_success_from_a_pending_learner_switch(source):
+    row, events, data = branch_fixture()
+    order = data["next_order"][1]
+    order.update(source=source, seat=1)
+    if source == "ai_log":
+        order["state"] = None
+        # Unavailable observations remain uncomparable in isolation.
+        assert c.compare_branch(data, True)["next_order_changed"] is None
+    with pytest.raises(ValueError, match="first successful order"):
+        c.inspect_m(row, events)
+
+
+def test_terminal_wrap_must_match_final_log_even_when_draw_finalization_changes_the_board():
+    row, events, data = branch_fixture()
+    row["key"]["max_turns"] = 1
+    row["ttm"]["turn"] = 2
+    for turn, final in zip(data["next_turn"], data["state"]):
+        turn.update(terminal=True, state=dict(final, game="fnv1a64:"+"a"*16))
+    assert c.inspect_m(row, events)["next_turn_changed"] is False
+    turn["terminal"] = False
+    with pytest.raises(ValueError, match="first turn boundary"):
+        c.inspect_m(row, events)
+    turn["terminal"] = True
+    turn["state"]["log"] = "fnv1a64:"+"3"*16
+    with pytest.raises(ValueError, match="turn post-state"):
+        c.inspect_m(row, events)
 
 
 def test_mismatched_turn_seats_are_not_aligned():
@@ -1074,12 +1099,16 @@ def test_gate_totals_distinguish_missing_aligned_and_divergent_orders():
     c.record_branch(tally, c.inspect_m(row, events))
     data["next_order"][1]["state"] = dict(data["next_order"][1]["state"], game="fnv1a64:"+"f"*16)
     c.record_branch(tally, c.inspect_m(row, events))
-    data["next_order"][1].update(source="ai_log", state=None, seat=1)
+    branch = {r["field"]: r for r in events[1]["resources"]}
+    branch["next_order"]["after"] = branch["next_turn"]["after"] = None
+    branch["summary"]["after"] = dict(row["ttm"], turn=1, verdict=1, winner=1)
+    branch["state"]["after"] = data["switch"][0]
     c.record_branch(tally, c.inspect_m(row, events))
     assert tally["branches.family"] == 3
     for suffix in ("changed", "unchanged", "unavailable"):
         assert tally["next_order_"+suffix+".family"] == 1
-    assert tally["next_turn_unchanged.family"] == tally["terminal_unchanged.family"] == 3
+    assert tally["next_turn_unchanged.family"] == tally["terminal_unchanged.family"] == 2
+    assert tally["next_turn_unavailable.family"] == tally["terminal_changed.family"] == 1
 
 
 @pytest.mark.parametrize("gate,kind,extra,rank", [

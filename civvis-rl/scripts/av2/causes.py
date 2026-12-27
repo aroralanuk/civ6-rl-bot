@@ -1106,11 +1106,11 @@ def validate_switch(row, requests, e, data, *, legacy):
         for value in (*data["next_order"], *data["next_turn"]):
             validate_state(value["state"])
         return gate
-    validate_continuation(trigger, e, data, gate)
+    validate_continuation(trigger, e, data, gate, row["key"]["max_turns"])
     return gate
 
 
-def validate_continuation(trigger, e, data, gate):
+def validate_continuation(trigger, e, data, gate, limit):
     trigger_data = fields(trigger)
     request = trigger_data["request"][1]
     left = data["aligned_prefix"][0]
@@ -1121,7 +1121,11 @@ def validate_continuation(trigger, e, data, gate):
     rank = trigger["full_rank"] if gate == "overflow" else trigger["prefix_len"]
     toggle = [rank, e["action"], trigger_data["clone_apply"][1]["real"]["error"]]
     choices = request["choices"]
-    sources = {"learner", "autopilot", "auto_single", "cap_end", "dead_end", "ai_log", "ai_fallback"}
+    # A switch starts with the learner pending. Its seat must log a
+    # successful order (possibly an automatic end) before an AI can act.
+    # The subsequent world-turn wrap can happen in an opaque AI batch.
+    order_sources = {"learner", "autopilot", "auto_single", "cap_end", "dead_end"}
+    turn_sources = order_sources | {"ai_log", "ai_fallback"}
     result_fields = {"status", "decision", "index", "action", "error", "state"}
     order_fields = {"source", "seat", "turn", "decision", "index", "log_index", "action", "state"}
     turn_fields = {"source", "turn", "seat", "terminal", "state"}
@@ -1144,20 +1148,20 @@ def validate_continuation(trigger, e, data, gate):
             require(status != "applied" and final == first_index, "missing successful order")
         else:
             require(isinstance(order, dict) and set(order) == order_fields
-                    and order["source"] in sources and uint(order["seat"]) and order["seat"] < 3
+                    and order["source"] in order_sources and same(order["seat"], e["seat"])
                     and same(order["turn"], left["turn"])
-                    and (order["source"] in {"ai_log", "ai_fallback"}) == (order["seat"] != e["seat"])
                     and uint(order["decision"]) and order["decision"] >= left["decision"] + (status == "refused")
                     and (uint(order["index"]) if order["source"] == "learner" else order["index"] is None)
                     and isinstance(order["action"], dict) and order["action"].get("type")
-                    and (order["source"] not in {"cap_end","dead_end","ai_fallback"}
+                    and (order["source"] not in {"cap_end","dead_end"}
                          or order["action"] == {"type":"end_turn"})
                     and same(order["log_index"], first_index) and first_index < final
-                    and (order["state"] is None) == (order["source"] == "ai_log"),
+                    and isinstance(order["state"], dict),
                     "invalid first successful order")
-            if order["state"] is not None:
-                validate_state(order["state"])
-                require(order["state"]["log_len"] == first_index + 1, "wrong order post-state")
+            validate_state(order["state"])
+            require(order["state"]["log_len"] == first_index + 1
+                    and (first_index + 1 < final or order["state"]["log"] == data["state"][i]["log"]),
+                    "wrong order post-state")
             if status == "applied":
                 require(order["source"] == "learner" and order["seat"] == e["seat"]
                         and all(same(result[k], order[k]) for k in ("decision", "index", "action", "state")),
@@ -1166,20 +1170,23 @@ def validate_continuation(trigger, e, data, gate):
             require(final_turn == left["turn"], "missing turn boundary")
         else:
             require(isinstance(turn, dict) and set(turn) == turn_fields
-                    and turn["source"] in sources and uint(turn["seat"]) and turn["seat"] < 3
+                    and turn["source"] in turn_sources and uint(turn["seat"]) and turn["seat"] < 3
                     and uint(turn["turn"]) and turn["turn"] == left["turn"] + 1 <= final_turn
                     and type(turn["terminal"]) is bool and order is not None
+                    and (turn["turn"] <= limit or turn["terminal"])
                     and (not turn["terminal"] or turn["turn"] == final_turn)
                     and (turn["state"] is not None or turn["source"] == "ai_log"),
                     "invalid first turn boundary")
             if turn["state"] is not None:
                 validate_state(turn["state"])
                 length = turn["state"]["log_len"]
-                require(first_index < length <= final and (not turn["terminal"] or length == final),
+                # Finalization can change the board without appending an order.
+                require(first_index < length <= final and (not turn["terminal"] or length == final)
+                        and (length < final or turn["state"]["log"] == data["state"][i]["log"]),
                         "wrong turn post-state")
                 if length == first_index + 1:
                     require(order["action"]["type"] == "end_turn" and order["source"] == turn["source"]
-                            and (order["state"] is None or same(order["state"], turn["state"])),
+                            and same(order["state"], turn["state"]),
                             "turn boundary disagrees with first order")
 
 
