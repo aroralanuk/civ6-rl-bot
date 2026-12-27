@@ -15,6 +15,20 @@ use civvis_ttm::lab::protocol::digest;
 use civvis_ttm::lab::supplements::Offers;
 use serde_json::{json, Value};
 
+#[path = "support/av2_narrow.rs"]
+mod narrow;
+
+fn config(seat: usize) -> EnvConfig {
+    let mut cfg = EnvConfig {
+        seats: vec![SeatKind::Learner, SeatKind::Basic, SeatKind::Basic],
+        max_turns: 250,
+        opponents_fog_honest: true,
+        ..EnvConfig::micro_duel()
+    };
+    cfg.seats.swap(0, seat);
+    cfg
+}
+
 #[test]
 fn earned_gold_can_support_both_center_controls() {
     // Fix the entire engineering panel before looking for a witness. Every
@@ -22,13 +36,7 @@ fn earned_gold_can_support_both_center_controls() {
     let mut cases = vec![];
     for seed in [100123, 100139] {
         for seat in 0..2 {
-            let mut cfg = EnvConfig {
-                seats: vec![SeatKind::Learner, SeatKind::Basic, SeatKind::Basic],
-                max_turns: 250,
-                opponents_fog_honest: true,
-                ..EnvConfig::micro_duel()
-            };
-            cfg.seats.swap(0, seat);
+            let cfg = config(seat);
             let mut env = Env::try_new(cfg, Offers::F.profile()).unwrap();
             eprintln!("av2_opening start {seed} seat={seat}");
             assert_eq!(env.try_reset(seed).unwrap().seat, Some(seat));
@@ -67,7 +75,10 @@ impl<'a> Frame<'a> {
     fn read(env: &'a Env) -> Self {
         let ctx = env.decision().unwrap();
         let all = env.candidates();
-        assert!(all.len() <= ctx.cfg.k_max, "unexpected F overflow");
+        assert!(
+            all.len() <= ctx.cfg.k_max,
+            "unexpected engineering menu overflow"
+        );
         let menu = all;
         assert_eq!(menu.first(), Some(&Action::EndTurn));
         Self {
@@ -149,8 +160,8 @@ fn order(env: &mut Env, action: &Action) -> usize {
     if !closing {
         assert!(frame.menu.len() >= 2 && frame.orders < 64);
     }
-    // Evaluate the legacy candidate source on this exact F state. This
-    // projection does not rerun V1 automation or imply a matched V1 history.
+    // Evaluate V1 on this exact decision. For the F fixture this alone
+    // does not imply a matching history under V1 automation.
     let mut legacy = vec![];
     let ctx = env.decision().unwrap();
     assert_eq!(
@@ -179,7 +190,10 @@ fn order(env: &mut Env, action: &Action) -> usize {
 }
 
 fn discover(env: &mut Env, seat: usize) -> Value {
-    let mut prefix = vec![];
+    discover_from_reset(env, seat, &mut vec![])
+}
+
+fn discover_from_reset(env: &mut Env, seat: usize, prefix: &mut Vec<(usize, Action)>) -> Value {
     let mut trained = false;
     let mut attempts = 0;
     while env.decision().is_some() {
@@ -294,6 +308,14 @@ fn check_pair(
     let open_index = order(&mut open, leave);
     let ready = Frame::read(&open);
     if !ready.menu.contains(&buy) {
+        assert!(
+            !ready
+                .board
+                .legal_actions_within(seat, civvis::game::ActionFamilies::PURCHASES)
+                .contains(&buy),
+            "missing visible Warrior purchase at turn {}",
+            ready.board.turn
+        );
         return None;
     }
     let quote = ready.board.purchase_quote(seat, &buy).unwrap();

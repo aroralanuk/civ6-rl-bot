@@ -1,0 +1,128 @@
+//! A single test-only intervention. Retain the stock policy autopilot,
+//! singleton behavior and candidate ordering. No candidate tensor is encoded.
+use super::{
+    config, discover_from_reset, order, Action, DominationMenu, Env, Fingerprint, MenuOutcome,
+    MenuSource, Offers, Value,
+};
+use civvis_env::plugin::{DecisionCtx, Profile};
+use serde_json::json;
+use std::sync::Arc;
+
+#[test]
+fn one_appended_offer_closes_the_scripted_gap() {
+    // Constructor order is fixed even if the opening is infeasible.
+    let mut cases = vec![];
+    for seed in [100123, 100139] {
+        for seat in 0..2 {
+            let start = |arm: &str, profile: Profile| {
+                let mut env = Env::try_new(config(seat), profile).unwrap();
+                eprintln!("av2_narrow start {seed} seat={seat} arm={arm}");
+                assert_eq!(env.try_reset(seed).unwrap().seat, Some(seat));
+                env
+            };
+            let mut base = Offers::F.profile();
+            base.menu = Arc::new(DominationMenu::default());
+            let mut restored = base.clone();
+            restored.menu = Arc::new(Restore(DominationMenu::default()));
+            let stock = start("M", base);
+            let one = start("one", restored);
+            cases.push((seed, seat, stock, one));
+        }
+    }
+    for (seed, seat, mut stock, mut one) in cases {
+        let mut prefix = vec![];
+        // The treatment chooses its own actions, without F or M labels.
+        let result = discover_from_reset(&mut one.fork(), seat, &mut prefix);
+        for (index, action) in &prefix {
+            matched(&stock, &one);
+            assert_eq!(order(&mut stock, action), *index);
+            assert_eq!(order(&mut one, action), *index);
+        }
+        matched(&stock, &one);
+        let mut comparisons = vec![];
+        if result["result"] == "deployed" {
+            let w = &result["witness"];
+            for branch in ["blocked", "open"] {
+                let (mut original, mut expanded) = (stock.fork(), one.fork());
+                if branch == "blocked" {
+                    shared(&mut original, &mut expanded, &w["other"]);
+                }
+                shared(&mut original, &mut expanded, &w["leave"]);
+                let buy: Action = serde_json::from_value(w["buy"].clone()).unwrap();
+                let n = original.candidates().len();
+                assert!(!original.candidates().contains(&buy));
+                assert_eq!(&expanded.candidates()[n..], std::slice::from_ref(&buy));
+                assert_eq!(w[branch]["buy_index"], n);
+                // The paid command would succeed at this same M boundary.
+                // This copy never supplies orders to either Env.
+                let mut copy = original.game().clone();
+                copy.apply(seat, &buy).unwrap();
+                assert_eq!(order(&mut expanded, &buy), n);
+                assert_eq!(
+                    Fingerprint::of(&copy, seat),
+                    Fingerprint::of(expanded.game(), seat)
+                );
+                let deploy: Action = serde_json::from_value(w[branch]["deploy"].clone()).unwrap();
+                assert_eq!(
+                    order(&mut expanded, &deploy),
+                    w[branch]["deploy_index"].as_u64().unwrap() as usize
+                );
+                let end = Fingerprint::of(expanded.game(), seat);
+                assert_eq!(format!("{:016x}", end.log), w[branch]["log"]);
+                comparisons.push(json!({"branch":branch, "stock_len":n,
+                    "before":format!("{:016x}",Fingerprint::of(original.game(),seat).game),
+                    "after":format!("{:016x}",end.game)}));
+            }
+        }
+        eprintln!(
+            "av2_narrow case {}",
+            json!({"seed":seed,"seat":seat,"evidence":result,
+            "prefix_len":prefix.len(),"comparisons":comparisons})
+        );
+        assert_eq!(
+            result["result"],
+            if seed == 100139 && seat == 1 {
+                "terrain"
+            } else {
+                "deployed"
+            }
+        );
+    }
+}
+
+fn shared(stock: &mut Env, one: &mut Env, entry: &Value) {
+    let a: Action = serde_json::from_value(entry.clone()).unwrap();
+    assert_eq!(order(stock, &a), order(one, &a));
+    matched(stock, one);
+}
+
+fn matched(stock: &Env, one: &Env) {
+    let a = stock.decision().unwrap();
+    let b = one.decision().unwrap();
+    assert_eq!((a.seat, a.turn, a.cfg), (b.seat, b.turn, b.cfg));
+    assert_eq!(
+        Fingerprint::of(a.game, a.seat),
+        Fingerprint::of(b.game, b.seat)
+    );
+    let before = stock.candidates();
+    let after = one.candidates();
+    assert!(after.starts_with(before));
+    assert!(after.len() <= before.len() + 1 && after.len() <= b.cfg.k_max);
+}
+
+struct Restore(DominationMenu);
+
+impl MenuSource for Restore {
+    fn wants_view(&self) -> bool {
+        true
+    }
+    fn auto_single(&self) -> bool {
+        self.0.auto_single()
+    }
+    fn auto_actions(&self, ctx: &DecisionCtx<'_>) -> Vec<Action> {
+        self.0.auto_actions(ctx)
+    }
+    fn candidates(&self, ctx: &DecisionCtx<'_>, out: &mut Vec<Action>) -> MenuOutcome {
+        self.0.candidates(ctx, out)
+    }
+}
