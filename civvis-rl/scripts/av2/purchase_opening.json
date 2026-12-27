@@ -1,0 +1,34 @@
+{
+  "name": "Task 29 P0 visible opening and matched setup",
+  "status": "draft",
+  "promotion": "HOLD",
+  "measured": false,
+  "run_authorized": false,
+  "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "scope": "Review and freeze this file and purchase_opening.py together before any P0 data. Section 7.1 controls. No profile selection, launch, study authority or claim of support.",
+  "profile": {
+    "opponent": "Basic", "free_cities": "Basic", "turns": 250, "fog": true,
+    "k": 512, "order_cap": 64, "seats": [0, 1],
+    "menu": "Task 30 stock plus explicit G/P, local Move and competing Produce. No automatic answers, singleton execution or mask changes."
+  },
+  "projection": [
+    "From the current seat's decision view only. Project all owned cities and units and visible local occupants. Use owner, position, own queue.first(), unit class and domain from pinned rules, moves_left, link presence, own gold and turn counters including refusals.",
+    "Use current player_visibility and known terrain only. Omit memories, hidden units and rules.is_unknown tiles even if assumed traversable. Use tile.hills, rules.is_water, rules.is_passable, improvement and visible camp presence. Canonical offset row then column with horizontal wrap.",
+    "Resolve actors to local observed ranks. Preserve live exposed positions. None stands for an unrelated live order, never padding. Project plain unit and building production only. Use purchase_quote from the view for exposed buys only. No hypothetical quote, raw IDs, oracle, result, seed or role."
+  ],
+  "opening": [
+    "Refresh at each decision. EndTurn with fewer than four slots left. Found in place at the first offered movable own settler by position. Require exactly one owned city thereafter.",
+    "Replace a queued land military Unit or Formation with the first offered building by name, else wait. If empty of units, garrison via one offered adjacent owned unlinked land combat Move by source position then name, else wait. Service the first offered Civic by name. Keep Research unspent.",
+    "Test at every remaining prefix. Require positive gold, exposed land military production, no such gold formation-zero Buy, a sole movable owned unlinked land combat center occupant and an offered Research. Require exposed local moves to an empty visible passable land hill and two such flats without camp or hut rewards.",
+    "For a visible miss use the untouched parent. Fill an empty queue with the first offered building if available, else EndTurn. All textual ties use UTF-8 lexical order. Stop on unresolved aliases, malformed menus, refusal, terminal state or lost setup turn."
+  ],
+  "pair": [
+    "Fork the identical prefix. Spend one exposed order each. Blocked starts the first Research by tech name. Completion waits for begin_turn. Open takes the first safe flat Move by position. Never move the guard on the parent to obtain a quote.",
+    "Check the same seat, turn, order increment, city, front, gold and available terrain. Blocked retains the guard and choices without an exposed qualifying Buy. Open must vacate the center and show the guard at the chosen destination.",
+    "The pin suppresses quotes in a blocked slot. Require matching plain military Produce alternatives and an actual exposed open gold formation-zero land military Buy with a positive affordable quote and same-unit Produce. None means a visible miss. Log it and continue. Take the earliest match, one pair per map. Freeze it before verification.",
+    "Separate scripted witness only. Rebind the blocked Move by visible endpoint. Buy immediately on open and after that Move on blocked, using lowest quote then unit name. Recheck equal choices and prices. Move the sole matching center occupant to the first still-free initial hill by position with a competing flat Move. Any qualifying initial hill counts for scoring."
+  ],
+  "custody": "Future authorized 35A only. Check residual quotas and reserve the first 128 sorted approved maps per fit and tune role, alternating seats within role. Take the first 16 eligible per seat per role. Keep branches paired. Log every inspected map, rejection and unused reservation. Require at least two prefix lengths and two initial hill directions per role and report movement alternatives. Reserve all starts and replays. Bind every fork including misses to its authorized parent in a signed sidecar. No resampling after witness failure.",
+  "evaluator_only": "Require skipped-move absence and isolated refusal of the identical Buy, unrelated-order invariance, equivalent economics and genuine alternatives. Verify actual quote, debit, resources, one unique owned birth, same actor, movement and realized arrival. A wrong first step fails. Count refusals and stop at six decisions, loss of turn, terminal or success. Keep scheduled failures. Pass only the seven public tensors to the policy. Keep scripts, handles, labels and outcomes separate.",
+  "limitations": "Support unmeasured. A lone guard, two safe flats and same-item production restrict eligibility. Research availability can distinguish branches even at equal order counts. Audit this cue. Task 35A must independently verify actual effects, hidden blockers, identity, replay, parity and custody. Section 7.1 gates remain pending."
+}
