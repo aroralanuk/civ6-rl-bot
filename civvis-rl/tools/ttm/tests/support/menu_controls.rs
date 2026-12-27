@@ -5,7 +5,10 @@ use civvis::name::Name;
 use civvis_domination::menu::{domination_profile, DominationMenu};
 use civvis_env::config::SeatKind::Basic;
 use civvis_env::plugin::{DecisionCtx, MenuOutcome, MenuSource, TurnState};
+use civvis_env::trace::Offer;
+use civvis_ttm::lab::executor::{check_initial_position, offered_labels};
 use civvis_ttm::lab::interventions::menu::MenuControl;
+use civvis_ttm::lab::native::Fingerprint;
 use civvis_ttm::lab::supplements::Offers;
 use serde_json::Value;
 
@@ -25,6 +28,9 @@ pub(super) fn verify(game: &Game, city: u32) {
     capture.cities.get_mut(&city).unwrap().captured_from = Some(1);
     let mut without_civic = game.clone();
     without_civic.players[0].civics.clear();
+    let initial = Fingerprint::of(game, 0);
+    check_initial_position(&initial, game, 0).unwrap();
+    assert!(check_initial_position(&initial, &without_civic, 0).is_err());
     let oligarchy = Action::Government {
         government: Name::new("oligarchy"),
     };
@@ -54,6 +60,25 @@ pub(super) fn verify(game: &Game, city: u32) {
         let original = candidates(stock.menu.as_ref(), &ctx);
         assert_eq!(original[0], Action::EndTurn);
         assert_eq!(candidates(menu, &ctx), original, "{label}");
+        let offer = Offer {
+            view: Some(Box::new(game.clone())),
+            turn: turn.clone(),
+            menu: original.clone(),
+        };
+        let aliases = offered_labels(
+            treatment["profile"].as_str().unwrap(),
+            if full { "none" } else { "DominationEncoder" },
+            &cfg,
+            &offer,
+        )
+        .unwrap();
+        if full {
+            assert_eq!(aliases, None, "{label}");
+            assert!(offered_labels("F", "DominationEncoder", &cfg, &offer).is_err());
+        } else {
+            assert_eq!(aliases.unwrap().len(), original.len().min(cfg.k_max));
+            assert!(offered_labels("M", "none", &cfg, &offer).is_err());
+        }
         let issued = original
             .iter()
             .find(|a| !matches!(a, Action::EndTurn | Action::Produce { .. }))
@@ -79,7 +104,7 @@ pub(super) fn verify(game: &Game, city: u32) {
             expected,
             "{label}"
         );
-        assert_eq!(refused.refused, [issued.clone()]);
+        assert_eq!(refused.refused.as_slice(), std::slice::from_ref(issued));
         // Clearing C10 for candidate filtering cannot undo M's queue rule.
         let produced = TurnState {
             produced: vec![city],

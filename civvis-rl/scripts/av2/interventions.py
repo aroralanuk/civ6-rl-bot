@@ -630,6 +630,29 @@ def check_receipt(audit, ledger, events):
             "incomplete engineering audit")
 
 
+def check_origins(cases):
+    """Match each executor start to N, and N's entire path across treatments."""
+    controls = {}
+    for (variant, seed, seat), case in cases.items():
+        row, events = case["row"], case["events"]
+        key = dict(study="engineering", seed=seed, seat=seat, opp="Basic", free_cities="Basic",
+                   max_turns=3, fog_honest=True, replicate=0, opponent_seed_salt=0)
+        mode = row["executor"]
+        require(variant in VARIANTS and seed in SEEDS and seat in (0, 1)
+                and row["variant"] == variant and mode == variant[2] and same(row["key"], key)
+                and {e["arm"] for e in events} == {"N", mode}
+                and all(same(e["key"], key) for e in events), "wrong engineering controls")
+        native = [e for e in events if e["arm"] == "N"]
+        first = next(e for e in events if e["arm"] == mode)
+        require(same(first["sequence"], 0) and same(native[0]["sequence"], 0)
+                and same(native[0]["before"], first["before"]), "executor reset differs from native")
+        identity = fingerprint([row["native"], native])
+        require(controls.setdefault((seed,seat),identity) == identity, "native drift across executor treatments")
+        counters = row["ttm_detail"]["counters"]
+        require(same(counters.get("labels_checked", 0), row["coverage"]["decisions"])
+                and same(counters.get("unencoded_choices", 0), 0), "incomplete M label evidence")
+
+
 def audited_cases(root):
     """Require a prior release audit. Never accept the debug or v2 histories."""
     audit = causes.read(root / "coordinator-audit.json")
@@ -674,6 +697,7 @@ def audited_cases(root):
     require(set(cases) == set(product(VARIANTS, SEEDS, range(2))), "incomplete engineering grid")
     require(fingerprint([cases[k] for k in sorted(cases)]) == audit["report"]["gameplay_and_reports_sha256"],
             "executor evidence changed since audit")
+    check_origins(cases)
     return cases
 
 

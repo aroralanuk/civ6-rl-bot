@@ -1292,7 +1292,8 @@ fn run(key: &CaseKey, d: &Design, sink: &mut dyn TraceSink) -> Result<Outcome> {
     native::start(key, &d.executor);
     let mut status = env.try_reset(key.seed)?;
     let reset = env.drain_trace();
-    let mut audit = Audit::new(key, &d.executor, sink, &reset, &cfg)?;
+    let initial = &n.turns.first().ok_or("missing native start")?.before;
+    let mut audit = Audit::new(key, d, sink, &reset, &cfg, initial)?;
     audit.observe(None, &reset)?;
     drop(reset);
     while status.seat == Some(key.seat) && !status.terminated && !status.truncated {
@@ -1472,9 +1473,41 @@ pub fn menu_aliases(cfg: &EnvConfig, offer: &trace::Offer) -> Result<Vec<bool>> 
     Ok(aliases)
 }
 
+/// Check the actual reset trace before autopilot, an AI batch, or the first
+/// learner order. Only diagnostic code can see the reference fingerprint.
+pub fn check_initial_position(
+    expected: &native::Fingerprint,
+    game: &Game,
+    seat: usize,
+) -> Result<()> {
+    if &native::Fingerprint::of(game, seat) != expected {
+        return Err("executor and native control started from different positions".into());
+    }
+    Ok(())
+}
+
+/// F intentionally has no learner encoder. Never count such an index as
+/// an unambiguous label, or pass a full action to the legacy feature writer.
+pub fn offered_labels(
+    profile: &str,
+    encoder: &str,
+    cfg: &EnvConfig,
+    offer: &trace::Offer,
+) -> Result<Option<Vec<bool>>> {
+    if offer.view.is_none() || offer.menu.is_empty() || cfg.k_max == 0 {
+        return Err("missing executor view or candidates".into());
+    }
+    match (profile, encoder) {
+        ("domination" | "M", "DominationEncoder") => menu_aliases(cfg, offer).map(Some),
+        ("F", "none") => Ok(None),
+        _ => Err("unsupported executor profile and encoder".into()),
+    }
+}
+
 struct Audit<'a> {
     cfg: &'a EnvConfig,
-    aliases: Vec<bool>,
+    design: &'a Design,
+    aliases: Option<Vec<bool>>,
     // Kept only on this engineering trace. Never reconstruct the menu from
     // the post-step board or from the planner's requested orders.
     offered: Vec<Action>,
@@ -1496,24 +1529,27 @@ struct Audit<'a> {
 impl<'a> Audit<'a> {
     fn new(
         key: &'a CaseKey,
-        arm: &'a str,
+        design: &'a Design,
         sink: &'a mut dyn TraceSink,
         reset: &[trace::Event],
         cfg: &'a EnvConfig,
+        initial: &native::Fingerprint,
     ) -> Result<Self> {
         let g = match reset.first().ok_or("missing reset trace")? {
             trace::Event::AiTurn { before, .. } => before,
             trace::Event::Attempt(a) => &a.before,
             trace::Event::Advance { game, .. } => game,
         };
+        check_initial_position(initial, g, key.seat)?;
         let mut judge = DominationJudge::default().start_episode(g);
         judge.observe(g, &g.log.iter().cloned().collect::<Vec<_>>());
         Ok(Self {
             key,
-            arm,
+            arm: &design.executor,
+            design,
             sink,
             cfg,
-            aliases: vec![],
+            aliases: None,
             offered: vec![],
             judge,
             cause: None,
@@ -1549,10 +1585,17 @@ impl<'a> Audit<'a> {
                         if !self.offered.is_empty() || u64::from(*decision) != self.decisions {
                             return Err("unconsumed or misordered executor offer".into());
                         }
-                        self.aliases = menu_aliases(self.cfg, offer)?;
-                        self.offered = offer.menu[..self.aliases.len()].to_vec();
-                        *self.counters.entry("ambiguous_menus".into()).or_default() +=
-                            u64::from(self.aliases.contains(&true));
+                        self.aliases = offered_labels(
+                            &self.design.profile,
+                            &self.design.encoder,
+                            self.cfg,
+                            offer,
+                        )?;
+                        self.offered = offer.menu[..self.cfg.k_max.min(offer.menu.len())].to_vec();
+                        if let Some(labels) = &self.aliases {
+                            *self.counters.entry("ambiguous_menus".into()).or_default() +=
+                                u64::from(labels.contains(&true));
+                        }
                     }
                     if let Some(cause) = cause {
                         let mut end = boundary(
@@ -1628,15 +1671,20 @@ impl<'a> Audit<'a> {
                         before: serde_json::to_value(std::mem::take(&mut self.offered))?,
                         after: serde_json::Value::Null,
                     });
-                    *self.counters.entry("labels_checked".into()).or_default() += 1;
-                    *self.counters.entry("ambiguous_labels".into()).or_default() +=
-                        u64::from(self.aliases[index]);
-                    if self.aliases[index] {
-                        record.resources.push(Change {
-                            field: "ambiguous_label".into(),
-                            before: json!(null),
-                            after: json!(true),
-                        });
+                    if let Some(labels) = self.aliases.take() {
+                        let ambiguous = *labels.get(index).ok_or("missing selected label")?;
+                        *self.counters.entry("labels_checked".into()).or_default() += 1;
+                        *self.counters.entry("ambiguous_labels".into()).or_default() +=
+                            u64::from(ambiguous);
+                        if ambiguous {
+                            record.resources.push(Change {
+                                field: "ambiguous_label".into(),
+                                before: json!(null),
+                                after: json!(true),
+                            });
+                        }
+                    } else {
+                        *self.counters.entry("unencoded_choices".into()).or_default() += 1;
                     }
                     record.source = if s.synthetic {
                         Source::Fallback

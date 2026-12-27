@@ -697,3 +697,43 @@ def test_later_frame_never_recovers_a_shared_prefix_after_history_drift():
         "same_choice","different_choice","unmatched","unmatched","unmatched"]
     assert all(r["legacy"]==dict(relation="unmatched",reason="earlier_transition",first=3)
                for r in records[2:])
+
+
+def origin_controls():
+    key = dict(study="engineering", seed=100123, seat=0, opp="Basic", free_cities="Basic",
+               max_turns=3, fog_honest=True, replicate=0, opponent_seed_salt=0)
+    start = dict(game="fnv1a64:"+"1"*16, log="fnv1a64:"+"2"*16, visible="3"*64)
+    def case(variant):
+        mode = variant[2]
+        row = dict(key=key, native=dict(score=[8,9]), variant=variant, executor=mode,
+                   coverage=dict(decisions=2), ttm_detail=dict(counters=dict(labels_checked=2)))
+        events = [dict(key=key,arm=arm,sequence=0,before=deepcopy(start),
+                       after=dict(start,log="fnv1a64:"+"4"*16)) for arm in ("N", mode)]
+        return deepcopy(dict(row=row,events=events))
+    return { (variant,100123,0):case(variant) for variant in iv.VARIANTS }
+
+
+@pytest.mark.parametrize("fault", ["reset","both","native","path","salt","unnamed","labels","full"])
+def test_paired_executor_arms_and_sibling_treatments_require_same_origin(fault):
+    cases = origin_controls()
+    iv.check_origins(cases)
+    item = next(iter(cases.values()))
+    native, played = item["events"]
+    if fault in ("reset", "both"):
+        played["before"]["visible"] = "5"*64
+    if fault == "both":
+        native["before"]["visible"] = "5"*64
+    if fault == "native":
+        item["row"]["native"]["score"][0] += 1
+    if fault == "path":
+        native["after"]["log"] = "fnv1a64:"+"5"*16
+    if fault == "salt":
+        item["row"]["key"]["opponent_seed_salt"] = 1
+    if fault == "unnamed":
+        played["arm"] = "other"
+    if fault == "labels":
+        item["row"]["ttm_detail"]["counters"]["labels_checked"] = 1
+    if fault == "full":
+        item["row"]["ttm_detail"]["counters"]["unencoded_choices"] = 1
+    with pytest.raises(ValueError):
+        iv.check_origins(cases)
