@@ -1308,3 +1308,21 @@ def test_cannot_inject_aggregate_decisions_or_hide_changed_checkpoints():
     unknown["resources"][0]["after"] = dict(unknown["before"], fog_memory="f"*64)
     with pytest.raises(ValueError, match="unperturbed"):
         c.inspect_m(row, events)
+
+
+@pytest.mark.parametrize("flags,detected", [
+    ({"partial"}, False),  # unrelated pre-existing escort difference
+    ({"expansion", "partial"}, False),
+    ({"declined", "family"}, False),  # executable, filtered out
+    ({"view_unavailable"}, False),
+    ({"authority_unavailable", "declined"}, True),
+    ({"wrong_owner"}, True),
+    ({"missing_target", "declined"}, True),
+    ({"id_collision", "partial"}, True),
+    ({"partner_collision", "wrong_target"}, True),
+    ({"missing", "advanced"}, False),
+])
+def test_invalidation_needs_broken_order_or_identity(flags, detected):
+    assert c.invalidated_consumer(flags, True, True) is detected
+    assert not c.invalidated_consumer(flags, False, True)
+    assert not c.invalidated_consumer(flags, True, False)

@@ -961,12 +961,31 @@ fn bump(counts: &mut Counts, key: impl Into<String>) {
     *counts.entry(key.into()).or_default() += 1;
 }
 
+// A difference can survive from a much earlier action. The first
+// invalidated consumer needs its own failed execution probe or broken
+// operand. Keep family, rank and partial-effect evidence separately.
+fn invalidated_consumer(flags: &Flags, reconstructed: bool, difference: bool) -> bool {
+    difference
+        && reconstructed
+        && !flags.contains("advanced")
+        && [
+            "authority_unavailable",
+            "missing",
+            "wrong_owner",
+            "id_collision",
+            "wrong_target",
+            "missing_target",
+        ]
+        .iter()
+        .any(|name| flags.contains(name))
+}
+
 fn new_invalidations(
     seen: &mut BTreeSet<u64>,
     links: &BTreeMap<&str, Option<u64>>,
-    difference: bool,
+    invalidated: bool,
 ) -> usize {
-    if !difference {
+    if !invalidated {
         return 0;
     }
     let before = seen.len();
@@ -978,7 +997,34 @@ fn new_invalidations(
 fn first_invalidations_are_per_producer_not_per_link_name() {
     let mut seen = BTreeSet::new();
     let mut edges = BTreeMap::from([("birth", Some(17)), ("loss", None)]);
-    assert_eq!(new_invalidations(&mut seen, &edges, false), 0);
+    for flags in [
+        Flags::from(["partial"]),
+        Flags::from(["declined", "family"]),
+        Flags::from(["expansion", "partial"]),
+    ] {
+        assert_eq!(
+            new_invalidations(&mut seen, &edges, invalidated_consumer(&flags, true, true)),
+            0
+        );
+    }
+    for cause in [
+        "missing",
+        "wrong_owner",
+        "id_collision",
+        "missing_target",
+        "wrong_target",
+        "authority_unavailable",
+    ] {
+        let flags = Flags::from([cause]);
+        assert!(invalidated_consumer(&flags, true, true));
+        assert!(!invalidated_consumer(&flags, false, true));
+        assert!(!invalidated_consumer(&flags, true, false));
+        assert!(!invalidated_consumer(
+            &Flags::from([cause, "advanced"]),
+            true,
+            true
+        ));
+    }
     assert_eq!(new_invalidations(&mut seen, &edges, true), 1);
     edges.insert("birth", Some(19));
     edges.insert("movement", Some(20));
@@ -2341,7 +2387,11 @@ impl Driver<'_> {
         // A category can cover many purchases. Keep the first invalidated
         // consumer of EACH producer, including joint dependencies. Recording
         // a successful consumer must not use up its producer's witness.
-        let new_sources = new_invalidations(&mut self.invalidated_producers, &links, difference);
+        let new_sources = new_invalidations(
+            &mut self.invalidated_producers,
+            &links,
+            invalidated_consumer(&flags, reconstructed, difference),
+        );
         if new_sources != 0 {
             self.counts.insert(
                 "invalidated_producers".into(),

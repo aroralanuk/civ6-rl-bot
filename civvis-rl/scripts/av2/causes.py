@@ -860,6 +860,13 @@ def melee_witness(e, r, flags, sampled):
     return evidence["birth_source"], reason
 
 
+def invalidated_consumer(flags, reconstructed, difference):
+    """Mirror the Rust sampler, after joining the probes and operand flags."""
+    return (difference and reconstructed and "advanced" not in flags
+            and bool(flags & {"authority_unavailable", "missing", "wrong_owner", "id_collision",
+                              "wrong_target", "missing_target"}))
+
+
 def check_samples(row, events, counts):
     """A sparse stream may omit producers. Every retained description must agree."""
     retained, descriptions, choices = {}, {}, {}
@@ -931,7 +938,7 @@ def check_samples(row, events, counts):
              kind=kind, primary=primary, executed=exact and e["error"] is None,
              known=r["reconstructed"], parent=e["parent"], root=r["root"]["step"],
              inputs={k: v and v["step"] for k, v in r["links"].items()})
-        if current and difference:
+        if current and invalidated_consumer(flags, r["reconstructed"], difference):
             invalidated.update(source["step"] for source in r["links"].values() if source is not None)
         births = ()
         if current and kind == "attack":
