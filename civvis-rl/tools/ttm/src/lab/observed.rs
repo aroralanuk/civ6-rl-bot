@@ -7,18 +7,7 @@ use super::protocol;
 
 pub const MAX_REQUESTS: usize = 256;
 
-/// Mirror the pin's `player_decision_view_inner` for foreign unit copies
-/// outside the live roster, including projected combat results.
-pub(super) fn redact_rival(unit: &mut civvis::game::Unit) {
-    unit.damage_dealt = 0;
-    unit.production_cost = 0.0;
-    unit.xp_bonus_pct = 0.0;
-    unit.free_upkeep = false;
-    unit.extra_first_promotion = false;
-    unit.linked_to = None;
-    unit.levied_from = None;
-    unit.levied_until = 0;
-}
+pub(super) use civvis_domination::encoder::redact_rival;
 
 #[derive(Clone)]
 pub struct View {

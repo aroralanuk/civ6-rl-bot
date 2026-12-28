@@ -117,6 +117,19 @@ fn role_planes(spec: &UnitSpec) -> Option<(usize, usize)> {
     }
 }
 
+/// Mirror the pin's `player_decision_view_inner` for foreign unit copies
+/// outside the live roster, including projected combat results.
+pub fn redact_rival(unit: &mut civvis::game::Unit) {
+    unit.damage_dealt = 0;
+    unit.production_cost = 0.0;
+    unit.xp_bonus_pct = 0.0;
+    unit.free_upkeep = false;
+    unit.extra_first_promotion = false;
+    unit.linked_to = None;
+    unit.levied_from = None;
+    unit.levied_until = 0;
+}
+
 fn write_spatial(view: &Game, seat: usize, stock: &ObsTensor, out: &mut [f32]) {
     let width = stock.width as usize;
     let area = width * stock.height as usize;
@@ -204,7 +217,13 @@ fn write_spatial(view: &Game, seat: usize, stock: &ObsTensor, out: &mut [f32]) {
             && view.rules.units[unit.kind].class == "military"
             && view.is_at_war(seat, unit.owner)
         {
-            put(40, i, view.unit_strength(unit, false) as f32 / 100.);
+            // The live roster is redacted by CIVVIS. Its remembered
+            // sightings are complete clones, including private levy
+            // metadata that can alter combat strength. Never mutate the
+            // stored sighting or consult the rival's current unit.
+            let mut public = unit.clone();
+            redact_rival(&mut public);
+            put(40, i, view.unit_strength(&public, false) as f32 / 100.);
         }
     }
 }
