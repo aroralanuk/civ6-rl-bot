@@ -196,3 +196,51 @@ def test_power_reversal_flags_preserve_carries_but_identify_joint_exposure():
     counts = report["counterexamples"]
     assert counts["zero_misses_M_power_higher"][2] == [[10000, 0]]
     assert counts["zero_misses_M_power_higher_both_at_risk"] == [[], [[10000, 1]], [], [], []]
+
+
+def controls():
+    from copy import deepcopy
+    from scripts.av2 import baseline
+    audit = retention.Audit()
+    data = {}
+    for row, chain in panel():
+        audit.add(row, chain)
+        key = row["key"]
+        if not key["fog_honest"]:
+            continue
+        for arm in baseline.ARMS:
+            outcome = row["ttm"] if arm == "trace" else row["native"]
+            data[arm, key["seed"], key["seat"]] = deepcopy(dict(
+                condition=arm, seed=key["seed"], seat=key["seat"], ttm=outcome, coverage=row["coverage"]))
+    return audit, data
+
+
+def test_preexisting_controls_count_recoveries_and_replacements_independently():
+    audit, controls_by_key = controls()
+    groups = audit.historical(controls_by_key)["groups"]
+    assert groups["all"]["pairs"] == 100
+    assert groups["lost"]["pairs"] == 3 and groups["lost"]["maps"] == 2
+    assert groups["zero_misses"]["arms"]["native"]["military"] == [[10000, 0], [10000, 1]]
+    assert groups["with_misses"]["arms"]["trace"]["military"] == []
+    assert groups["all"]["arms"]["trace"]["military"] == [[10001, 1], [10002, 0]]
+    assert [10001, 1] in groups["all"]["arms"]["native"]["board"]
+    assert [10001, 1] not in groups["all"]["arms"]["native"]["military"]
+    assert groups["zero_misses"]["arms"]["trace"]["board"] == []
+
+
+@pytest.mark.parametrize("fault", ["absent", "detached", "native", "replay", "coverage", "legacy", "surplus"])
+def test_historical_arms_must_match_outside_the_selected_cohort_too(fault):
+    audit, index = controls()
+    if fault == "absent":
+        del index["without_purchases", 10049, 1]
+    elif fault == "surplus":
+        index["other", 10049, 1] = {}
+    elif fault == "detached":
+        index["substitute", 10049, 1]["seat"] = 0
+    elif fault == "coverage":
+        index["trace", 10049, 1]["coverage"]["requested"]["produce"] += 1
+    else:
+        arm = dict(replay="control", legacy="trace", native="native")[fault]
+        index[arm, 10049, 1]["ttm"]["score"][0] += 1
+    with pytest.raises(ValueError):
+        audit.historical(index)

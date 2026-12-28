@@ -213,3 +213,46 @@ class Audit:
                 "These outcome-selected, post-divergence comparisons cannot assign causes. N has no comparable "
                 "request counts. Only the recorded M toggle tests one change at its own prefix.",
             ])
+
+    def historical(self, index):
+        """Join all 11 authenticated Task 24 arms before selecting any subgroup.
+
+        Supply the full baseline.index_cases output after source verification.
+        Keys in each win list are reusable across arms. A different win on
+        the other seat or map cannot count as recovery of a lost victory.
+        """
+        from . import baseline
+
+        rows = [self._rows[key] for key in sorted(self._rows)]
+        causes.check_keys(rows, causes.keys(fog_only=True))
+        expected = {(arm, row["key"]["seed"], row["key"]["seat"])
+                    for arm in baseline.ARMS for row in rows}
+        causes.require(index.keys() == expected, "different historical grid")
+        groups = dict(all=[], lost=[], zero_misses=[], with_misses=[])
+        for row in rows:
+            seed, seat = row["key"]["seed"], row["key"]["seat"]
+            for arm in baseline.ARMS:
+                old = index[arm, seed, seat]
+                causes.require(causes.same([old["condition"], old["seed"], old["seat"]], [arm, seed, seat]),
+                               "different historical key")
+                if arm in ("native", "control"):
+                    causes.require(causes.same(old["ttm"], row["native"]), "different historical N or U")
+                elif arm == "trace":
+                    causes.require(causes.same(old["ttm"], row["ttm"])
+                                   and causes.same(old["coverage"], row["coverage"]), "different historical M")
+            groups["all"].append([seed, seat])
+            if row["native"]["verdict"] == 0 and row["ttm"]["verdict"] != 0:
+                groups["lost"].append([seed, seat])
+                group = "with_misses" if _melee(row) == "with_misses" else "zero_misses"
+                groups[group].append([seed, seat])
+
+        def summarize(keys):
+            arms = {}
+            for arm in baseline.ARMS:
+                outcomes = [(key, index[arm, *key]["ttm"]) for key in keys]
+                arms[arm] = dict(board=[key for key, t in outcomes if t["winner"] == key[1]],
+                                 military=[key for key, t in outcomes if t["verdict"] == 0])
+            return dict(maps=len({s for s, _ in keys}), pairs=len(keys), keys=keys, arms=arms)
+
+        return dict(schema="task29.historical-retention/1", run_sha256=self._run,
+                    groups={name: summarize(keys) for name, keys in groups.items()})
