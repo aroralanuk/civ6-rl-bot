@@ -133,3 +133,79 @@ def test_hypothetical_purchase_is_separate(clean):
 def test_strict_excerpt(clean, suffix):
     with pytest.raises(ValueError):
         choice.verify(encode(clean) + suffix)
+
+
+def _singletons(rows):
+    # This is an invented two-order sequence. Only the indexed count differs.
+    pair = rows[0]["branches"][0]["trials"]
+    action = dict(type="produce", city=5, item={"unit": "scout"})
+    for run in (pair[0], pair[7]):
+        step = run["steps"][0]
+        before = step["before"]
+        middle = dict(before, log=boundary.log_after(before["log"], [[0, action]])[8:],
+                      length=before["length"]+1, game="7"*16, view="8"*64)
+        end = dict(step["after"], length=middle["length"] + 1,
+                   log=boundary.log_after(middle["log"], [[0, d.END]])[8:])
+        step.update(action=action, after=middle)
+        step["selection"]["index"] = step["menu"].index(action)
+        close = dict(action=d.END, refused=False, before=middle, after=end)
+        automatic = run["phase"] == "stock"
+        if automatic:
+            run["automatic"].append(close)
+        else:
+            run["steps"].append(dict(close, menu=[d.END, step["menu"][-1]],
+                                     selection=dict(step["selection"], offset=1, index=0, prefix_len=2)))
+        ledger = [dict(plan=1, offset=0, action=action, status="applied"),
+                  dict(plan=1, offset=1, action=d.END, status="advanced" if automatic else "applied")]
+        run["report"].update(ledger=ledger, original_requests=2,
+                             attempts=[{k: s[k] for k in ("refused", "action", "selection")} for s in run["steps"]])
+
+
+def test_automatic_end_and_chosen_end_can_have_equal_order_histories(clean):
+    rows = deepcopy(clean)
+    _singletons(rows)
+    check = choice.verify(encode(rows))
+    assert check["audit"]["automatic"] == 1
+    assert check["audit"]["paired_equal_orders"] == 42
+    assert check["stock_vs_one"]["L"]["changed_actions"] == 1
+    assert check["stock_vs_one"]["L"]["delta"]["decisions"] == 1
+
+
+@pytest.mark.parametrize("where", ("before", "after"))
+def test_singleton_end_cannot_detach(clean, where):
+    rows = deepcopy(clean)
+    _singletons(rows)
+    rows[0]["branches"][0]["trials"][0]["automatic"][0][where]["log"] = "9"*16
+    with pytest.raises(ValueError):
+        choice.verify(encode(rows))
+
+
+def test_keep_complete_strategy_on_each_projection(clean):
+    rows = deepcopy(clean)
+    frame = rows[0]["branches"][0]["balances"][6]
+    frame["strategy"] = dict(strategy="Expansion", victory_target=None, rush=False, assessed_turn=17,
+                             threatened_city=None, target_player=None, target_city=None, desired_cities=4,
+                             peace_offers=[], peace_routed=[], peace_asks_city=[], forces=[], war=None)
+    assert choice.verify(encode(rows))["treasury"][6]["strategies"] == {"Expansion": 1, "unknown": 5}
+    del frame["strategy"]["forces"]
+    with pytest.raises(ValueError):
+        choice.verify(encode(rows))
+
+
+@pytest.mark.parametrize("prop", ["gold", "kind", "pos", "owner", "moves", "id"])
+def test_warrior_purchase_uses_live_payment_and_body(prop):
+    row = choice._controls()[0]
+    trial = row["branches"][0]["trial"]
+    witness = d.anchors()[0]["evidence"]["witness"]
+    before = receipt(trial, "one", "L")["steps"][0]["before"]
+    after = receipt(trial, "paid", "L")["steps"][0]["before"]
+    step = dict(before=before, after=after, action=witness["buy"], refused=False)
+    args = step, before, witness, 0, before["turn"], witness["blocked"]["newborn"], False
+    assert choice._transition(*args) == after
+    if prop == "gold":
+        after[prop] += 1
+    else:
+        body = after["units"][-1]
+        body[prop] = dict(kind="scout", pos=[16, 6], owner=1, moves=0., id=12)[prop]
+    with pytest.raises(ValueError):
+        choice._transition(*args)
