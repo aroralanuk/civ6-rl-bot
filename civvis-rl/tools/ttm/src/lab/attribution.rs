@@ -12,6 +12,7 @@ use std::time::Instant;
 use civvis::action_space::{acting_unit, kind_name};
 use civvis::ai::{AdvancedAi, Ai};
 use civvis::game::{Action, Game, Item};
+use civvis::world::Tile;
 use civvis::Pos;
 use civvis_domination::encoder::{production_label, DominationEncoder};
 use civvis_domination::menu::{domination_profile, DominationMenu, MENU_KINDS};
@@ -407,6 +408,48 @@ fn reserved(g: &Game, city: &civvis::game::City) -> bool {
     }
 }
 
+fn changed_amounts<'a, K: Ord>(
+    left: &'a BTreeMap<K, f64>,
+    right: &'a BTreeMap<K, f64>,
+) -> BTreeSet<&'a K> {
+    left.keys()
+        .chain(right.keys())
+        .filter(|key| left.get(*key) != right.get(*key))
+        .collect()
+}
+
+// Record and probe the same individual placement inputs. An unrelated
+// improvement or pillage on this plot must not overwrite a foundation.
+type SiteEdit = fn(&mut Tile, &Tile);
+
+fn site_changes<'a>(
+    x: &'a Tile,
+    y: &'a Tile,
+) -> impl Iterator<Item = (&'static str, SiteEdit)> + 'a {
+    const FIELDS: &[(&str, SiteEdit)] = &[
+        ("owner", |t, other| t.owner_city = other.owner_city),
+        ("foundation", |t, other| {
+            t.district_foundation = other.district_foundation
+        }),
+        ("district", |t, other| t.district = other.district),
+        ("pillaged", |t, other| t.pillaged = other.pillaged),
+        ("flooded", |t, other| t.flooded = other.flooded),
+        ("submerged", |t, other| t.submerged = other.submerged),
+        ("wonder", |t, other| t.wonder = other.wonder),
+        ("improvement", |t, other| t.improvement = other.improvement),
+        ("feature", |t, other| t.feature = other.feature),
+        ("resource", |t, other| t.resource = other.resource),
+        ("terrain", |t, other| t.terrain = other.terrain),
+        ("hills", |t, other| t.hills = other.hills),
+        ("river", |t, other| t.river_edges = other.river_edges),
+    ];
+    FIELDS.iter().copied().filter(move |(_, replace)| {
+        let mut tile = *x;
+        replace(&mut tile, y);
+        tile != *x
+    })
+}
+
 #[derive(Clone, Default)]
 pub struct Lineage {
     pub units: BTreeMap<u32, Birth>,
@@ -538,12 +581,16 @@ impl Lineage {
         }
         if before.map.tiles.epoch() != after.map.tiles.epoch() {
             for (x, y) in before.map.tiles.values().zip(after.map.tiles.values()) {
+                if x != y {
+                    for (key, _) in site_changes(x, y) {
+                        self.change(&format!("site.{:?}.{key}", x.pos), step);
+                    }
+                }
                 if x.owner_city != y.owner_city
                     || x.district_foundation != y.district_foundation
                     || x.district != y.district
                     || x.pillaged != y.pillaged
                 {
-                    self.change(&format!("site.{:?}", x.pos), step);
                     self.observe_defense(before, after, seat, x.pos, step);
                 }
             }
@@ -633,6 +680,23 @@ impl Lineage {
             }
             if a.map(|x| &x.queue) != b.map(|x| &x.queue) {
                 self.change(&format!("queue.{}", c.id), step);
+            }
+            if let (Some(left), Some(right)) = (a, b) {
+                for key in changed_amounts(
+                    &left.strategic_resource_commitments,
+                    &right.strategic_resource_commitments,
+                ) {
+                    self.change(&format!("commitment.{}.{key}", c.id), step);
+                }
+            }
+            let old = a.and_then(|x| x.queue.first());
+            let new = b.and_then(|x| x.queue.first());
+            if old != new {
+                // Replacing one unrelated front with another cannot become
+                // the source of a previous same-front filter change.
+                for item in old.into_iter().chain(new) {
+                    self.change(&format!("front.{}.{item:?}", c.id), step);
+                }
             }
             if a.is_some_and(|x| reserved(before, x)) != b.is_some_and(|x| reserved(after, x)) {
                 self.change(&format!("reservation.{}", c.id), step);
@@ -3050,44 +3114,46 @@ fn route_active(game: &Game, seat: usize, city: u32) -> bool {
         .any(|r| r.owner == seat && r.dest == city)
 }
 
-// The funded currency and upgrade-material bill. Free choices have a
-// zero bill when available. These are read-only checks, never executions.
-fn economic_offer(g: &Game, seat: usize, a: &Action) -> Option<(f64, f64)> {
+// Compare exact bills, avoiding roundoff from subtracting different opening
+// balances. A paused production commitment can make a unit quotable even
+// when the separate strategic payment at purchase time will fail. Only
+// successful executions on disposable boards count.
+fn economic_offer(g: &mut Game, seat: usize, a: &Action) -> Option<(f64, f64)> {
     use Action::*;
     if city(a).is_some_and(|id| g.cities.get(&id).is_none_or(|c| c.owner != seat)) {
         return None;
     }
-    let player = &g.players[seat];
-    match a {
-        Produce { city, item } => g.can_produce(seat, *city, item).then_some((0., 0.)),
-        SlotPolicy { .. } => g
-            .legal_actions_within(seat, civvis::game::ActionFamilies::EMPIRE)
-            .contains(a)
-            .then_some((0., 0.)),
-        TradeRoute { .. } => route_slot(g, seat).then_some((0., 0.)),
-        UpgradeUnit { unit } | Upgrade { unit, .. } => {
-            let (kind, gold, material) = g.unit_gold_upgrade_offer(seat, *unit)?;
-            if matches!(a, Upgrade { to, .. } if to.as_str() != kind.as_str()) {
-                return None;
-            }
-            Some((gold, material))
+    let bill = match a {
+        Produce {
+            city,
+            item: Item::Unit { .. } | Item::Formation { .. },
+        } => {
+            // Starting a build records the exact price. A resume keeps the
+            // previous entry, with no new payment.
+            let prior = g.cities[city].strategic_resource_commitments.clone();
+            g.apply(seat, a).ok()?;
+            let next = &g.cities[city].strategic_resource_commitments;
+            let paid = changed_amounts(&prior, next)
+                .into_iter()
+                .find_map(|key| next.get(key).copied())
+                .unwrap_or(0.);
+            return Some((0., paid));
         }
-        BuyPlot { city, pos, .. } => {
-            let cost = g.plot_purchase_cost(seat, *city, *pos)?;
-            (player.gold + f64::EPSILON >= cost).then_some((cost, 0.))
+        Produce { .. } | SlotPolicy { .. } | TradeRoute { .. } => Some((0., 0.)),
+        UpgradeUnit { unit } | Upgrade { unit, .. } => g
+            .unit_gold_upgrade_offer(seat, *unit)
+            .map(|(_, gold, material)| (gold, material)),
+        // purchase_quote returns the submitted plot price. apply reprices it.
+        BuyPlot { city, pos, .. } => g
+            .plot_purchase_cost(seat, *city, *pos)
+            .map(|cost| (cost, 0.)),
+        Buy { .. } | BuyBuilding { .. } | BuyDistrict { .. } => {
+            g.purchase_quote(seat, a).map(|cost| (cost, 0.))
         }
-        Buy { currency, .. } | BuyBuilding { currency, .. } | BuyDistrict { currency, .. } => {
-            let cost = g.purchase_quote(seat, a)?;
-            let funds = match currency.as_str() {
-                "gold" => player.gold + f64::EPSILON,
-                "faith" if matches!(a, BuyBuilding { .. }) => player.faith,
-                "faith" => player.faith + f64::EPSILON,
-                _ => return None,
-            };
-            (funds >= cost).then_some((cost, 0.))
-        }
-        _ => None,
-    }
+        _ => return None,
+    };
+    g.apply(seat, a).ok()?;
+    bill
 }
 
 // A changed precondition may have no unique observed producer. Keep the
@@ -3101,6 +3167,124 @@ fn unique_source(mut steps: impl Iterator<Item = Option<u64>>) -> Option<Option<
     })
 }
 
+// Produce can resume a placed district at its locked cost. A district
+// purchase requires an unplaced site.
+#[derive(Clone, Copy, PartialEq)]
+enum Placement {
+    Available,
+    Foundation(f64),
+}
+
+fn placement(g: &Game, seat: usize, a: &Action) -> Option<Placement> {
+    match a {
+        Action::BuyPlot { city, pos, .. } => {
+            g.plot_purchase_cost(seat, *city, *pos)?;
+        }
+        Action::BuyDistrict {
+            city,
+            district,
+            pos,
+            ..
+        } => {
+            let item = Item::District {
+                district: *district,
+                pos: *pos,
+            };
+            if g.map.get(*pos)?.district_foundation.is_some() || !g.can_produce(seat, *city, &item)
+            {
+                return None;
+            }
+        }
+        Action::Produce { city, item } => {
+            if !g.can_produce(seat, *city, item) {
+                return None;
+            }
+            if let Item::District { pos, .. } = item {
+                if let Some(foundation) = g.map.get(*pos)?.district_foundation {
+                    return Some(Placement::Foundation(foundation.cost));
+                }
+            }
+        }
+        _ => return None,
+    }
+    Some(Placement::Available)
+}
+
+// Only called for the same owned city on both boards. Check the requested
+// item and coordinates, independently of a discount or funding difference.
+fn site_link(
+    a: &Action,
+    expected: &Game,
+    before: &Game,
+    seat: usize,
+    source: impl Fn(&str) -> Option<u64>,
+) -> Option<Option<u64>> {
+    let pos = match a {
+        Action::Produce {
+            item: Item::District { pos, .. } | Item::Wonder { pos, .. } | Item::Repair { pos, .. },
+            ..
+        }
+        | Action::BuyDistrict { pos, .. }
+        | Action::BuyPlot { pos, .. } => *pos,
+        _ => return None,
+    };
+    let projected = placement(expected, seat, a);
+    let actual = placement(before, seat, a);
+    if projected == actual {
+        return None;
+    }
+    let (x, y) = (expected.map.get(pos)?, before.map.get(pos)?);
+    if let Action::BuyPlot { city, .. } = a {
+        // Annexation also requires a connected border. A change in the
+        // explored set alone has no observed plot-ownership producer.
+        if expected.players[seat].explored.contains(&pos)
+            != before.players[seat].explored.contains(&pos)
+        {
+            return Some(None);
+        }
+        let owned = |g: &Game, p| g.map.get(p).is_some_and(|t| t.owner_city == Some(*city));
+        let connected = |g: &Game| g.nbrs(pos).into_iter().any(|p| owned(g, p));
+        let border = connected(expected) != connected(before);
+        let changed = (x.owner_city.is_some() != y.owner_city.is_some())
+            .then_some(pos)
+            .into_iter()
+            .chain(
+                expected
+                    .nbrs(pos)
+                    .into_iter()
+                    .filter(|&p| border && owned(expected, p) != owned(before, p)),
+            );
+        return Some(
+            unique_source(changed.map(|p| source(&format!("site.{p:?}.owner")))).flatten(),
+        );
+    }
+    let id = city(a)?;
+    let steps = site_changes(x, y)
+        .filter(|(key, replace)| {
+            [
+                (expected, before, y, projected),
+                (before, expected, x, actual),
+            ]
+            .into_iter()
+            .any(|(board, other, tile, initial)| {
+                let mut probe = board.clone();
+                replace(probe.map.tiles.get_mut(&pos).unwrap(), tile);
+                if *key == "owner" {
+                    // district_sites and wonder_sites walk the city's
+                    // owned plots. Change both sides of that membership.
+                    let plots = &mut probe.cities.get_mut(&id).unwrap().owned_tiles;
+                    plots.retain(|&p| p != pos);
+                    if other.cities[&id].owned_tiles.contains(&pos) {
+                        plots.push(pos);
+                    }
+                }
+                placement(&probe, seat, a) != initial
+            })
+        })
+        .map(|(key, _)| source(&format!("site.{pos:?}.{key}")));
+    Some(unique_source(steps).flatten())
+}
+
 fn resource_links(
     a: &Action,
     expected: &Game,
@@ -3111,7 +3295,7 @@ fn resource_links(
 ) {
     use Action::*;
     let (p, r) = (&expected.players[seat], &before.players[seat]);
-    let (currency, kind) = match a {
+    let currency = match a {
         AssignGovernor { .. } | AppointGovernor { .. } | PromoteGovernor { .. } => {
             if (expected.governor_titles_available(seat) > 0)
                 != (before.governor_titles_available(seat) > 0)
@@ -3136,78 +3320,123 @@ fn resource_links(
             ) {
                 links.insert("routes", step);
             }
-            (None, None)
+            None
         }
-        Produce {
-            item: Item::Unit { unit } | Item::Formation { unit, .. },
-            ..
-        } => (None, Some(*unit)),
-        Produce { .. } | SlotPolicy { .. } => (None, None),
-        Buy { unit, currency, .. } => (Some(currency.as_str()), Some(*unit)),
-        BuyBuilding { currency, .. } | BuyDistrict { currency, .. } => {
-            (Some(currency.as_str()), None)
+        Produce { .. } | SlotPolicy { .. } => None,
+        Buy { currency, .. } | BuyBuilding { currency, .. } | BuyDistrict { currency, .. } => {
+            Some(currency.as_str())
         }
-        BuyPlot { .. } => (Some("gold"), None),
-        UpgradeUnit { unit } | Upgrade { unit, .. } => (
-            Some("gold"),
-            expected
-                .unit_gold_upgrade_offer(seat, *unit)
-                .map(|(kind, ..)| kind),
-        ),
+        BuyPlot { .. } | UpgradeUnit { .. } | Upgrade { .. } => Some("gold"),
         _ => return,
     };
-    let material = kind
-        .and_then(|k| expected.rules.units.get(k)?.requires_resource)
-        .filter(|name| {
-            expected.strategic_stockpile(seat, name) != before.strategic_stockpile(seat, name)
-        });
+    // A blocked upgrade may have no funded target. Even a unit that needs
+    // no material can be retired by access to its successor's resource.
+    let training = match a {
+        Buy { city, .. }
+        | Produce {
+            city,
+            item: Item::Unit { .. } | Item::Formation { .. },
+        } => Some(*city),
+        _ => None,
+    };
+    let materials = if training.is_some() || matches!(a, UpgradeUnit { .. } | Upgrade { .. }) {
+        changed_amounts(&p.strategic_resources, &r.strategic_resources)
+    } else {
+        BTreeSet::new()
+    };
+    let commitments = training.and_then(|id| {
+        let (left, right) = (expected.cities.get(&id)?, before.cities.get(&id)?);
+        if left.owner != seat || right.owner != seat || city_identity(left) != city_identity(right)
+        {
+            return None;
+        }
+        let keys = changed_amounts(
+            &left.strategic_resource_commitments,
+            &right.strategic_resource_commitments,
+        );
+        (!keys.is_empty()).then_some((id, keys))
+    });
     let government =
         p.government != r.government || expected.in_anarchy(seat) != before.in_anarchy(seat);
     let cards = p.policies != r.policies;
     let gold = currency == Some("gold") && p.gold != r.gold;
     let faith = currency == Some("faith") && p.faith != r.faith;
-    if !(government || cards || gold || faith || material.is_some()) {
+    if !(government || cards || gold || faith) && materials.is_empty() && commitments.is_none() {
         return;
     }
-    let offer = economic_offer(expected, seat, a);
-    if offer == economic_offer(before, seat, a) {
+    let projected = economic_offer(&mut expected.clone(), seat, a);
+    let actual = economic_offer(&mut before.clone(), seat, a);
+    if projected == actual {
         return;
     }
-    // Recheck the projected order with only the disputed input changed.
-    let differs = |replace: &dyn Fn(&mut civvis::game::Player)| {
-        let mut probe = expected.clone();
-        replace(&mut probe.players[seat]);
-        economic_offer(&probe, seat, a) != offer
+    // Change one input at a time in either direction. The actual treasury
+    // may cover a projected discount but fall short at the actual price.
+    let differs = |replace: &dyn Fn(&mut Game, &Game)| {
+        [(expected, before, projected), (before, expected, actual)]
+            .into_iter()
+            .any(|(board, other, bill)| {
+                let mut probe = board.clone();
+                replace(&mut probe, other);
+                economic_offer(&mut probe, seat, a) != bill
+            })
     };
     if government
-        && differs(&|player| {
-            player.government.clone_from(&r.government);
-            player.anarchy_turns = r.anarchy_turns;
+        && differs(&|g, other| {
+            let (player, other) = (&mut g.players[seat], &other.players[seat]);
+            player.government.clone_from(&other.government);
+            player.anarchy_turns = other.anarchy_turns;
         })
     {
         links.insert("government", source("government"));
     }
-    if cards && differs(&|player| player.policies.clone_from(&r.policies)) {
+    if cards
+        && differs(&|g, other| {
+            g.players[seat]
+                .policies
+                .clone_from(&other.players[seat].policies)
+        })
+    {
         let changes = p
             .policies
             .symmetric_difference(&r.policies)
             .map(|card| source(&format!("card.{card}")));
         links.insert("cards", unique_source(changes).flatten());
     }
-    if gold && differs(&|player| player.gold = r.gold) {
+    if gold && differs(&|g, other| g.players[seat].gold = other.players[seat].gold) {
         links.insert("gold", source("gold"));
     }
-    if faith && differs(&|player| player.faith = r.faith) {
+    if faith && differs(&|g, other| g.players[seat].faith = other.players[seat].faith) {
         links.insert("faith", source("faith"));
     }
-    if let Some(name) = material {
-        if differs(&|player| {
-            player
-                .strategic_resources
-                .insert(name, before.strategic_stockpile(seat, name));
-        }) {
-            links.insert("strategic", source(&format!("strategic.{name}")));
-        }
+    let stock = materials
+        .into_iter()
+        .filter(|&&name| {
+            differs(&|g, other| {
+                let amount = other.strategic_stockpile(seat, name);
+                g.players[seat].strategic_resources.insert(name, amount);
+            })
+        })
+        .map(|name| source(&format!("strategic.{name}")));
+    let saved = commitments
+        .into_iter()
+        .flat_map(|(id, keys)| keys.into_iter().map(move |key| (id, key)))
+        .filter(|&(id, key)| {
+            differs(&|g, other| {
+                let saved = &mut g
+                    .cities
+                    .get_mut(&id)
+                    .unwrap()
+                    .strategic_resource_commitments;
+                if let Some(&amount) = other.cities[&id].strategic_resource_commitments.get(key) {
+                    saved.insert(key.clone(), amount);
+                } else {
+                    saved.remove(key);
+                }
+            })
+        })
+        .map(|(id, key)| source(&format!("commitment.{id}.{key}")));
+    if let Some(step) = unique_source(stock.chain(saved)) {
+        links.insert("strategic", step);
     }
 }
 
@@ -3424,18 +3653,41 @@ pub fn links(
             links.insert(name, source(&format!("city.{id}")));
             continue;
         }
-        if matches!(
-            a,
-            Action::Produce { .. }
-                | Action::ContributeDistrict { .. }
-                | Action::ContributeProject { .. }
-        ) && p.map(|c| &c.queue) != r.map(|c| &c.queue)
-        {
-            links.insert("queue", source(&format!("queue.{id}")));
+        let (Some(left), Some(right)) = (p, r) else {
+            continue;
+        };
+        if left.owner != seat {
+            continue;
         }
-        if let (Action::Buy { unit, .. }, Some(left), Some(right)) = (a, p, r) {
+        // Produce filters the exact requested head. A contribution also
+        // needs a front this specific engineer or builder could advance.
+        let relevant = |item: &&Item| match a {
+            Action::Produce {
+                item: requested, ..
+            } => *item == requested,
+            Action::ContributeDistrict { .. } | Action::ContributeProject { .. }
+                if left.queue.first() != right.queue.first() =>
+            {
+                [expected, before].into_iter().any(|board| {
+                    let mut probe = board.clone();
+                    probe.cities.get_mut(&id).unwrap().queue = vec![(*item).clone()];
+                    probe.apply(seat, a).is_ok()
+                })
+            }
+            _ => false,
+        };
+        let old = left.queue.first().filter(relevant);
+        let new = right.queue.first().filter(relevant);
+        if old != new {
+            let steps = old
+                .into_iter()
+                .chain(new)
+                .map(|item| source(&format!("front.{id}.{item:?}")));
+            links.insert("queue", unique_source(steps).flatten());
+        }
+        if let Action::Buy { unit, .. } = a {
             // Nihang faith purchases have a special city-state path.
-            if left.owner == seat && unit.as_str() != "nihang" && land_combat(expected, unit) {
+            if unit.as_str() != "nihang" && land_combat(expected, unit) {
                 if reserved(expected, left) != reserved(before, right) {
                     links.insert("queue", source(&format!("reservation.{id}")));
                 }
@@ -3444,24 +3696,8 @@ pub fn links(
                 }
             }
         }
-    }
-    let pos = match a {
-        Action::Produce {
-            item: Item::District { pos, .. } | Item::Wonder { pos, .. } | Item::Repair { pos, .. },
-            ..
-        }
-        | Action::BuyDistrict { pos, .. }
-        | Action::BuyPlot { pos, .. } => Some(*pos),
-        _ => None,
-    };
-    if let Some(pos) = pos {
-        let site = |g: &Game| {
-            g.map
-                .get(pos)
-                .map(|t| (t.owner_city, t.district_foundation, t.district, t.pillaged))
-        };
-        if site(expected) != site(before) {
-            links.insert("site", source(&format!("site.{pos:?}")));
+        if let Some(step) = site_link(a, expected, before, seat, source) {
+            links.insert("site", step);
         }
     }
     resource_links(a, expected, before, seat, source, &mut links);
