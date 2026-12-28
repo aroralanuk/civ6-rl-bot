@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.av2 import causes, interventions as iv, menu_trials, turn_receipts
+from scripts.av2 import causes, continuations, interventions as iv, menu_trials, turn_receipts
 import test_av2_engineering_pairs as pairs
 
 
@@ -70,7 +70,15 @@ def test_clock_only_native_difference_still_breaks_continuation_pairing(menus):
     cases, reference = menus
     pairs._add_clocks([cases])
     pairs._change_first_clock(cases[2]["events"])
+    # Check the comparison independently. The complete reader now catches
+    # the impossible engineering survival flags before comparing histories.
+    name = menu_trials.PLANNERS[0]
+    names = {name, *continuations.controls(name).values()}
+    subset = {c["row"]["variant"]: c for c in cases
+              if c["row"]["key"]["seat"] == 0 and c["row"]["variant"] in names}
     with pytest.raises(ValueError, match="native path changed between treatments"):
+        continuations._paired(name, subset, menu_trials.engineering_key(0), iv.transcript)
+    with pytest.raises(ValueError, match="engineering seat survival"):
         menu_trials.analyze(_menu_log(cases), reference, clocked=True)
 
 
