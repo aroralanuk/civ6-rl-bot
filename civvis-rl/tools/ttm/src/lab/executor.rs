@@ -951,11 +951,11 @@ impl<T: Table> Turn<'_, T> {
                     // conditional reserve against this same visible unit.
                     if let Some(target) = r.target.filter(|&id| {
                         reserve_support
+                            && matches!(failure, "roster_changed" | "unit_changed")
                             && same_target(&before, &after, id)
                             && !projection.units.contains_key(&id)
                             && Bindings::districts_unchanged(&before, &after)
                             && unchanged_support(&before, &after, &action, id)
-                            && matches!(failure, "roster_changed" | "unit_changed")
                     }) {
                         reserve_only = Some(target);
                         projection = after.game().clone();
@@ -1204,7 +1204,66 @@ fn unchanged_support(before: &View, after: &View, action: &Action, target: u32) 
     // projection have already stopped at a roster or unit mismatch.
     // Authorize the reserve only on positive evidence from the two views.
     let ids = Bindings::new(before);
-    ids.check(&support, after).is_ok()
+    let matches_support = |expected: &Game| ids.check_board(expected, after).is_ok();
+    if !matches_support(&support) {
+        return false;
+    }
+    // A damaging unit strike also writes the player's combat ledger and
+    // weariness. Verify the whole record against a surviving exchange.
+    // Without a wound there is no evidence for any such player change.
+    let wounded = before.game().units[&target].hp != after.game().units[&target].hp;
+    if let Some(unit) = attacker.filter(|_| wounded) {
+        let Some(roll) = survivor_roll(before, after, action, unit, target) else {
+            return false;
+        };
+        support = before.game().clone();
+        support.rng = roll;
+        if support.apply(before.seat, action).is_err()
+            || !same_boundary(&support, after)
+            || !matches_support(&support)
+        {
+            return false;
+        }
+    }
+    matches!(ids.same_player(&support, after), Ok(true))
+}
+
+// The pin resets every View's RNG from public turn and seat. Look for a
+// witness to both HP losses in that disposable stream only. Bound the
+// scalar rolls and replay at most one order, with no AI plan. A valid but
+// unwitnessed roll must still invalidate the suffix.
+fn survivor_roll(
+    before: &View,
+    after: &View,
+    action: &Action,
+    unit: u32,
+    target: u32,
+) -> Option<civvis::rng::Rng> {
+    use civvis::game::damage;
+
+    let g = before.game();
+    let (attack, defense) = match *action {
+        Action::Attack { .. } => g.melee_exchange_strengths(unit, target),
+        Action::Ranged { target: pos, .. } => g.ranged_strike_strengths(unit, target, pos),
+        _ => return None,
+    }?;
+    let dealt = g.units[&target].hp - after.game().units[&target].hp;
+    let taken = g.units[&unit].hp - after.game().units.get(&unit)?.hp;
+    let mut stream = g.rng.clone();
+    for _ in 0..1_024 {
+        let mut roll = stream.clone();
+        let hit = damage(attack, defense, &mut roll);
+        let counter = if matches!(action, Action::Attack { .. }) {
+            damage(defense, attack, &mut roll)
+        } else {
+            0
+        };
+        if (hit, counter) == (dealt, taken) {
+            return Some(stream);
+        }
+        stream.next_u64();
+    }
+    None
 }
 
 fn same_target(initial: &View, now: &View, id: u32) -> bool {

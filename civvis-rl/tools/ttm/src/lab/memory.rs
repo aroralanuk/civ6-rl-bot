@@ -460,9 +460,9 @@ impl Bindings {
             && Self::check_cities(before.game(), after, Some).is_ok()
     }
 
-    /// Compare the live frame against the projection, never against an
-    /// authority enumeration. Loss of sight also ends a dependent prefix.
-    pub fn check(&self, expected: &Game, actual: &View) -> Check<()> {
+    /// Compare everything on the live frame except the acting player's own
+    /// ledger (used before a combat-roll replay reconstructs player counters).
+    pub(super) fn check_board(&self, expected: &Game, actual: &View) -> Check<()> {
         let g = actual.game();
         let seat = actual.seat;
         if expected.units.len() != g.units.len() || expected.cities.len() != g.cities.len() {
@@ -479,9 +479,17 @@ impl Bindings {
         if !self.same_owned_cities(expected, actual).unwrap_or(false) {
             return Err("city_changed");
         }
-        if !self.same_step_player(expected, actual).unwrap_or(false)
-            || !self.same_public_world(expected, actual)
-        {
+        if !self.same_public_world(expected, actual) {
+            return Err("economy_or_relations_changed");
+        }
+        Ok(())
+    }
+
+    /// Compare the live frame against the projection, never against an
+    /// authority enumeration. Loss of sight also ends a dependent prefix.
+    pub fn check(&self, expected: &Game, actual: &View) -> Check<()> {
+        self.check_board(expected, actual)?;
+        if !self.same_step_player(expected, actual).unwrap_or(false) {
             return Err("economy_or_relations_changed");
         }
         Ok(())
