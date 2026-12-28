@@ -9,7 +9,7 @@ from functools import lru_cache
 from itertools import groupby, pairwise
 import re
 
-from . import causes, custody, gates, interventions as iv
+from . import causes, custody, execution, gates, interventions as iv, replay_receipts, turn_receipts
 from .causes import require, same, uint
 
 
@@ -88,28 +88,53 @@ def _outcome(row, field, arm, end):
                 military_provenance=detail["military_provenance"])
 
 
+def _opening_history(case, native, played, settings):
+    """Only a finished opening opponent batch can leave no teacher report."""
+    row = case["row"]
+    require(row["key"]["study"] == "screen1" and len(played) == 2
+            and played[0]["status"] == "ai_batch" and played[1]["end_cause"] == "finished"
+            and native[0]["before"]["log"] == "fnv1a64:0000000000000000"
+            and native[0]["after"]["log"] != native[0]["before"]["log"],
+            "missing teacher turn outside an opening finish")
+    # Even compare() needs physical evidence that no teacher turn was played.
+    turn_receipts.validate_path(row, case["events"])
+    replay_receipts._trace(row, native, "N", "native", [])
+    execution.summarize([row], settings)
+    return iv.verified_transcript(case)
+
+
 def _read(name, case, key, read_transcript):
     row, events = case["row"], case["events"]
     settings = _design()["variants"][name]
     mode = settings["mode"]
+    split = sum(e["arm"] == "N" for e in events)
+    native, played = events[:split], events[split:]
     require(row["schema"] == "av2.outcome/1" and row["variant"] == name and row["executor"] == mode
-            and same(row["key"], key) and {e["arm"] for e in events} == {"N", mode},
+            and same(row["key"], key) and played and all(e["arm"] == mode for e in played),
             "wrong screen1 treatment or arms")
-    native = [e for e in events if e["arm"] == "N"]
-    played = [e for e in events if e["arm"] == mode]
     causes.check_events(key, "N", native)
-    history = read_transcript(case)
     require(len(native) >= 2 and same(_stamp(native[0]["before"]), played[0]["before"]),
             "unpaired initial states")
     for batch, following in pairwise(native):
         require(batch["status"] == "ai_batch" and batch["source"] == "ai_log"
                 and _stamp(batch["after"]) == following["before"], "disconnected native path")
-    end = played[-2]  # The final teacher receipt follows the terminal observation.
+    if key["seat"] == 1 and played[0]["status"] == "ai_batch":
+        require(same(native[0]["after"], played[0]["after"]), "different opening opponent batch")
+    opening_finish = key["seat"] == 1 and len(native) == 2 and native[-1]["end_cause"] == "finished"
+    require(opening_finish == (row["coverage"]["turns"] == 0), "teacher turns disagree with opening finish")
+    if opening_finish:
+        history = _opening_history(case, native, played, settings)
+        end = played[-1]
+    else:
+        history = read_transcript(case)
+        end = played[-2]  # The final teacher receipt follows the terminal observation.
     require(same(end["before"], end["after"]) and same(end["decision"], row["coverage"]["decisions"])
             and row["ttm_detail"]["replans"] <= settings["extra"] * row["coverage"]["turns"],
             "invalid executor boundary or budget")
     baseline = _outcome(row, "native", "N", native[-1])
     outcome = _outcome(row, "ttm", mode, end)
+    if opening_finish:
+        require(same(baseline, outcome), "different outcomes before the first teacher turn")
     # All repeated N runs owe the same full path, including the finalizer.
     detail = {k: v for k, v in row["native_detail"].items() if k not in ("cpu_ns", "wall_ns")}
     return history, outcome, baseline, (native, detail, row["native"])
