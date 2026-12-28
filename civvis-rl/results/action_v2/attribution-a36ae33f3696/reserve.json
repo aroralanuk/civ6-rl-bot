@@ -1,0 +1,671 @@
+{
+  "comparison": {
+    "changes": [
+      {
+        "case": [
+          "M-V-0-checkpoint",
+          100139,
+          0
+        ],
+        "current_sha256": "f582ccdf54f4858a520e74f05cf4ef269dc78053516aaee07f21642d64339b26",
+        "first_split": {
+          "decisions": 9,
+          "relation": "matched_choices"
+        },
+        "previous_sha256": "9f0e965f3a48636bbfda4d4c955a950732d3ac571757729bf05a0c244e687f97",
+        "reports_changed": true,
+        "summary_changed": false
+      },
+      {
+        "case": [
+          "M-V-0-checkpoint",
+          100139,
+          1
+        ],
+        "current_sha256": "cd83448b84d1a5375536d6750d181e15bab0ead8eeb9ee4d9e82aae46a074735",
+        "first_split": {
+          "decisions": 9,
+          "relation": "matched_choices"
+        },
+        "previous_sha256": "6be8e6560b35152b428cb0c4a218b591c1519377ec38eea19b6e65ab19855f03",
+        "reports_changed": true,
+        "summary_changed": false
+      }
+    ],
+    "current_sha256": "18c462cd45604e9977ddcf9a895b725ae928e69d5ec0824552b4ddc65fadb1b9",
+    "previous_sha256": "dbccd9bf07ba41e8ece0022657ebf4f5906d6a970a2fdcb183658e0a668a9286",
+    "promotion": "HOLD",
+    "schema": "task28.engineering-comparison/1",
+    "unchanged": 34
+  },
+  "counts": {
+    "choices": 337,
+    "commits": 14,
+    "events": 890,
+    "recoveries": 32,
+    "replans": 38,
+    "turns": 108
+  },
+  "differences": [
+    {
+      "case": [
+        "M-V-0-checkpoint",
+        100139,
+        0
+      ],
+      "differences": [
+        [
+          [
+            "events",
+            17,
+            "resources",
+            0,
+            "after",
+            "ledger",
+            2,
+            "status"
+          ],
+          "exact",
+          "city_changed"
+        ],
+        [
+          [
+            "row",
+            "coverage",
+            "covered",
+            "end_turn"
+          ],
+          1,
+          null
+        ]
+      ]
+    },
+    {
+      "case": [
+        "M-V-0-checkpoint",
+        100139,
+        1
+      ],
+      "differences": [
+        [
+          [
+            "events",
+            14,
+            "resources",
+            0,
+            "after",
+            "ledger",
+            4,
+            "status"
+          ],
+          "unit_changed",
+          "city_changed"
+        ]
+      ]
+    }
+  ],
+  "direct": {
+    "binary": "07b16d423bd7019ac60deacd1edc9208174dff0f56d7fceeee51bbd042fe2f63",
+    "exit": 0,
+    "ledger": "dbf0edb0280e299b35ce3feeca6a88c17fb0bfef644ae2edc10842a683423a1c",
+    "source": "68e86142104732705b328d71abfa6fdf9ba2c795",
+    "starts": 4,
+    "stdout": "4a07ce5151eed6c5b0660e690b51e4483e0e01cfc057fbc9617f6869bc655ab9",
+    "test": "av2_native_paths"
+  },
+  "forecast": {
+    "current": "FAIL",
+    "expected_changes": 8,
+    "historical": "PASS",
+    "matched": 8,
+    "unchanged": 26,
+    "unexpected": 2
+  },
+  "mechanism": {
+    "differences": [
+      [
+        {
+          "action": "found_city",
+          "differences": [
+            [
+              [
+                "id"
+              ],
+              1048576,
+              5
+            ]
+          ],
+          "match": false,
+          "other_changes": [],
+          "seat": 0,
+          "status": null,
+          "turn": 2,
+          "unit_check": null,
+          "units": [
+            [
+              [
+                2,
+                100
+              ]
+            ],
+            [
+              [
+                2,
+                100
+              ]
+            ]
+          ],
+          "vectors": {
+            "adjustment": [
+              null,
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 0.0,
+                "gold": 0.0,
+                "production": 1.0,
+                "science": 0.0
+              }
+            ],
+            "model": [
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              },
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              }
+            ],
+            "total": [
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              },
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 6.0,
+                "science": 2.5
+              }
+            ]
+          }
+        },
+        {
+          "action": "move",
+          "differences": [
+            [
+              [
+                "id"
+              ],
+              1048576,
+              5
+            ]
+          ],
+          "match": false,
+          "other_changes": [],
+          "seat": 0,
+          "status": null,
+          "turn": 2,
+          "unit_check": null,
+          "units": [
+            [
+              [
+                2,
+                100
+              ]
+            ],
+            [
+              [
+                2,
+                100
+              ]
+            ]
+          ],
+          "vectors": {
+            "adjustment": [
+              null,
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 0.0,
+                "gold": 0.0,
+                "production": 1.0,
+                "science": 0.0
+              }
+            ],
+            "model": [
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              },
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              }
+            ],
+            "total": [
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              },
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 6.0,
+                "science": 2.5
+              }
+            ]
+          }
+        },
+        {
+          "action": "end_turn",
+          "differences": [
+            [
+              [
+                "id"
+              ],
+              1048576,
+              5
+            ]
+          ],
+          "match": false,
+          "other_changes": [],
+          "seat": 0,
+          "status": "city_changed",
+          "turn": 2,
+          "unit_check": null,
+          "units": [
+            [
+              [
+                2,
+                100
+              ]
+            ],
+            [
+              [
+                2,
+                100
+              ]
+            ]
+          ],
+          "vectors": {
+            "adjustment": [
+              null,
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 0.0,
+                "gold": 0.0,
+                "production": 1.0,
+                "science": 0.0
+              }
+            ],
+            "model": [
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              },
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              }
+            ],
+            "total": [
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              },
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 6.0,
+                "science": 2.5
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "action": "found_city",
+          "differences": [
+            [
+              [
+                "id"
+              ],
+              1048576,
+              5
+            ]
+          ],
+          "match": false,
+          "other_changes": [],
+          "seat": 1,
+          "status": null,
+          "turn": 1,
+          "unit_check": null,
+          "units": [
+            [
+              [
+                4,
+                100
+              ]
+            ],
+            [
+              [
+                4,
+                100
+              ]
+            ]
+          ],
+          "vectors": {
+            "adjustment": [
+              null,
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 0.0,
+                "gold": 0.0,
+                "production": 1.0,
+                "science": 0.0
+              }
+            ],
+            "model": [
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              },
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              }
+            ],
+            "total": [
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              },
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 6.0,
+                "science": 2.5
+              }
+            ]
+          }
+        },
+        {
+          "action": "move",
+          "differences": [
+            [
+              [
+                "id"
+              ],
+              1048576,
+              5
+            ]
+          ],
+          "match": false,
+          "other_changes": [],
+          "seat": 1,
+          "status": null,
+          "turn": 1,
+          "unit_check": null,
+          "units": [
+            [
+              [
+                4,
+                100
+              ]
+            ],
+            [
+              [
+                4,
+                100
+              ]
+            ]
+          ],
+          "vectors": {
+            "adjustment": [
+              null,
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 0.0,
+                "gold": 0.0,
+                "production": 1.0,
+                "science": 0.0
+              }
+            ],
+            "model": [
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              },
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              }
+            ],
+            "total": [
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              },
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 6.0,
+                "science": 2.5
+              }
+            ]
+          }
+        },
+        {
+          "action": "end_turn",
+          "differences": [
+            [
+              [
+                "id"
+              ],
+              1048576,
+              5
+            ]
+          ],
+          "match": false,
+          "other_changes": [],
+          "seat": 1,
+          "status": "city_changed",
+          "turn": 1,
+          "unit_check": "unit_changed",
+          "units": [
+            [
+              [
+                4,
+                50
+              ]
+            ],
+            [
+              [
+                4,
+                70
+              ]
+            ]
+          ],
+          "vectors": {
+            "adjustment": [
+              null,
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 0.0,
+                "gold": 0.0,
+                "production": 1.0,
+                "science": 0.0
+              }
+            ],
+            "model": [
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              },
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              }
+            ],
+            "total": [
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 5.0,
+                "science": 2.5
+              },
+              {
+                "culture": 3.3,
+                "faith": 0.0,
+                "food": 4.0,
+                "gold": 5.0,
+                "production": 6.0,
+                "science": 2.5
+              }
+            ]
+          }
+        }
+      ]
+    ],
+    "events": 48,
+    "ledger": "28e213ed122b47e55022f19af3641f0f0f2900139b400f39bdd0ea1a052c9280",
+    "sha256": "eccf4e96899e9da8b15a6104dc7f07f3ed16b7f69b2b4bda7a68c43adfa49898",
+    "starts": 4
+  },
+  "native": {
+    "joined": 36,
+    "paths": 4,
+    "states_per_path": 8
+  },
+  "promotion": "HOLD",
+  "reference": {
+    "release": {
+      "binary": "fe4692936296de7c1178c9d2619029f0692579692cb2c29b8f96c51e9e1bb7e3",
+      "dispatcher": 72,
+      "events": 890,
+      "historical_review_deltas": 29,
+      "ledger": "3ddac04660846f684306504727583d3f2c0d363edb3be962ebfbb0b27041e90e",
+      "output": "52944e5a234545640a8f9e670dfc453dc3f01a101e4e6b6ac3338baa1699cbd3",
+      "receipt": "a6002bc9f0431824322f376a807e13f7f8263e89a9a008726d2e7fc2bb873d08",
+      "resume": 0,
+      "tests": 22
+    },
+    "revision": "3ce0f68c93cafc6256fff068dbda76184e8cc1ff"
+  },
+  "release": {
+    "binary": "654af7596c6202ce11738a31040d650cb0edea674abc454204ff8b2d741e5ec4",
+    "dispatcher": 72,
+    "events": 890,
+    "historical_review_deltas": 30,
+    "ledger": "3ddac04660846f684306504727583d3f2c0d363edb3be962ebfbb0b27041e90e",
+    "output": "aeece7d9bca81eb7751c49b2f74bb1c9c59aafb1e8a6d9df94974809b9a74e2e",
+    "receipt": "730ce69c308854ab0cb7ef6bf2d222c7e1e9f660b5d4707f381a72c1cc81fd6b",
+    "resume": 0,
+    "tests": 22
+  },
+  "revision": "68e86142104732705b328d71abfa6fdf9ba2c795",
+  "scope": "engineering",
+  "simulator": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "starts": 98,
+  "statuses": {
+    "advanced": 49,
+    "applied": 34,
+    "arrival": 29,
+    "cancelled": 91,
+    "city_changed": 2,
+    "closing_player_changed": 15,
+    "exact": 237,
+    "prevented": 6,
+    "production_opened": 8,
+    "reversal": 6,
+    "sighting": 6,
+    "synthetic": 14
+  }
+}
