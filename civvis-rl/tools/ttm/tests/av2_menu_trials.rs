@@ -2,6 +2,9 @@
 //! The treatment templates identify controls only. No screen maps are used.
 #![cfg(feature = "v2-lab")]
 
+#[path = "support/av2_fixture_clock.rs"]
+mod av2_fixture_clock;
+
 use civvis_env::config::SeatKind::Basic;
 use civvis_ttm::lab::interventions::paired;
 use civvis_ttm::lab::protocol::{CaseKey, DecisionSample, Event, OutcomeRow, Study, OUTCOME};
@@ -114,6 +117,8 @@ fn both_seats_share_a_native_trace_across_legacy_full_and_observed_menus() {
         );
         let events = trace.events;
         let (n, player) = events.split_at(7);
+        av2_fixture_clock::check(n, &outcome.native_detail);
+        av2_fixture_clock::check(player, &outcome.ttm_detail);
         assert!(n[..6].iter().all(|e| e["status"] == "ai_batch"));
         assert_eq!(n[6]["status"], "terminal");
         assert_eq!(n[6]["end_cause"], "turn_cap");

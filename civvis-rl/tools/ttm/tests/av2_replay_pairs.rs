@@ -2,6 +2,9 @@
 //! distinct RandomAI streams. No Screen1 map or learner sample is used.
 #![cfg(feature = "v2-lab")]
 
+#[path = "support/av2_fixture_clock.rs"]
+mod av2_fixture_clock;
+
 use civvis_env::config::SeatKind::{self, Basic, Random};
 use civvis_ttm::lab::interventions::{episode::paired_fixture, paired};
 use civvis_ttm::lab::protocol::{CaseKey, DecisionSample, Event, OutcomeRow, Study, OUTCOME};
@@ -150,6 +153,8 @@ fn pair_real_native_and_replay_on_each_opponent_stream() {
         let events = trace.events;
         assert_eq!(events.len(), 14);
         let (native, replay) = events.split_at(7);
+        av2_fixture_clock::check(native, &outcome.native_detail);
+        av2_fixture_clock::check(replay, &outcome.ttm_detail);
         for (arm, log) in [("N", native), ("U", replay)] {
             for (i, e) in log.iter().enumerate() {
                 assert_eq!(e["key"], json!(key));
@@ -163,18 +168,29 @@ fn pair_real_native_and_replay_on_each_opponent_stream() {
                 if i < 6 {
                     assert_eq!(e["seat"], i % 2);
                     assert!(e["end_cause"].is_null());
+                    let resources = e["resources"].as_array().unwrap();
                     if arm == "U" && key.seat == i % 2 {
                         assert_eq!(e["status"], "replay_batch");
-                        let receipt = &e["resources"][0];
+                        assert_eq!(resources.len(), 2);
+                        let receipt = &resources[0];
                         assert_eq!(receipt["field"], "replay");
+                        let batch = &receipt["after"];
+                        let ended = batch["requests"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .flat_map(|r| r["attempts"].as_array().unwrap())
+                            .rfind(|a| a["error"].is_null())
+                            .is_some_and(|a| a["action"]["type"] == "end_turn");
+                        assert_eq!(batch["fallback"], !ended);
                         for edge in ["before", "after"] {
                             for field in ["game", "log", "visible"] {
-                                assert_eq!(e[edge][field], receipt["after"][edge][field]);
+                                assert_eq!(e[edge][field], batch[edge][field]);
                             }
                         }
                     } else {
                         assert_eq!(e["status"], "ai_batch");
-                        assert_eq!(e["resources"], json!([]));
+                        assert_eq!(resources.len(), 1);
                     }
                 } else {
                     assert_eq!(e["end_cause"], "turn_cap");

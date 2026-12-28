@@ -1,6 +1,9 @@
 //! The normal tests use synthetic roles and stop before any Game exists.
 #![cfg(feature = "v2-lab")]
 
+#[path = "support/av2_fixture_clock.rs"]
+mod av2_fixture_clock;
+
 use std::io::{self, Write};
 
 use civvis_env::config::SeatKind::{Basic, Random};
@@ -266,6 +269,8 @@ fn engineering_native_controls() -> Result<()> {
         assert_eq!(row["native_detail"]["turns"], 3);
         let events = row["events"].as_array().unwrap();
         assert_eq!(events.len(), 7);
+        let detail = serde_json::from_value(row["native_detail"].clone())?;
+        av2_fixture_clock::check(events, &detail);
         for (j, e) in events.iter().enumerate() {
             assert_eq!(e["key"], row["key"]);
             assert_eq!(e["arm"], "N");
