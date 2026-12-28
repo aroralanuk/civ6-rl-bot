@@ -91,6 +91,7 @@ fn one_appended_offer_closes_the_scripted_gap() {
                 // This copy never supplies orders to either Env.
                 let mut copy = original.game().clone();
                 copy.apply(seat, &buy).unwrap();
+                let balances = choice::balances(&original);
                 let mut runs = choice::paired(&original, &stock_status, &expanded, &one_status);
                 assert_eq!(runs.len(), 14);
                 let (at, paid_status) = super::order_status(&mut expanded, &buy);
@@ -102,7 +103,9 @@ fn one_appended_offer_closes_the_scripted_gap() {
                 let deploy: Action = serde_json::from_value(w[branch]["deploy"].clone()).unwrap();
                 runs.extend(choice::phase("paid", &expanded, &paid_status));
                 assert_eq!(runs.len(), 21);
-                choices.push(json!({"branch":branch, "trials":runs, "reason":null}));
+                choices.push(
+                    json!({"branch":branch, "trials":runs, "reason":null,"balances":balances}),
+                );
                 // Check the two broken dependencies *after* observing a paid
                 // birth. Neither attribution nor the control's clone advises
                 // the script. Use successful log positions as local step IDs.
@@ -123,7 +126,8 @@ fn one_appended_offer_closes_the_scripted_gap() {
             assert_eq!(result["result"], "terrain");
             for branch in ["blocked", "open"] {
                 trials.push(json!({"branch":branch, "setup":[], "trial":null}));
-                choices.push(json!({"branch":branch, "trials":[], "reason":"terrain"}));
+                choices
+                    .push(json!({"branch":branch, "trials":[], "reason":"terrain","balances":[]}));
             }
         }
         assert_eq!(trials.len(), 2);

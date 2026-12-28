@@ -1,0 +1,206 @@
+//! Start a fresh teacher at a pending decision. Only the audit code sees
+//! these traces and the separate hypothetical treasury projections.
+use super::{matched, Action, Env, Fingerprint};
+use civvis::ai::{AdvancedAi, Ai};
+use civvis::game::Game;
+use civvis_env::env::Status;
+use civvis_env::trace::{Attempt, Event, Source};
+use civvis_ttm::lab::executor::{Settings, Teacher};
+use civvis_ttm::lab::observed::{self, View};
+use civvis_ttm::lab::protocol::digest;
+use serde_json::{json, Value};
+
+fn state(game: &Game, seat: usize) -> Value {
+    let board = Fingerprint::of(game, seat);
+    let view = View::observe(game, seat);
+    let public = view.game();
+    let units: Vec<_> = public
+        .player_unit_ids(seat)
+        .into_iter()
+        .map(|id| {
+            let u = &public.units[&id];
+            json!({"id": id, "kind": u.kind, "owner": u.owner, "formation": u.formation,
+            "pos": u.pos, "moves": u.moves_left, "linked_to": u.linked_to})
+        })
+        .collect();
+    let mut cities = json!({});
+    for id in public.player_city_ids(seat) {
+        let c = &public.cities[&id];
+        cities[id.to_string()] = json!([c.owner, c.captured_from]);
+    }
+    json!({"game": format!("{:016x}",board.game), "log":format!("{:016x}",board.log),
+        "length":board.log_len, "view":view.digest(), "turn":game.turn, "current":game.current,
+        "gold":public.players[seat].gold, "faith":public.players[seat].faith,
+        "units":units, "cities":cities})
+}
+
+fn observe(view: &View) -> Value {
+    let mut ai = AdvancedAi::new();
+    ai.set_fog_honest(true);
+    let first = observed::plan(&mut ai, view);
+    let requests: Vec<_> = first
+        .requests
+        .iter()
+        .map(|r| json!({"target": r.target, "action": r.action}))
+        .collect();
+    let strategy = ai.plan_report().map(|p| {
+        json!({"strategy":p.strategy,
+         "victory_target":p.victory_target, "threatened_city":p.threatened_city,
+         "rush":p.rush, "assessed_turn":p.assessed_turn})
+    });
+    json!({"requests":requests, "overflow":first.overflow, "strategy":strategy,
+           "view":view.digest(), "gold":view.game().players[view.seat()].gold})
+}
+
+// One changing input, no edits to an Env, and no application to a real game.
+pub(super) fn balances(source: &Env) -> Vec<Value> {
+    let seat = source.decision().unwrap().seat;
+    let original = View::observe(source.game(), seat);
+    let starting = original.game().players[seat].gold;
+    assert_eq!(starting, 80.);
+    let public = digest(original.game()).unwrap();
+    let mut rows = vec![];
+    for bank in [
+        80, 129, 130, 179, 180, 204, 205, 279, 280, 379, 380, 404, 405, 454, 455, 800,
+    ] {
+        let mut board = source.game().clone();
+        board.players[seat].gold = f64::from(bank);
+        let view = View::observe(&board, seat);
+        let mut normal = view.game().clone();
+        normal.players[seat].gold = starting;
+        assert_eq!(digest(&normal).unwrap(), public);
+        rows.push(observe(&view));
+    }
+    assert_eq!(rows[0], observe(&original));
+    rows
+}
+
+fn receipt(a: &Attempt) -> Value {
+    let mut log = a.after.log.since(a.before.log.len());
+    if a.error.is_none() {
+        assert_eq!(log.next(), Some((a.seat, &a.action)));
+    }
+    assert!(log.next().is_none());
+    json!({"action":a.action, "refused":a.error.is_some(),
+           "before":state(&a.before,a.seat), "after":state(&a.after,a.seat)})
+}
+
+fn run(source: &Env, pending: &Status, variant: &str, settings: Settings) -> Value {
+    let mut env = source.fork();
+    let mut status = pending.clone();
+    let seat = status.seat.unwrap();
+    let turn = env.game().turn;
+    let mut teacher = Teacher::new(seat, true, settings).unwrap();
+    let mut menu = env.candidates().to_vec();
+    let mut steps = vec![];
+    let mut automatic = vec![];
+    let report = teacher
+        .play_turn(&mut env, &mut status, |selection, events| {
+            let Some(Event::Attempt(a)) = events.first() else {
+                panic!("missing attempt")
+            };
+            assert_eq!((a.seat, a.before.turn), (seat, turn));
+            assert_eq!(selection.prefix_len, menu.len());
+            assert_eq!(menu[selection.index], a.action);
+            assert!(matches!(a.source, Source::Learner { index, menu_len }
+            if index == selection.index && menu_len == menu.len()));
+            let mut step = receipt(a);
+            step["selection"] = json!(selection);
+            step["menu"] = json!(menu);
+            steps.push(step);
+            // Keep only the immediate teacher actions. In particular do not
+            // attribute later opponent orders or next-turn movement to this plan.
+            for event in &events[1..] {
+                let Event::Attempt(next) = event else { break };
+                if next.seat != seat || next.before.turn != turn {
+                    break;
+                }
+                assert!(matches!(next.source, Source::AutoSingle));
+                assert_eq!(next.action, Action::EndTurn);
+                assert!(next.error.is_none());
+                automatic.push(receipt(next));
+            }
+            let Some(Event::Advance { offer, .. }) = events.last() else {
+                panic!("missing advance")
+            };
+            menu = offer.as_ref().map(|o| o.menu.clone()).unwrap_or_default();
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(report.attempts.len(), steps.len());
+    assert!(!steps.is_empty() && automatic.len() <= 1);
+    assert!(report.plans >= 1 && report.plans <= 1 + u64::from(settings.extra));
+    for (attempt, step) in report.attempts.iter().zip(&steps) {
+        assert_eq!(json!(attempt.action), step["action"]);
+        assert_eq!(json!(attempt.selection), step["selection"]);
+        assert_eq!(attempt.refused, step["refused"]);
+    }
+    let mut report = json!(report);
+    for field in ["planning_ns", "replan_ns", "wall_ns"] {
+        report.as_object_mut().unwrap().remove(field).unwrap();
+    }
+    json!({"variant":variant,"steps":steps,"automatic":automatic,"report":report})
+}
+
+fn initial(run: &Value) -> Vec<&Value> {
+    run["report"]["ledger"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["plan"] == 1 && e["status"] != "synthetic")
+        .map(|e| &e["action"])
+        .collect()
+}
+
+pub(super) fn phase(name: &str, source: &Env, status: &Status) -> Vec<Value> {
+    let origin = state(source.game(), status.seat.unwrap());
+    let control = observe(&View::observe(source.game(), status.seat.unwrap()));
+    let mut runs = vec![];
+    for (variant, settings) in [
+        ("L", Settings::legacy()),
+        ("R0", Settings::corrected(0)),
+        ("R1", Settings::corrected(1)),
+        ("R2", Settings::corrected(2)),
+        ("V0", Settings::observed(0)),
+        ("V1", Settings::observed(1)),
+        ("V2", Settings::observed(2)),
+    ] {
+        let mut row = run(source, status, variant, settings);
+        assert_eq!(row["steps"][0]["before"], origin);
+        assert_eq!(row["steps"][0]["menu"], json!(source.candidates()));
+        if variant.starts_with('V') {
+            assert_eq!(
+                initial(&row),
+                control["requests"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|r| &r["action"])
+                    .collect::<Vec<_>>()
+            );
+        }
+        row["phase"] = json!(name);
+        runs.push(row);
+    }
+    assert_eq!(state(source.game(), status.seat.unwrap()), origin);
+    runs[4]["observed"] = control;
+    runs
+}
+
+pub(super) fn paired(
+    stock: &Env,
+    stock_status: &Status,
+    one: &Env,
+    one_status: &Status,
+) -> Vec<Value> {
+    matched(stock, one);
+    let mut runs = phase("stock", stock, stock_status);
+    let added = phase("one", one, one_status);
+    for (a, b) in runs.iter().zip(&added) {
+        assert_eq!(initial(a), initial(b));
+        assert_eq!(a["steps"][0]["before"], b["steps"][0]["before"]);
+    }
+    assert_eq!(runs[4]["observed"], added[4]["observed"]);
+    runs.extend(added);
+    runs
+}
