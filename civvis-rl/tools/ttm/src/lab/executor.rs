@@ -1513,6 +1513,7 @@ pub(super) fn emit_native(
         event.seat = t.seat;
         event.source = Source::AiLog;
         event.status = "ai_batch".into();
+        append_seat_clock(&mut event, t.seat_clock.as_ref())?;
         sink.event(&event)?;
     }
     // The turn-limit finalizer can change the game without another log entry.
@@ -1803,6 +1804,22 @@ pub(super) fn boundary(
         status: "boundary".into(),
         end_cause: None,
     }
+}
+
+/// Called last on playing events only. Even a refused attempt has two endpoints.
+pub(super) fn append_seat_clock(
+    event: &mut Event,
+    clock: Option<&[native::SeatClock; 2]>,
+) -> Result<()> {
+    if event.key.study == Study::Screen1 {
+        let [before, after] = clock.ok_or("missing Screen1 seat clock")?;
+        event.resources.push(Change {
+            field: "seat_clock".into(),
+            before: json!(before),
+            after: json!(after),
+        });
+    }
+    Ok(())
 }
 
 fn changes(event: &mut Event, a: &Game, b: &Game) {
@@ -2180,6 +2197,8 @@ impl<'a> Audit<'a> {
                 record.source = Source::AiLog;
                 record.status = "ai_batch".into();
             }
+            let clock = native::SeatClock::capture(self.key, a, b);
+            append_seat_clock(&mut record, clock.as_ref())?;
             self.emit(record)?;
         }
         Ok(())

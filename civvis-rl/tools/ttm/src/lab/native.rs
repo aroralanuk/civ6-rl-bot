@@ -235,6 +235,29 @@ impl std::fmt::Display for ReplayFailure {
 
 impl std::error::Error for ReplayFailure {}
 
+/// Audit only. Keep absolute CIVVIS seats (major 0, major 1, Free Cities)
+/// even when the teacher is seat 1. A batch can eliminate or revive a major.
+#[derive(Debug, serde::Serialize)]
+pub(super) struct SeatClock {
+    pub(super) turn: u32,
+    pub(super) seat: usize,
+    pub(super) alive: [bool; 3],
+    pub(super) finished: bool,
+}
+
+impl SeatClock {
+    pub(super) fn capture(key: &CaseKey, before: &Game, after: &Game) -> Option<[Self; 2]> {
+        (key.study == Study::Screen1).then(|| {
+            [before, after].map(|game| Self {
+                turn: game.turn,
+                seat: game.current,
+                alive: [0, 1, 2].map(|seat| game.players[seat].alive),
+                finished: game.is_finished(),
+            })
+        })
+    }
+}
+
 /// Log slices are [before.log_len, after_ai.log_len). A fallback, if any,
 /// is outside that slice and inside the judge's single batch. No claim
 /// about private attempts is possible, including on an empty slice.
@@ -245,6 +268,8 @@ pub struct Turn {
     pub before: Fingerprint,
     pub after_ai: Fingerprint,
     pub after: Fingerprint,
+    /// Bracket the whole batch, including fallback, before any turn-cap finalizer.
+    pub(super) seat_clock: Option<[SeatClock; 2]>,
     pub fallback: bool,
     /// Only for U teacher turns. Index by TurnState::orders. The length is
     /// the end sentinel, even for a terminal action without an EndTurn.
@@ -747,6 +772,7 @@ pub(super) fn simulate(case: &CaseKey, cfg: &EnvConfig, replay: bool) -> Result<
                 before: pre,
                 after_ai,
                 after,
+                seat_clock: SeatClock::capture(case, &before, &game),
                 fallback,
                 orders,
                 proposal,
@@ -882,6 +908,7 @@ fn traced_episode(
                         before: pre,
                         after_ai,
                         after,
+                        seat_clock: SeatClock::capture(case, &before, &game),
                         fallback,
                         orders: vec![],
                         proposal: None,

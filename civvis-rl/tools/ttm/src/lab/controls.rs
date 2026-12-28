@@ -515,12 +515,108 @@ mod tests {
                 before: fp.clone(),
                 after_ai: fp.clone(),
                 after: fp.clone(),
+                seat_clock: None,
                 fallback: false,
                 orders: vec![],
                 proposal: None,
             }],
             terminal: fp,
         }
+    }
+
+    #[test]
+    fn screen1_native_clock_keeps_absolute_seats_and_stops_before_finalization() {
+        use crate::lab::{executor, native::SeatClock, protocol::DecisionSample};
+
+        #[derive(Default)]
+        struct Trace(Vec<serde_json::Value>);
+        impl TraceSink for Trace {
+            fn event(&mut self, event: &Event) -> Result<()> {
+                self.0.push(json!(event));
+                Ok(())
+            }
+            fn sample(&mut self, _: &DecisionSample) -> Result<()> {
+                panic!("unexpected learner sample")
+            }
+        }
+
+        let mut n = episode("N");
+        n.key.seat = 1;
+        n.key.study = Study::Screen1;
+        // Free Cities can eliminate or liberate major 0 on its last batch.
+        for (before, after, next) in [
+            ([true; 3], [false, true, true], 1),
+            ([false, true, true], [true; 3], 0),
+        ] {
+            let batch = &mut n.turns[0];
+            batch.turn = 3;
+            batch.seat = 2;
+            batch.fallback = true;
+            batch.seat_clock = Some([
+                SeatClock {
+                    turn: 3,
+                    seat: 2,
+                    alive: before,
+                    finished: false,
+                },
+                SeatClock {
+                    turn: 4,
+                    seat: next,
+                    alive: after,
+                    finished: false,
+                },
+            ]);
+            let mut trace = Trace::default();
+            executor::emit_native(&n.key, &n, &mut trace).unwrap();
+            assert_eq!(trace.0.len(), 2);
+            assert_eq!(trace.0[0]["status"], "ai_batch");
+            assert_eq!(
+                trace.0[0]["resources"],
+                json!([{
+                    "field": "seat_clock",
+                    "before": {"turn": 3, "seat": 2, "alive": before, "finished": false},
+                    "after": {"turn": 4, "seat": next, "alive": after, "finished": false}
+                }])
+            );
+            assert_eq!(trace.0[1]["status"], "terminal");
+            assert_eq!(trace.0[1]["resources"], json!([]));
+        }
+
+        n.key.study = Study::Engineering;
+        let mut trace = Trace::default();
+        executor::emit_native(&n.key, &n, &mut trace).unwrap();
+        assert!(trace.0.iter().all(|e| e["resources"] == json!([])));
+    }
+
+    #[test]
+    fn screen1_refusal_keeps_a_clock_after_existing_resources() {
+        use crate::lab::{executor, native::SeatClock};
+
+        let mut key = episode("N").key;
+        key.study = Study::Screen1;
+        let mut event = Event::example(key);
+        event.source = Source::LearnerAttempt;
+        event.status = "refused".into();
+        event.refused = Some(true);
+        event.resources.push(Change {
+            field: "offered_prefix".into(),
+            before: json!([]),
+            after: json!(null),
+        });
+        let state = || SeatClock {
+            turn: 1,
+            seat: 0,
+            alive: [true, true, false],
+            finished: false,
+        };
+        assert!(executor::append_seat_clock(&mut event, None).is_err());
+        executor::append_seat_clock(&mut event, Some(&[state(), state()])).unwrap();
+        assert_eq!(event.resources.len(), 2);
+        assert_eq!(event.resources[0].field, "offered_prefix");
+        let clock = &event.resources[1];
+        assert_eq!(clock.field, "seat_clock");
+        assert_eq!(clock.before, clock.after);
+        assert_eq!(clock.after["alive"], json!([true, true, false]));
     }
 
     #[test]

@@ -131,6 +131,7 @@ fn play(
             before: pre,
             after_ai,
             after,
+            seat_clock: native::SeatClock::capture(key, &before, &game),
             fallback,
             orders: vec![],
             proposal: played.as_ref().map(|p| p.proposal.clone()),
@@ -192,7 +193,7 @@ pub(super) fn replay_member(
     filter: ReplayFilter,
     sink: &mut dyn TraceSink,
 ) -> Result<Trial> {
-    use crate::lab::executor::{boundary, digests};
+    use crate::lab::executor::{append_seat_clock, boundary, digests};
     let mut sequence = 0;
     let trial = play(key, game, origin, filter, |turn, played| {
         let mut event = boundary(
@@ -216,6 +217,7 @@ pub(super) fn replay_member(
             event.source = Source::AiLog;
             event.status = "ai_batch".into();
         }
+        append_seat_clock(&mut event, turn.seat_clock.as_ref())?;
         sink.event(&event)?;
         sequence += 1;
         Ok(())
