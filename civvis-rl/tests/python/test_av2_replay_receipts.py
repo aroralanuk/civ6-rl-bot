@@ -246,3 +246,86 @@ def test_substitute_sites_are_charged_but_not_covered(panels, variants, fault):
         row["coverage"]["covered"]["produce"] = 1
     with pytest.raises(ValueError):
         check(row, variants)
+
+
+@pytest.fixture(scope="module")
+def pairs():
+    # The unmodified release log from the closed replay-pairs-3bc1c7e34421 bundle.
+    from hashlib import sha256
+    from scripts.av2.causes import decode
+
+    data = gzip.decompress((ROOT / "tests/fixtures/av2_replay_pairs.txt.gz").read_bytes())
+    assert sha256(data).hexdigest() == "ee198a687409d42f4061a45e6e52acd2fa948f15d9e6fc9f5ce34a604bb37912"
+    prefix = "av2_replay_pairs case "
+    return [decode(line[len(prefix):]) for line in data.decode().splitlines() if line.startswith(prefix)]
+
+
+def test_reconcile_the_two_independent_arms_and_random_streams(pairs, variants):
+    assert len(pairs) == 10 and sum(len(r["events"]) for r in pairs) == 140
+    assert {r["row"]["key"]["opp"] for r in pairs} == {"Random", "Basic"}
+    for pair in pairs:
+        row = pair["row"]
+        rr.validate_pair(row, variants[row["variant"]], pair["events"])
+
+
+@pytest.mark.parametrize("fault", [
+    "batch", "opponent", "duplicate_end", "missing_end", "unseen", "stale",
+    "altered_ledger", "seat", "issuer", "terminal_seat", "source", "terminal",
+    "intervention", "shorter", "judge", "notes", "key", "prior", "unknown",
+    "native_only", "replay_only", "refused", "phantom", "detached",
+])
+def test_reject_cross_arm_or_disconnected_evidence(pairs, variants, fault):
+    pair = deepcopy(pairs[0])
+    row, events = pair["row"], pair["events"]
+    n, u = events[:7], events[7:]
+    b = u[0]["resources"][0]["after"]
+    if fault == "batch":
+        b["after"]["visible"] = b["before"]["visible"]
+    elif fault == "opponent":
+        u[1]["after"] = u[1]["before"]
+    elif fault == "duplicate_end":
+        events.append(events[-1])
+    elif fault == "missing_end":
+        events.pop()
+    elif fault == "unseen":
+        u[0]["origin"] = "reconstructed"
+    elif fault == "stale":
+        u[0]["resources"][0]["before"] = b["before"]
+    elif fault == "altered_ledger":
+        b["history"]["orders"] += 1
+    elif fault == "seat":
+        n[1]["seat"] = 0
+    elif fault == "issuer":
+        u[1]["seat"] = 0
+    elif fault == "terminal_seat":
+        u[-1]["seat"] = 1
+    elif fault == "source":
+        u[2]["source"] = "boundary"
+    elif fault == "terminal":
+        u[-1]["after"]["log"] = u[0]["before"]["log"]
+    elif fault == "intervention":
+        u[1]["resources"] = u[0]["resources"]
+    elif fault == "shorter":
+        del events[0]
+    elif fault == "judge":
+        row["native_detail"]["counters"]["judge_batches"] -= 1
+    elif fault == "notes":
+        n[-1]["status"] = "notes_drift"
+    elif fault == "key":
+        u[-1]["key"]["replicate"] = 4
+    elif fault == "prior":
+        u[0]["before"] = n[1]["before"]
+    elif fault == "unknown":
+        u[0]["resources"].append(dict(field="invented", before=None, after=1))
+    elif fault == "native_only":
+        del events[7:]
+    elif fault == "replay_only":
+        del events[:7]
+    elif fault == "refused":
+        u[2]["refused"] = False
+    elif fault == "phantom":
+        n[-1]["after"]["game"] = n[0]["before"]["game"]
+    elif fault == "detached":
+        u[0]["resources"] = []
+    with pytest.raises(ValueError):
+        rr.validate_pair(row, variants["U"], events)

@@ -263,3 +263,72 @@ def validate(row, settings, batches):
         execution.summarize([row], settings)
     except (KeyError, TypeError, IndexError, AttributeError) as error:
         raise ValueError("malformed replay receipt") from error
+
+
+def _trace(row, events, arm, side, batches):
+    """Check all judge boundaries, including the finalizer after the last seat."""
+    key, detail = row["key"], row[side + "_detail"]
+    causes.check_events(key, arm, events)
+    counters = detail["counters"]
+    n = len(events) - 1
+    require(n > 0 and detail["id"] == arm and detail["end_cause"] in ("turn_cap", "finished")
+            and all(same(counters[f], n) for f in ("ai_turns", "judge_batches"))
+            and (detail["end_cause"] != "turn_cap" or n == 2 * key["max_turns"]),
+            "judge cadence differs from trace")
+    for i, event in enumerate(events):
+        end = i == n
+        issuer = key["seat"] if end else i % 2
+        proposed = not end and arm == "U" and issuer == key["seat"]
+        status, source = (("terminal", "boundary") if end else
+                          ("replay_batch", "proposal") if proposed else ("ai_batch", "ai_log"))
+        require(event["status"] == status and event["source"] == source and event["origin"] == "observed"
+                and same(event["seat"], issuer) and event["turn"] == (row[side]["turn"] if end else 1+i//2)
+                and event["end_cause"] == (detail["end_cause"] if end else None)
+                and all(event[k] is None for k in ("refused", "action", "error", "index", "plan",
+                                                   "parent", "frame", "full_rank"))
+                and all(event[k] == 0 for k in ("decision", "order_offset", "prefix_len"))
+                and all(event[k] == [] for k in ("units", "queues", "captures")), "invalid batch envelope")
+        require(not i or same(events[i-1]["after"], event["before"]), "detached batch")
+        if end:
+            require(event["after"]["log"] == event["before"]["log"], "finalizer appended orders")
+        if proposed:
+            [item] = event["resources"]
+            require(set(item) == {"field", "before", "after"} and item["field"] == "replay"
+                    and item["before"] is None, "invalid replay attachment")
+            b = item["after"]
+            for edge in ("before", "after"):
+                require(same(event[edge], {k: b[edge][k] for k in ("game", "visible", "log")}),
+                        "batch receipt does not match observed boundary")
+            batches.append(b)
+        else:
+            require(event["resources"] == [], "unexpected receipt outside a replay batch")
+
+
+def validate_pair(row, settings, events):
+    """Join N and U event streams to an authenticated row from episode::paired_fixture.
+
+    The caller checks the roster, observed constructors and run identity.
+    U is the only replay treatment expected to match every native effect.
+    """
+    try:
+        split = row["native_detail"]["counters"]["ai_turns"] + 1
+        native, replay = events[:split], events[split:]
+        batches = []
+        _trace(row, native, "N", "native", batches)
+        _trace(row, replay, "U", "ttm", batches)
+        require(same(native[0]["before"], replay[0]["before"]), "different initial positions")
+        validate(row, settings, batches)
+        if row["variant"] == "U":
+            require(same(row["native"], row["ttm"]) and len(native) == len(replay),
+                    "unrestricted outcomes disagree")
+            for n, u in zip(native, replay):
+                # Native AI notes can change the raw diagnostic view.
+                require(all(same(n["after"][k], u["after"][k]) for k in ("game", "log")),
+                        "unrestricted batch changed gameplay or log")
+            left, right = row["native_detail"], row["ttm_detail"]
+            require(all(same(left[k], right[k]) for k in ("snapshots", "alive", "turns", "growth",
+                        "spend", "end_cause", "military_provenance", "victory_type"))
+                    and all(same(left["counters"][k], right["counters"][k]) for k in OBSERVER),
+                    "unrestricted arm measurements differ")
+    except (KeyError, TypeError, IndexError, AttributeError) as error:
+        raise ValueError("malformed paired replay") from error
