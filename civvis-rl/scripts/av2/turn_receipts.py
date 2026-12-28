@@ -4,8 +4,108 @@ The caller owns the treatment, custody and terminal checks. AI batches expose no
 individual attempts. Only indexed Env steps have corresponding Report.attempts.
 """
 from collections import Counter
+import re
 
-from .causes import fields, require, same, uint
+from .causes import check_events, fields, require, same, uint
+
+
+def _stamp(value):
+    return (isinstance(value, dict) and value.keys() == {"game", "log", "visible"}
+            and all(isinstance(v, str) for v in value.values())
+            and all(re.fullmatch("fnv1a64:[0-9a-f]{16}", value[k]) for k in ("game", "log"))
+            and re.fullmatch("[0-9a-f]{64}", value["visible"]) is not None)
+
+
+def validate_path(row, events):
+    """Join a checked N prefix to the physical Env path, including automation.
+
+    An executor report describes the turn just played. It is emitted at the
+    next pending decision, which can follow an opponent batch or even the
+    terminal advance. The report itself makes no state transition.
+    """
+    try:
+        _path(row, events)
+    except (KeyError, TypeError, IndexError, AttributeError) as error:
+        raise ValueError("malformed executor path") from error
+
+
+def _path(row, events):
+    key, arm = row["key"], row["executor"]
+    seat = key["seat"]
+    batches = row["native_detail"]["counters"]["ai_turns"]
+    require(uint(batches) and batches > 0 and arm in ("L", "R", "V"), "missing control or executor")
+    split = batches + 1
+    native, played = events[:split], events[split:]
+    check_events(key, "N", native)
+    check_events(key, arm, played, executor_report=bool(row["coverage"]["turns"]))
+    previous = native[0]["before"]
+    choices = reports = orders = 0
+    issuer, turn = 0, 1
+    pending = None
+    prior = None
+    for event in played:
+        status, source = event["status"], event["source"]
+        before, after = event["before"], event["after"]
+        require(event["origin"] == "observed" and event["decision"] == choices
+                and (status == "terminal" or event["end_cause"] is None)
+                and _stamp(before) and _stamp(after), "invalid observation or decision clock")
+        # Env emits a self-pair AFTER finalization. Rescoring a draw can
+        # change the game and visible hashes, but must preserve the order log.
+        if status == "terminal":
+            cause = row["ttm_detail"]["end_cause"]
+            require(prior is not None and source == "boundary" and event["end_cause"] == cause
+                    and same(event["turn"], row["ttm"]["turn"]) and same(event["seat"], seat)
+                    and before == after and previous["log"] == before["log"]
+                    and ((cause == "turn_cap" and event["turn"] == turn == key["max_turns"] + 1)
+                         or (cause == "finished" and previous == before
+                             and event["turn"] in (turn, prior["turn"])))
+                    and event["plan"] is None and event["resources"] == [], "detached executor terminal")
+        else:
+            require(previous == before, "disconnected executor transition")
+        if status in ("terminal", "teacher_turn", "ai_batch"):
+            require(all(event[k] is None for k in ("index", "action", "error", "refused",
+                                                   "parent", "frame", "full_rank"))
+                    and event["prefix_len"] == event["order_offset"] == 0,
+                    "action attached to a non-choice boundary")
+        if status == "teacher_turn":
+            old, report = fields(event)["executor"]
+            require(source == "boundary" and same(event["seat"], seat) and pending is not None
+                    and pending == event["turn"] == report["turn"]
+                    and (issuer == seat and turn > pending or prior["status"] == "terminal")
+                    and same(event["plan"], report["plans"]) and old is None
+                    and before == after and len(event["resources"]) == 1, "detached teacher report")
+            pending = None
+            reports += 1
+        elif status == "ai_batch":
+            # Audit::observe folds AI fallback EndTurn into the AI batch.
+            require(source == "ai_log" and same(event["seat"], issuer) and issuer != seat
+                    and event["turn"] == turn and event["plan"] is None, "wrong AI issuer or turn")
+            turn += issuer
+            issuer = seat
+            orders = 0
+        elif status != "terminal":
+            require(same(event["seat"], seat) and issuer == seat and event["turn"] == turn
+                    and event["order_offset"] == orders and isinstance(event["action"], dict)
+                    and (before == after if event["refused"] else before["log"] != after["log"]),
+                    "foreign or mistimed order in executor path")
+            if event["index"] is not None:
+                require(source in ("learner_attempt", "fallback")
+                        and pending in (None, event["turn"]), "choice crossed an unreported turn")
+                pending = event["turn"]
+                choices += 1
+                orders += 1
+            else:
+                require(source == "automatic"
+                        and event["plan"] is event["parent"] is event["frame"] is event["full_rank"] is None
+                        and event["prefix_len"] == 0 and type(event["refused"]) is bool
+                        and event["refused"] == (event["error"] is not None)
+                        and status == ("refused" if event["refused"] else "applied"), "invalid automatic order")
+            if not event["refused"] and event["action"]["type"] == "end_turn":
+                turn += issuer
+                issuer = 1 - seat
+        previous, prior = after, event
+    require(pending is None and choices == row["coverage"]["decisions"]
+            and reports == row["coverage"]["turns"], "incomplete executor path")
 
 
 # Audit::report adds every numeric Report field except turn to the arm counters,

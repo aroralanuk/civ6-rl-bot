@@ -63,6 +63,7 @@ def _trial(case, seat, label, reference):
         require(iv.fingerprint(dict(row=dict(row, variant=iv.LEGACY), events=events)) == iv.fingerprint(reference),
                 "legacy M differs from the release")
     settings = iv.contrast_plan()["variants"][label]
+    turn_receipts.validate_path(row, events)
     decisions, reports = iv.transcript(case)
     execution.validate_reports(row, settings, reports)
     turn_receipts.validate(row, decisions, reports, settings)

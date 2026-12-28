@@ -847,6 +847,8 @@ def audited_cases(root):
     require(fingerprint([cases[k] for k in sorted(cases)]) == audit["report"]["gameplay_and_reports_sha256"],
             "executor evidence changed since audit")
     check_origins(cases)
+    for case in cases.values():
+        turn_receipts.validate_path(case["row"], case["events"])
     return cases
 
 
@@ -861,7 +863,7 @@ def engineering_execution(cases):
 def transcript(case):
     r = case["row"]
     ordered = [e for e in case["events"] if e["arm"] == r["executor"]]
-    causes.check_events(r["key"], r["executor"], ordered, executor_report=True)
+    causes.check_events(r["key"], r["executor"], ordered, executor_report=bool(r["coverage"]["turns"]))
     choices, reports, automatic = [], {}, []
     # Variant identity comes only from the audited outcome row. Retain it on
     # in-memory choices so later prefix and replan comparisons use the same K.

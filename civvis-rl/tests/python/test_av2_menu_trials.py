@@ -2,7 +2,119 @@
 import gzip
 from pathlib import Path
 
-from scripts.av2 import causes, interventions as iv, menu_trials
+import pytest
+
+from scripts.av2 import causes, interventions as iv, menu_trials, turn_receipts
+
+
+@pytest.mark.parametrize("damage", [
+    "reset", "predecessor", "order", "issuer", "ai_counter", "ai_turn", "ai_source",
+    "report_counter", "report_plan", "report_before", "report_after", "end_turn", "end_log",
+    "end_seat", "end_cause", "end_source", "end_not_observed", "extra_arm",
+])
+def test_menu_trials_reject_disconnected_trajectory_evidence(damage):
+    path = Path(__file__).resolve().parents[1] / "fixtures/av2_founding.jsonl.gz"
+    reference, case, _ = [causes.decode(line) for line in gzip.decompress(path.read_bytes()).splitlines()]
+    events = case["events"]
+    start, move, ai, report, end, last = (events[i] for i in (7, 10, 15, 16, 22, 23))
+    assert (ai["status"], report["status"], end["status"]) == ("ai_batch", "teacher_turn", "terminal")
+    if damage == "reset":
+        start["before"] = start["after"]
+    elif damage == "predecessor":
+        move["before"] = start["before"]
+    elif damage == "order":
+        events[8]["after"] = move["before"]
+    elif damage == "issuer":
+        ai["seat"] = 1
+    elif damage == "ai_counter":
+        ai["decision"] -= 1
+    elif damage == "ai_turn":
+        ai["turn"] = 1
+    elif damage == "ai_source":
+        ai["source"] = "proposal"
+    elif damage == "report_counter":
+        report["decision"] += 1
+    elif damage == "report_plan":
+        report["plan"] = 1
+    elif damage == "report_before":
+        report["before"] = start["before"]
+    elif damage == "report_after":
+        report["after"] = start["before"]
+    elif damage == "end_turn":
+        end["turn"] = 3
+    elif damage == "end_log":
+        for event in (end, last):
+            for side in ("before", "after"):
+                event[side]["log"] = start["after"]["log"]
+    elif damage == "end_seat":
+        end["seat"] = 0
+    elif damage == "end_cause":
+        end["end_cause"] = "finished"
+    elif damage == "end_source":
+        end["source"] = "ai_log"
+    elif damage == "end_not_observed":
+        end["origin"] = "reconstructed"
+    else:
+        events.append(dict(last, arm="N"))
+    with pytest.raises(ValueError):
+        menu_trials._trial(case, 1, case["row"]["variant"], reference)
+
+
+@pytest.mark.parametrize("damage", ["early_report", "ignore_end", "counter", "offset", "cap", "cause",
+                                   "plan", "noop", "role", "stamp", "shape", "report_choice"])
+def test_automatic_boundaries_cannot_replace_or_reorder_steps(damage):
+    path = Path(__file__).resolve().parents[1] / "fixtures/av2_founding_m.jsonl.gz"
+    with gzip.open(path) as stream:
+        case = causes.decode(next(stream))
+    events, row = case["events"], case["row"]
+    automatic, ai, report = events[11:14]
+    assert automatic["source"] == "automatic" and automatic["action"] == {"type": "end_turn"}
+    turn_receipts.validate_path(row, events)
+    if damage == "early_report":
+        events[12:14] = [report, ai]
+        report.update(sequence=5, before=ai["before"], after=ai["before"])
+        ai.update(sequence=6)
+    elif damage == "ignore_end":
+        automatic["action"] = {"type": "fortify", "unit": 1}
+    elif damage == "counter":
+        automatic["decision"] += 1
+    elif damage == "offset":
+        automatic["order_offset"] = 0
+    elif damage == "cap":
+        row["ttm"]["turn"] = events[-2]["turn"] = 3
+    elif damage == "cause":
+        automatic["end_cause"] = "turn_cap"
+    elif damage == "plan":
+        events[-2]["plan"] = 1
+    elif damage == "noop":
+        automatic["after"] = ai["before"] = automatic["before"]
+    elif damage == "role":
+        automatic["seat"] = 1
+    elif damage == "stamp":
+        automatic["after"]["log"] = ai["before"]["log"] = "fnv1a64:0"
+    elif damage == "shape":
+        del automatic["action"]
+    else:
+        report["refused"] = False
+    with pytest.raises(ValueError):
+        turn_receipts.validate_path(row, events)
+
+
+def test_terminal_before_first_decision_has_no_teacher_report():
+    path = Path(__file__).resolve().parents[1] / "fixtures/av2_founding.jsonl.gz"
+    with gzip.open(path) as stream:
+        case = causes.decode(next(stream))
+    events, row = case["events"], case["row"]
+    assert events[7]["status"] == "ai_batch" and events[7]["seat"] == 0
+    end = events[-2]
+    end.update(sequence=1, decision=0, turn=1, end_cause="finished",
+               before=events[7]["after"], after=events[7]["after"])
+    events[8:] = [end]
+    row["ttm"].update(turn=1, verdict=1, winner=0)
+    row["ttm_detail"].update(end_cause="finished", replans=0)
+    row["coverage"].update(turns=0, decisions=0)
+    turn_receipts.validate_path(row, events)
+    assert iv.transcript(case) == ([], {})
 
 
 def test_founding_refresh_changes_the_first_order_at_the_same_pending_menu():
@@ -63,6 +175,8 @@ def _capped_histories():
     assert iv.fingerprint([cases[k] for k in controls]) == (
         "58f46ffacab028f4fda7112ccb80fdc27d8d6b80dc57875f7828a964ebf20c31")
     iv.check_origins(cases)
+    for case in (*cases.values(), *previous.values()):
+        turn_receipts.validate_path(case["row"], case["events"])
     return cases, previous, forecast
 
 
