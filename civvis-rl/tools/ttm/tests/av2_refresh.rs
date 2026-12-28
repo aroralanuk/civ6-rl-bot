@@ -5,7 +5,7 @@
 
 use std::io::{self, Write};
 
-use civvis_ttm::lab::executor::{refresh_fixture, RefreshSplit, REFRESH_SPLITS};
+use civvis_ttm::lab::executor::{refresh_fixture, RefreshSplit, Settings, REFRESH_SPLITS};
 use civvis_ttm::lab::protocol::{DecisionSample, Event};
 use civvis_ttm::lab::runner::TraceSink;
 use civvis_ttm::lab::Result;
@@ -135,7 +135,16 @@ fn verify(split: RefreshSplit, old: &History, new: &History, anchor: &Value) {
     assert_eq!(guard["decision"], decision);
     assert_eq!(guard["plan"], last);
     assert_eq!(guard["city"], anchor["city"]);
+    assert_eq!(guard["owner"], seat);
     assert_eq!(guard["queue"], json!([]));
+    let offset = guard["offset"].as_u64().unwrap() as usize;
+    assert_eq!(guard["proposal"][offset]["action"], guard["menu"][0]);
+    assert!(old.run["refreshed"].is_null());
+    let refreshed = &new.run["refreshed"];
+    assert_eq!(refreshed["plan"], last + 1);
+    for field in ["turn", "decision", "view", "menu"] {
+        assert_eq!(guard[field], refreshed[field], "{field}");
+    }
 
     let until = |h: &History| {
         h.events
@@ -146,11 +155,18 @@ fn verify(split: RefreshSplit, old: &History, new: &History, anchor: &Value) {
     assert_eq!(old.events[..until(old)], new.events[..until(new)]);
     let prior = |h: &History| h.reports.iter().position(|r| r["turn"] == turn).unwrap();
     assert_eq!(old.reports[..prior(old)], new.reports[..prior(new)]);
+    assert_eq!(
+        old.choices()[d]["order_offset"],
+        new.choices()[d]["order_offset"]
+    );
 
     for (h, treatment) in [(old, false), (new, true)] {
         let choices = h.choices();
         assert_eq!(h.run["key"]["seed"], seed);
         assert_eq!(h.run["key"]["seat"], seat);
+        assert_eq!(h.run["key"]["study"], "engineering");
+        assert_eq!(h.run["key"]["max_turns"], 3);
+        assert_eq!(h.run["settings"], json!(Settings::observed(budget)));
         assert_eq!(h.run["variant"], format!("M-V-{budget}-checkpoint"));
         assert_eq!(h.run["coverage"]["decisions"], choices.len());
         let terminal = h.terminal.as_ref().unwrap();
@@ -213,6 +229,13 @@ fn verify(split: RefreshSplit, old: &History, new: &History, anchor: &Value) {
         assert_eq!(end["action"], choice["menu"][0]);
         if treatment {
             assert_eq!(end["status"], "production_opened");
+            if choice["source"] == "learner_attempt" {
+                let i = choice["parent"].as_u64().unwrap() as usize;
+                assert_eq!(refreshed["proposal"][i]["action"], choice["action"]);
+            } else {
+                assert_eq!(choice["source"], "fallback");
+                assert_eq!(choice["index"], 0);
+            }
         } else {
             assert_eq!(end["status"], anchor["v_status"]);
             assert_eq!(choice["source"], "learner_attempt");
@@ -232,8 +255,7 @@ fn preserved_prefix_production_refresh() -> Result<()> {
     ))?;
     let anchors = archive["planners"]["splits"].as_array().unwrap();
     assert_eq!(anchors.len(), REFRESH_SPLITS.len());
-    let mut pairs = Vec::new();
-    for split @ (seed, seat, budget, turn, decision) in REFRESH_SPLITS {
+    let schedule = REFRESH_SPLITS.map(|split @ (seed, seat, budget, turn, decision)| {
         let anchor = anchors
             .iter()
             .find(|a| {
@@ -243,7 +265,11 @@ fn preserved_prefix_production_refresh() -> Result<()> {
                     && a["turn"] == turn
                     && a["decision"] == decision
             })
-            .ok_or("not an archived split")?;
+            .expect("not an archived split");
+        (split, anchor)
+    });
+    let mut pairs = Vec::new();
+    for (split @ (seed, seat, budget, turn, decision), anchor) in schedule {
         let original = History::collect(split, false)?;
         let refresh = History::collect(split, true)?;
         let a = original.choices();

@@ -299,6 +299,16 @@ impl Teacher {
         status: &mut Status,
         observe: impl FnMut(&Selection, &[trace::Event]) -> Result<()>,
     ) -> Result<Report> {
+        self.play_turn_inner(env, status, None, observe)
+    }
+
+    fn play_turn_inner(
+        &mut self,
+        env: &mut Env,
+        status: &mut Status,
+        probe: Option<&mut RefreshProbe>,
+        observe: impl FnMut(&Selection, &[trace::Event]) -> Result<()>,
+    ) -> Result<Report> {
         let _watchdog = worker_watchdog(self.watchdog)?;
         let pending = Offer::read(env, status);
         env.set_trace(true);
@@ -310,8 +320,8 @@ impl Teacher {
             observe,
         };
         match self.settings.mode {
-            Mode::V => self.observed_turn(&mut table, observed::plan),
-            mode => self.drive(&mut table, |t, ai, view| {
+            Mode::V => self.drive_observed(&mut table, probe, observed::plan),
+            mode => self.drive(&mut table, None, |t, ai, view| {
                 native_proposal(t.env.game(), view.seat, ai, mode)
             }),
         }
@@ -322,12 +332,21 @@ impl Teacher {
     pub fn observed_turn<T: Table>(
         &mut self,
         table: &mut T,
+        planner: impl FnMut(&mut AdvancedAi, &View) -> Frame,
+    ) -> Result<Report> {
+        self.drive_observed(table, None, planner)
+    }
+
+    fn drive_observed<T: Table>(
+        &mut self,
+        table: &mut T,
+        probe: Option<&mut RefreshProbe>,
         mut planner: impl FnMut(&mut AdvancedAi, &View) -> Frame,
     ) -> Result<Report> {
         if self.settings.mode != Mode::V {
             return Err("observed proposal requires V".into());
         }
-        self.drive(table, |_, ai, view| Proposal {
+        self.drive(table, probe, |_, ai, view| Proposal {
             frame: planner(ai, view),
             native: None,
             refreshes: 0,
@@ -337,6 +356,7 @@ impl Teacher {
     fn drive<T: Table>(
         &mut self,
         table: &mut T,
+        probe: Option<&mut RefreshProbe>,
         mut propose: impl FnMut(&T, &mut AdvancedAi, &View) -> Proposal,
     ) -> Result<Report> {
         let start = Instant::now();
@@ -353,6 +373,8 @@ impl Teacher {
         let mut run = Turn {
             teacher: self,
             table,
+            probe,
+            granted: false,
             report: Report {
                 turn,
                 ..Default::default()
@@ -364,7 +386,7 @@ impl Teacher {
         };
         let mut unchanged = 0;
         while run.active()
-            && run.report.plans <= u64::from(run.teacher.settings.extra)
+            && run.report.plans <= u64::from(run.teacher.settings.extra) + u64::from(run.granted)
             && unchanged < MAX_UNCHANGED
         {
             run.check_time()?;
@@ -390,6 +412,17 @@ impl Teacher {
                 run.report.replan_ns += elapsed;
             }
             let decisions = run.teacher.coverage.decisions;
+            if run.granted {
+                let refreshed = json!({
+                    "turn": turn, "decision": decisions, "plan": run.report.plans,
+                    "view": initial, "menu": run.offer().menu,
+                    "proposal": refresh_requests(&proposal.frame), "overflow": proposal.frame.overflow,
+                });
+                let probe = run.probe.as_mut().expect("engineering refresh");
+                if probe.refreshed.replace(refreshed).is_some() {
+                    return Err("second engineering refresh".into());
+                }
+            }
             let moved = run.report.movements.len();
             let count = proposal.frame.requests.len() as u64;
             if run.report.plans == 1 {
@@ -457,7 +490,7 @@ pub fn legacy_control<T: Table>(table: &mut T, orders: &[Action]) -> Result<Repo
         return Err("expected a single bounded legacy control turn".into());
     }
     let seat = table.offer().ok_or("no control decision")?.view.seat;
-    Teacher::new(seat, true, Settings::legacy())?.drive(table, |_, _, _| Proposal {
+    Teacher::new(seat, true, Settings::legacy())?.drive(table, None, |_, _, _| Proposal {
         frame: Frame::ordinary(orders.iter().cloned()),
         native: None,
         refreshes: 0,
@@ -536,6 +569,8 @@ fn native_proposal(board: &Game, seat: usize, ai: &mut AdvancedAi, mode: Mode) -
 struct Turn<'a, T> {
     teacher: &'a mut Teacher,
     table: &'a mut T,
+    probe: Option<&'a mut RefreshProbe>,
+    granted: bool,
     report: Report,
     failed: Vec<(String, Action)>,
     consecutive_captures: u64,
@@ -824,6 +859,56 @@ impl<T: Table> Turn<'_, T> {
         Ok(())
     }
 
+    // Both arms use the ordinary guard, including the verified foundations,
+    // current K-limited offer and refusal masks. Only the engineering pair
+    // inspects this guard at exhaustion. No opportunity can be banked.
+    fn production_opened(&mut self, unassigned: &[u32], frame: &Frame, offset: usize) -> bool {
+        let spare = self.report.plans <= u64::from(self.teacher.settings.extra);
+        let decision = self.teacher.coverage.decisions;
+        if !spare
+            && !self.probe.as_ref().is_some_and(|p| {
+                p.turn == self.report.turn
+                    && p.decision == decision
+                    && p.guard.is_none()
+                    && self.report.plans == u64::from(self.teacher.settings.extra) + 1
+            })
+        {
+            return false;
+        }
+        if !self.offer().menu.contains(&Action::EndTurn) || self.blocked(&Action::EndTurn) {
+            return false;
+        }
+        let view = self.view();
+        let Some(city) = self.offer().menu.iter().find_map(|a| {
+            let Action::Produce { city, .. } = a else {
+                return None;
+            };
+            let c = view.game().cities.get(city)?;
+            (unassigned.contains(city)
+                && c.owner == view.seat
+                && c.queue.is_empty()
+                && !self.blocked(a))
+            .then_some(c)
+        }) else {
+            return false;
+        };
+        if spare {
+            return true;
+        }
+        // Snapshot the pending request before either submitting or declining
+        // it. The next frame, if any, is generated by observed::plan as usual.
+        let guard = json!({
+            "turn": self.report.turn, "decision": decision, "plan": self.report.plans,
+            "offset": offset, "proposal": refresh_requests(frame), "overflow": frame.overflow,
+            "ledger_prefix": self.report.ledger, "view": view.digest(), "menu": self.offer().menu,
+            "city": city.id, "owner": city.owner, "queue": city.queue,
+        });
+        let probe = self.probe.as_mut().expect("exhausted engineering guard");
+        probe.guard = Some(guard);
+        self.granted = probe.treatment;
+        self.granted
+    }
+
     /// A frame may finish without being safe to commit, e.g. projected
     /// handles were rebound or conditional combat had a different outcome.
     fn frame(&mut self, proposal: Proposal, initial: &View) -> Result<(bool, bool)> {
@@ -895,15 +980,7 @@ impl<T: Table> Turn<'_, T> {
             // Neither the planner nor this check can see past the offered K.
             if action == Action::EndTurn
                 && !unassigned.is_empty()
-                && self.report.plans <= u64::from(self.teacher.settings.extra)
-                && self.offer().menu.contains(&action)
-                && !self.blocked(&action)
-                && self.offer().menu.iter().any(|a| {
-                    matches!(a, Action::Produce { city, .. } if unassigned.contains(city)
-                        && before.game().cities.get(city).is_some_and(|c|
-                            c.owner == before.seat && c.queue.is_empty()))
-                        && !self.blocked(a)
-                })
+                && self.production_opened(&unassigned, &frame, offset)
             {
                 self.report.record(offset, &r.action, "production_opened");
                 broken = true;
@@ -1493,7 +1570,9 @@ fn pair_menu(
     let mut status = env.try_reset(key.seed)?;
     let reset = env.drain_trace();
     let initial = &n.turns.first().ok_or("missing native start")?.before;
-    let mut audit = Audit::new(key, d, sink, &reset, &cfg, initial)?;
+    let origin = reset_origin(&reset)?;
+    check_initial_position(initial, origin, key.seat)?;
+    let mut audit = Audit::new(key, d, sink, origin, &cfg);
     audit.observe(None, &reset)?;
     drop(reset);
     while status.seat == Some(key.seat) && !status.terminated && !status.truncated {
@@ -1513,6 +1592,146 @@ fn pair_menu(
         ttm_detail,
         coverage: teacher.coverage,
     })
+}
+
+fn reset_origin(reset: &[trace::Event]) -> Result<&Game> {
+    Ok(match reset.first().ok_or("missing reset trace")? {
+        trace::Event::AiTurn { before, .. } => before,
+        trace::Event::Attempt(a) => &a.before,
+        trace::Event::Advance { game, .. } => game,
+    })
+}
+
+/// (map, seat, original extra plans, turn, global zero-based decision).
+pub type RefreshSplit = (u64, usize, u8, u32, u64);
+
+/// Public M/V checkpoint witnesses in reservation order.
+pub const REFRESH_SPLITS: [RefreshSplit; 5] = [
+    (100_123, 0, 0, 2, 6),
+    (100_123, 1, 0, 3, 8),
+    (100_123, 1, 1, 1, 5),
+    (100_139, 0, 0, 2, 6),
+    (100_139, 1, 0, 1, 4),
+];
+
+struct RefreshProbe {
+    turn: u32,
+    decision: u64,
+    treatment: bool,
+    guard: Option<serde_json::Value>,
+    refreshed: Option<serde_json::Value>,
+}
+
+fn refresh_requests(frame: &Frame) -> Vec<serde_json::Value> {
+    frame
+        .requests
+        .iter()
+        .map(|r| json!({"action": r.action, "target": r.target}))
+        .collect()
+}
+
+// Independently identify the newly founded capital on the real trace.
+// The planner never receives this board, its log, or the diagnostic hashes.
+fn refresh_effect(a: &trace::Attempt) -> serde_json::Value {
+    let cities = a.before.player_city_ids(a.seat);
+    // Keep an unexpected position in the output for the prefix check.
+    let city = match cities.as_slice() {
+        &[id] => Some(id),
+        _ => None,
+    };
+    let state = |g: &Game| {
+        let c = city.and_then(|id| g.cities.get(&id));
+        json!({
+            "turn": g.turn, "current": g.current,
+            "owner": c.map(|c| c.owner), "queue": c.map(|c| &c.queue),
+        })
+    };
+    let log: Vec<_> = a.after.log.since(a.before.log.len()).collect();
+    json!({
+        "city": city, "owned": cities, "before": state(&a.before), "after": state(&a.after), "log": log,
+    })
+}
+
+/// One scalar V start for the reserved production-refresh test. No native
+/// start, registry entry, caller-supplied policy, or general budget override.
+pub fn refresh_fixture(
+    split: RefreshSplit,
+    treatment: bool,
+    sink: &mut dyn TraceSink,
+) -> Result<serde_json::Value> {
+    use std::io::{self, Write};
+
+    if !REFRESH_SPLITS.contains(&split) {
+        return Err("outside the five engineering refresh splits".into());
+    }
+    let (seed, seat, budget, turn, decision) = split;
+    let key = CaseKey {
+        study: Study::Engineering,
+        seed,
+        seat,
+        fog_honest: true,
+        replicate: 0,
+        opponent_seed_salt: 0,
+        opp: SeatKind::Basic,
+        free_cities: SeatKind::Basic,
+        max_turns: HORIZON,
+    };
+    let d = design(Settings::observed(budget));
+    let (cfg, profile, settings) = menu_configuration(&key, &d)?;
+    let mut env = Env::try_new(cfg.clone(), profile)?;
+    let mut teacher = Teacher::new(seat, key.fog_honest, settings)?;
+    let mut probe = RefreshProbe {
+        turn,
+        decision,
+        treatment,
+        guard: None,
+        refreshed: None,
+    };
+    env.set_trace(true);
+    let start = Instant::now();
+    let arm = if treatment { "refresh" } else { "original" };
+    {
+        let mut out = io::stderr().lock();
+        writeln!(
+            out,
+            "av2_refresh start {seed} {arm} seat={seat} budget={budget} turn={turn} decision={decision}"
+        )?;
+        out.flush()?;
+    }
+    let mut status = env.try_reset(seed)?;
+    let reset = env.drain_trace();
+    let origin = reset_origin(&reset)?;
+    let initial = fingerprint(origin, seat);
+    let mut audit = Audit::new(&key, &d, sink, origin, &cfg);
+    audit.observe(None, &reset)?;
+    drop(reset);
+    let mut effect = None;
+    while status.seat == Some(seat) && !status.terminated && !status.truncated {
+        let report = teacher.play_turn_inner(
+            &mut env,
+            &mut status,
+            Some(&mut probe),
+            |choice, events| {
+                if let Some(trace::Event::Attempt(a)) = events.first() {
+                    if u64::from(a.decision) == decision {
+                        effect = Some(refresh_effect(a));
+                    }
+                }
+                audit.observe(Some(choice), events)
+            },
+        )?;
+        audit.report(&report, env.game())?;
+    }
+    if !status.terminated || status.truncated || status.seat.is_some() {
+        return Err("invalid refresh terminal boundary".into());
+    }
+    let (ttm, detail) = audit.finish(env.game(), &status, start)?;
+    Ok(json!({
+        "key": key, "variant": d.variant, "arm": arm, "settings": settings,
+        "initial": initial, "guard": probe.guard, "refreshed": probe.refreshed,
+        "effect": effect, "coverage": teacher.coverage,
+        "final": fingerprint(env.game(), seat), "ttm": ttm, "end_cause": detail.end_cause,
+    }))
 }
 
 // Engineering diagnostics. This side of the boundary can read the trace,
@@ -1777,19 +1996,12 @@ impl<'a> Audit<'a> {
         key: &'a CaseKey,
         design: &'a Design,
         sink: &'a mut dyn TraceSink,
-        reset: &[trace::Event],
+        g: &Game,
         cfg: &'a EnvConfig,
-        initial: &native::Fingerprint,
-    ) -> Result<Self> {
-        let g = match reset.first().ok_or("missing reset trace")? {
-            trace::Event::AiTurn { before, .. } => before,
-            trace::Event::Attempt(a) => &a.before,
-            trace::Event::Advance { game, .. } => game,
-        };
-        check_initial_position(initial, g, key.seat)?;
+    ) -> Self {
         let mut judge = DominationJudge::default().start_episode(g);
         judge.observe(g, &g.log.iter().cloned().collect::<Vec<_>>());
-        Ok(Self {
+        Self {
             key,
             arm: &design.executor,
             design,
@@ -1807,7 +2019,7 @@ impl<'a> Audit<'a> {
             caps: 0,
             overflows: 0,
             replans: 0,
-        })
+        }
     }
 
     fn emit(&mut self, event: Event) -> Result<()> {
