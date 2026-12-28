@@ -913,7 +913,7 @@ impl<T: Table> Turn<'_, T> {
                 let reserve_support = r.target.is_some()
                     && strike_target(&action).is_some()
                     && same_player(&projection, &before)?
-                    && ids.same_owned_cities(&projection, &before)?;
+                    && ids.same_owned_economy(&projection, &before)?;
                 let applied = if let Some(n) = &mut native {
                     let success = n.replay.apply(seat, &r.action).is_ok();
                     projection = View::observe(&n.replay, seat).game().clone();
@@ -933,7 +933,7 @@ impl<T: Table> Turn<'_, T> {
                 } else if action == Action::EndTurn && !ids.same_player(&projection, &after)? {
                     Err("closing_player_changed")
                 } else if action == Action::EndTurn
-                    && !ids.same_owned_cities(&projection, &after)?
+                    && !ids.same_owned_economy(&projection, &after)?
                 {
                     Err("city_changed")
                 } else {
@@ -1014,7 +1014,7 @@ impl<T: Table> Turn<'_, T> {
             };
             commit = match actual {
                 Some(view) => {
-                    same_player(&projection, view)? && ids.same_owned_cities(&projection, view)?
+                    same_player(&projection, view)? && ids.same_owned_economy(&projection, view)?
                 }
                 None => false,
             };

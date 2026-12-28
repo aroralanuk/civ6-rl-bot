@@ -117,15 +117,38 @@ impl Bindings {
         self.units.iter().chain(&self.cities).any(|(a, b)| a != b)
     }
 
-    /// Only the owner sees the complete city record. Verify every field,
-    /// including paused builds, material deposits and stored food. A city
-    /// founded in this proposal can have a local ID.
-    pub(super) fn same_owned_cities(
+    /// Compare the owner's economic readings, including corrections from
+    /// unseen infrastructure. Never inspect the infrastructure itself.
+    /// A city founded in this proposal can still have a local ID.
+    pub(super) fn same_owned_economy(
         &self,
         expected: &Game,
         actual: &View,
     ) -> serde_json::Result<bool> {
-        for projected in expected.cities.values().filter(|c| c.owner == actual.seat) {
+        let seat = actual.seat;
+        let live = actual.game();
+        let map_id = |id| self.cities.get(&id).copied().unwrap_or(id);
+        let planned = expected
+            .routes
+            .iter()
+            .filter(|r| r.owner == seat)
+            .map(|r| (map_id(r.origin), map_id(r.dest), r.ends));
+        let observed = live
+            .routes
+            .iter()
+            .filter(|r| r.owner == seat)
+            .map(|r| (r.origin, r.dest, r.ends));
+        if planned.ne(observed)
+            || expected.player_yield_extras(seat) != live.player_yield_extras(seat)
+            || expected.rules.resources.iter().any(|(name, rule)| {
+                rule.class == "strategic"
+                    && expected.strategic_resource_rate(seat, name.as_str())
+                        != live.strategic_resource_rate(seat, name.as_str())
+            })
+        {
+            return Ok(false);
+        }
+        for projected in expected.cities.values().filter(|c| c.owner == seat) {
             let Some(id) = self.cities.get(&projected.id) else {
                 return Ok(false);
             };
@@ -134,7 +157,9 @@ impl Bindings {
             };
             let mut mapped = projected.clone();
             mapped.id = *id;
-            if serde_json::to_value(mapped)? != serde_json::to_value(observed)? {
+            if serde_json::to_value(mapped)? != serde_json::to_value(observed)?
+                || expected.city_yields(projected.id) != live.city_yields(*id)
+            {
                 return Ok(false);
             }
         }
@@ -460,9 +485,9 @@ impl Bindings {
             && Self::check_cities(before.game(), after, Some).is_ok()
     }
 
-    /// Compare everything on the live frame except the acting player's own
-    /// ledger (used before a combat-roll replay reconstructs player counters).
-    pub(super) fn check_board(&self, expected: &Game, actual: &View) -> Check<()> {
+    /// Compare the live frame against the projection, never against an
+    /// authority enumeration. Loss of sight also ends a dependent prefix.
+    pub fn check(&self, expected: &Game, actual: &View) -> Check<()> {
         let g = actual.game();
         let seat = actual.seat;
         if expected.units.len() != g.units.len() || expected.cities.len() != g.cities.len() {
@@ -476,20 +501,12 @@ impl Bindings {
             }
         }
         Self::check_cities(expected, actual, |id| self.cities.get(&id).copied())?;
-        if !self.same_owned_cities(expected, actual).unwrap_or(false) {
+        if !self.same_owned_economy(expected, actual).unwrap_or(false) {
             return Err("city_changed");
         }
-        if !self.same_public_world(expected, actual) {
-            return Err("economy_or_relations_changed");
-        }
-        Ok(())
-    }
-
-    /// Compare the live frame against the projection, never against an
-    /// authority enumeration. Loss of sight also ends a dependent prefix.
-    pub fn check(&self, expected: &Game, actual: &View) -> Check<()> {
-        self.check_board(expected, actual)?;
-        if !self.same_step_player(expected, actual).unwrap_or(false) {
+        if !self.same_step_player(expected, actual).unwrap_or(false)
+            || !self.same_public_world(expected, actual)
+        {
             return Err("economy_or_relations_changed");
         }
         Ok(())
