@@ -195,8 +195,8 @@ def _choice(row, event, attempt, turn, decision, order, settings):
                 and data.keys() <= {"offered_prefix", "ambiguous_label", "seat_clock"}, "invalid or mutable refusal")
         stamp = screen_cadence.clock(event)
         if stamp is not None:
-            require(row["key"]["study"] == "screen1" and stamp["before"] == stamp["after"],
-                    "refusal changed seat clock")
+            require(screen_cadence.supports_clock(row["key"], row["executor"]), "unexpected refusal clock")
+            require(stamp["before"] == stamp["after"], "refusal changed seat clock")
     else:
         require(event["error"] is None, "applied choice with error")
     if "ambiguous_label" in data:

@@ -30,6 +30,17 @@ def clock(event):
     return items[0]
 
 
+def supports_clock(key, arm):
+    """The short engineering panel shares Screen1's clock on a fixed set of arms."""
+    if key.get("study") != "engineering":
+        return key.get("study") == "screen1"
+    # Import the roster on demand because the pair reader uses this module.
+    from .engineering_pairs import _control_keys
+
+    return ((arm in ("N", "U") or arm in ("L", "R", "V") and key.get("opp") == "Basic")
+            and any(same(key, expected) for expected in _control_keys()))
+
+
 def _advance(event, cursor, arm, teacher):
     """An individual EndTurn selects its successor before incoming upkeep.
 
@@ -137,10 +148,11 @@ def check(key, arm, events, *, executor_report=False, detail=None):
     menu = arm in ("L", "R", "V")
     clocked = any(c["field"] == "seat_clock" for e in events for c in e["resources"])
     if clocked:
-        require(key.get("study") == "screen1", "unexpected clock outside Screen1")
+        require(supports_clock(key, arm), "unexpected seat clock for this case or arm")
         _check_clocks(key, arm, events, detail)
-    # Archived engineering traces predate these clocks. Keep their strict
-    # two-major order, without inferring an elimination from a skipped batch.
+    # Only Screen1 uses clocks to explain skipped majors. The engineering
+    # timetable stays the same with or without the additional evidence.
+    may_skip_major = clocked and key["study"] == "screen1"
     expected = ((1, 0),)
     last = None
     for event in events:
@@ -152,17 +164,17 @@ def check(key, arm, events, *, executor_report=False, detail=None):
             require(last is not None and not last["refused"] and same(seat, key["seat"]),
                     "terminal without a playing seat")
             check_end(event["end_cause"], turn, limit, last["turn"],
-                      can_wrap=clocked or (last["turn"] + 1, 0) in expected)
+                      can_wrap=may_skip_major or (last["turn"] + 1, 0) in expected)
             continue
 
-        require(uint(seat) and turn <= limit and (clocked or (turn, seat) in expected)
+        require(uint(seat) and turn <= limit and (may_skip_major or (turn, seat) in expected)
                 and (seat != 2 or key.get("free_cities") == "Basic"),
                 "wrong seat or turn in observed path")
         if arm == "N" or seat != key["seat"]:
             require(status == "ai_batch" and event["source"] == "ai_log" and event["origin"] == "observed",
                     "missing observed AI batch")
         last = event
-        if clocked:
+        if may_skip_major:
             continue
         # Audit folds an AI fallback into the batch. U's replay receipts
         # separately prove closure before any following batch or wrap.

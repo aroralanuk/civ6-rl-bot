@@ -5,7 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from scripts.av2 import boundary, causes, engineering_pairs, interventions, replay_receipts, screen_cadence
+from scripts.av2 import (boundary, causes, engineering_pairs, interventions, replay_receipts,
+                         screen_cadence, screen_receipts)
 import test_av2_screen_receipts as wire
 
 
@@ -126,6 +127,29 @@ def test_cannot_mix_one_complete_random_stream_into_the_other_format(panel, use_
         engineering_pairs.verify(*panel, clocked=use_clocks)
 
 
+@pytest.mark.parametrize("stream", [0, 1], ids=["menu", "replay"])
+def test_whole_treatment_must_share_its_native_clock_mode(clocked, inputs, stream):
+    archived = causes.decode(inputs)
+    old, new = archived[stream][-1]["events"], clocked[stream][-1]["events"]
+    old[7:], new[7:] = new[7:], old[7:]
+    with pytest.raises(ValueError, match="clock"):
+        engineering_pairs.verify(*archived)
+    with pytest.raises(ValueError, match="clock"):
+        engineering_pairs.verify(*clocked, clocked=True)
+
+
+def test_shared_clocks_do_not_make_engineering_and_screen1_pairs_interchangeable(clocked):
+    case = clocked[0][0]
+    screen = wire._case("M", 0, "Basic")
+    screen_receipts.verify(*screen)
+    run, spec, _, row, events = screen
+    with pytest.raises(ValueError, match="screen1 key"):
+        screen_receipts.verify(run, spec, case["row"]["key"], case["row"], case["events"])
+    clocked[0][0] = dict(row=row, events=events)
+    with pytest.raises(ValueError):
+        engineering_pairs.verify(*clocked, clocked=True)
+
+
 @pytest.mark.parametrize("stream,index", [(0, 5), (0, 7), (0, -3), (1, 0), (1, 7), (1, -2), (2, 5)])
 def test_every_playing_event_requires_a_clock(clocked, stream, index):
     removed = clocked[stream][-1]["events"][index]["resources"].pop()
@@ -144,7 +168,9 @@ def test_reports_and_finalizers_never_carry_clocks(clocked, stream, index):
 
 
 @pytest.mark.parametrize("stream", [0, 1], ids=["menu", "filtered_replay"])
-@pytest.mark.parametrize("damage", ["duplicate", "position", "type", "detached", "terminal", "survival", "snapshot"])
+@pytest.mark.parametrize("damage", [
+    "duplicate", "position", "type", "detached", "terminal", "survival", "snapshot",
+])
 def test_clocks_bind_to_the_played_path_and_carried_outcome(clocked, stream, damage):
     case = clocked[stream][1]
     events, detail = case["events"], case["row"]["ttm_detail"]
@@ -171,7 +197,8 @@ def test_clocks_bind_to_the_played_path_and_carried_outcome(clocked, stream, dam
 
 def _change_first_clock(events):
     # The next AI may settle the status of Free Cities within its batch.
-    events[0]["resources"][-1]["after"]["alive"][2] = events[1]["resources"][-1]["before"]["alive"][2] = True
+    events[0]["resources"][-1]["after"]["alive"][2] = True
+    events[1]["resources"][-1]["before"]["alive"][2] = True
 
 
 def test_native_commitment_detects_a_clock_only_change(clocked):
@@ -197,7 +224,8 @@ def test_random_salt_cannot_change_the_clock_before_the_first_opponent_order(clo
 
 @pytest.mark.parametrize("change", [
     dict(study="dev"), dict(seed=100139), dict(max_turns=4), dict(fog_honest=1), dict(extra=0),
-    dict(free_cities="Random"), dict(seat=True), dict(opp="Basic"), dict(replicate=True), dict(opponent_seed_salt=0),
+    dict(free_cities="Random"), dict(seat=True), dict(opp="Basic"), dict(replicate=True),
+    dict(opponent_seed_salt=0),
 ])
 def test_shared_reader_does_not_accept_other_engineering_clock_keys(clocked, change):
     record = clocked[2][-1]
@@ -414,8 +442,10 @@ def test_indexed_refusal_requires_an_unchanged_clock(clocked):
         event["decision"] += 1
     events.insert(7, refused)
     selection = report["attempts"][0]["selection"]
-    step["parent"] = step["order_offset"] = selection["offset"] = report["ledger"][0]["offset"] = 1
-    report["attempts"].insert(0, dict(selection=dict(selection, offset=0, index=1), action=action, refused=True))
+    step["parent"] = step["order_offset"] = 1
+    selection["offset"] = report["ledger"][0]["offset"] = 1
+    attempt = dict(selection=dict(selection, offset=0, index=1), action=action, refused=True)
+    report["attempts"].insert(0, attempt)
     report["ledger"].insert(0, dict(plan=1, offset=0, action=action, status="refused"))
     report["original_requests"] += 1
     row["ttm_detail"]["counters"]["original_requests"] += 1

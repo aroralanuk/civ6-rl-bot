@@ -3,7 +3,7 @@ from collections import Counter
 from itertools import product
 
 from . import (boundary, execution, interventions, menu_trials, replay_receipts,
-               screen_receipts as receipts, screen_shards, turn_receipts)
+               screen_cadence, screen_receipts as receipts, screen_shards, turn_receipts)
 from .causes import fields, require, same
 
 
@@ -30,19 +30,22 @@ def _random_streams(streams):
     for seat, (first, second) in enumerate(zip(streams[::2], streams[1::2], strict=True)):
         require(same(first[0]["before"], second[0]["before"]), "different Random reset")
         for a, b in zip(first, second, strict=True):
-            if a["after"] != b["after"]:
+            if a["after"] != b["after"] or screen_cadence.clock(a) != screen_cadence.clock(b):
                 require(a["seat"] == 1 - seat and a["after"]["log"] != b["after"]["log"],
                         "Random streams diverged outside an opponent order")
                 break
 
 
-def _controls(records):
+def _controls(records, clocked):
     fixed, paths, histories = {}, set(), set()
     random = []
     for expected, record in zip(_control_keys(), records, strict=True):
         require(isinstance(record, dict) and same(record["key"], expected), "wrong engineering native key or order")
         key, origin, native, path = receipts.native_control(record)
         events = record["events"]
+        # Cadence checks every event in a clocked arm. Each paired N commits
+        # to this entire path and check_opening binds the other arm's mode.
+        require((screen_cadence.clock(events[0]) is not None) == clocked, "wrong engineering seat clock mode")
         require(len(events) == _NATIVE_EVENTS and events[-1]["end_cause"] == "turn_cap",
                 "expected a three-turn native control")
         fixed[key["seat"], key["opp"], key["replicate"]] = key, origin, native, path
@@ -74,7 +77,7 @@ def _menu(case, played, settings):
         if event["status"] in ("terminal", "teacher_turn"):
             require(not any(event[k] for k in ("units", "queues", "captures")), "change on reporting boundary")
             continue
-        allowed = {"gold_faith_0", "gold_faith_1"}
+        allowed = {"gold_faith_0", "gold_faith_1", "seat_clock"}
         if event["index"] is not None:
             allowed.update(("offered_prefix", "ambiguous_label"))
             require(not settings["auto_single"] or event["prefix_len"] > 1, "indexed automatic singleton")
@@ -123,16 +126,19 @@ def _group(cases, schedule, fixed, variants):
     return dict(counts)
 
 
-def verify(menu_cases, replay_cases, controls):
+def verify(menu_cases, replay_cases, controls, *, clocked=False):
     """Check all 12 menu and 10 replay cases in producer order against six raw N records.
 
     The caller authenticates the three sources and the independence of the controls.
     Menu decisions count offered indices. Replay decisions count attempted orders.
+    Archived panels have no seat clocks. Set clocked=True for a complete panel
+    with a final seat_clock resource on every playing event in both arms.
     """
+    require(type(clocked) is bool, "expected a boolean engineering clock mode")
     require(all(isinstance(rows, list) and len(rows) == size for rows, size in
                 ((menu_cases, 12), (replay_cases, 10), (controls, 6))), "incomplete engineering panel")
     try:
-        fixed, paths = _controls(controls)
+        fixed, paths = _controls(controls, clocked)
         variants = interventions.contrast_plan()["variants"]
         menu = _group(menu_cases, _MENU_SCHEDULE, fixed, variants)
         replay = _group(replay_cases, _REPLAY_SCHEDULE, fixed, variants)
