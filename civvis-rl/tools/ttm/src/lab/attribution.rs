@@ -609,13 +609,18 @@ impl Lineage {
             if new.is_none() {
                 let birth = self.units.remove(id);
                 self.change(&format!("lost.{id}"), step);
-                self.change(&loss_key(*id, birth.as_ref()), step);
+                self.change(&lifetime_key("lost", *id, birth.as_ref()), step);
             }
             if new.is_some_and(|u| u.owner != piece.owner) {
                 self.change(&format!("owner.{id}"), step);
             }
             if new.is_some_and(|u| movement_state(u) != movement_state(piece)) {
                 self.change(&format!("movement.{id}"), step);
+            }
+            // A stop can block linking even with zero moves. Keep its
+            // producer separate from later spending and prior occupants.
+            if new.is_some_and(|u| u.zoc_stopped != piece.zoc_stopped) {
+                self.change(&lifetime_key("zoc", *id, self.units.get(id)), step);
             }
             if new.is_some_and(|u| (u.kind, u.formation) != (piece.kind, piece.formation)) {
                 self.change(&format!("replacement.{id}"), step);
@@ -795,12 +800,12 @@ fn city_reused(c: &civvis::game::City, planned: &Lineage, actual: &Lineage) -> b
     planned.source(&key) != actual.source(&key)
 }
 
-fn loss_key(id: u32, birth: Option<&Birth>) -> String {
+fn lifetime_key(field: &str, id: u32, birth: Option<&Birth>) -> String {
     let Some(birth) = birth else {
-        return format!("lost.{id}.initial");
+        return format!("{field}.{id}.initial");
     };
     format!(
-        "lost.{id}.{}.{}.{}.{:?}",
+        "{field}.{id}.{}.{}.{}.{:?}",
         birth.step, birth.owner, birth.kind, birth.pos
     )
 }
@@ -3606,6 +3611,11 @@ pub fn links(
 ) -> BTreeMap<&'static str, Option<u64>> {
     let mut links = BTreeMap::new();
     let source = |name: &str| planned.producer(real, name);
+    let changes_execution = |game: &Game, edit: &dyn Fn(&mut Game)| {
+        let mut probe = game.clone();
+        edit(&mut probe);
+        probe.apply(seat, a).is_ok() != game.clone().apply(seat, a).is_ok()
+    };
     // Both operands can depend on the same kind of change. Only name a
     // producer when every discrepancy in that class agrees on its step.
     let mut unit_link = |name, step| {
@@ -3622,7 +3632,7 @@ pub fn links(
         // unrealized birth can be a divergent dependency.
         let same_birth = birth == real.units.get(&id);
         if p.is_some() && (r.is_none() || !same_birth) {
-            let death = real.source(&loss_key(id, birth));
+            let death = real.source(&lifetime_key("lost", id, birth));
             if death.is_some() || same_birth {
                 unit_link("loss", death);
             } else {
@@ -3637,6 +3647,29 @@ pub fn links(
             }
             if operand_movement_changed(a, primary == Some(id), p, r) {
                 unit_link("movement", source(&format!("movement.{id}")));
+            }
+            // CIVVIS checks both swap steps, but only a noncombat stop
+            // prevents linking. Isolate this operand on the projected board.
+            if p.zoc_stopped != r.zoc_stopped
+                && matches!(a, Action::LinkUnits { .. } | Action::Swap { .. })
+                && changes_execution(expected, &|g| {
+                    g.units.get_mut(&id).unwrap().zoc_stopped = r.zoc_stopped;
+                })
+            {
+                unit_link("movement", source(&lifetime_key("zoc", id, birth)));
+            }
+            if let Action::CondemnHeretic { unit, target_unit } = *a {
+                // Congress can authorize condemnation at peace. Changing
+                // war alone must both block and restore the same order.
+                if id == target_unit
+                    && planned.units.get(&unit) == real.units.get(&unit)
+                    && p.owner == r.owner
+                    && expected.is_at_war(seat, p.owner) != before.is_at_war(seat, p.owner)
+                    && changes_execution(expected, &|g| g.at_war.clone_from(&before.at_war))
+                    && changes_execution(before, &|g| g.at_war.clone_from(&expected.at_war))
+                {
+                    unit_link("war", source(&format!("war.{}", p.owner)));
+                }
             }
         }
     }
