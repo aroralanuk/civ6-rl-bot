@@ -1,0 +1,297 @@
+{
+  "builds": [
+    {
+      "binary": "6b308e59914264d5d3fbae9cd66901b003f9f7223efeaaf5158b3d707d86786b",
+      "ledger": "048a703b069016f3846ebadbfb4b987ef9814949eaa0d7c4620ec12da334b2c9",
+      "run": "run-01"
+    },
+    {
+      "binary": "83b2894d6285d76563412631469e088450439cf06ae85a90d025266b9ed1d8b2",
+      "ledger": "048a703b069016f3846ebadbfb4b987ef9814949eaa0d7c4620ec12da334b2c9",
+      "run": "optimized-02"
+    }
+  ],
+  "cases": [
+    {
+      "builder_waits": 0,
+      "case": "100123-0",
+      "cues": {
+        "builder_move_count_separates_pair": true,
+        "builder_move_counts": [
+          4,
+          0,
+          4,
+          0
+        ],
+        "builder_moves_left": [
+          2.0,
+          0.0,
+          2.0,
+          0.0
+        ],
+        "builder_step_offered": [
+          true,
+          false,
+          true,
+          false
+        ],
+        "lost_sight_counts": [
+          0,
+          2,
+          0,
+          1
+        ],
+        "matches_intent": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "move_count_separates_pair": true,
+        "move_counts": [
+          10,
+          6,
+          7,
+          3
+        ],
+        "moves_into_new_sight": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "new_sight_count_separates_pair": true,
+        "new_sight_counts": [
+          0,
+          4,
+          0,
+          4
+        ],
+        "orders": [
+          0,
+          1,
+          1,
+          2
+        ],
+        "research_offered": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "research_separates_pair": false
+      },
+      "first_builder": {
+        "hills": 2,
+        "safe_flats": 4,
+        "turn": 6
+      },
+      "forks": 7,
+      "hill": [
+        4,
+        19
+      ],
+      "messages": 29,
+      "quote": 60.0,
+      "status": "witness",
+      "turn": 13,
+      "unit": "scout",
+      "wire": "9c7e1918acf685542352c0ed73387b19e62c8789af375ce79382fc4ba07f5179"
+    },
+    {
+      "builder_waits": 0,
+      "case": "100123-1",
+      "cues": {
+        "builder_move_count_separates_pair": true,
+        "builder_move_counts": [
+          6,
+          2,
+          6,
+          2
+        ],
+        "builder_moves_left": [
+          2.0,
+          1.0,
+          2.0,
+          1.0
+        ],
+        "builder_step_offered": [
+          true,
+          false,
+          true,
+          false
+        ],
+        "lost_sight_counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "matches_intent": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "move_count_separates_pair": true,
+        "move_counts": [
+          11,
+          7,
+          8,
+          4
+        ],
+        "moves_into_new_sight": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "new_sight_count_separates_pair": true,
+        "new_sight_counts": [
+          0,
+          3,
+          0,
+          3
+        ],
+        "orders": [
+          0,
+          1,
+          1,
+          2
+        ],
+        "research_offered": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "research_separates_pair": false
+      },
+      "first_builder": {
+        "hills": 1,
+        "safe_flats": 5,
+        "turn": 6
+      },
+      "forks": 5,
+      "hill": [
+        9,
+        8
+      ],
+      "messages": 25,
+      "quote": 60.0,
+      "status": "witness",
+      "turn": 11,
+      "unit": "scout",
+      "wire": "5a7f04e6358fee34f1ff24720d29be9232425f43fdbf954b9b3499cd525d5025"
+    },
+    {
+      "builder_waits": 0,
+      "case": "100139-0",
+      "cues": {
+        "builder_move_count_separates_pair": true,
+        "builder_move_counts": [
+          6,
+          0,
+          6,
+          0
+        ],
+        "builder_moves_left": [
+          2.0,
+          0.0,
+          2.0,
+          0.0
+        ],
+        "builder_step_offered": [
+          true,
+          false,
+          true,
+          false
+        ],
+        "lost_sight_counts": [
+          0,
+          2,
+          0,
+          2
+        ],
+        "matches_intent": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "move_count_separates_pair": false,
+        "move_counts": [
+          12,
+          6,
+          6,
+          0
+        ],
+        "moves_into_new_sight": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "new_sight_count_separates_pair": true,
+        "new_sight_counts": [
+          0,
+          5,
+          0,
+          5
+        ],
+        "orders": [
+          0,
+          1,
+          1,
+          2
+        ],
+        "research_offered": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "research_separates_pair": false
+      },
+      "first_builder": {
+        "hills": 2,
+        "safe_flats": 4,
+        "turn": 6
+      },
+      "forks": 7,
+      "hill": [
+        7,
+        7
+      ],
+      "messages": 29,
+      "quote": 60.0,
+      "status": "witness",
+      "turn": 13,
+      "unit": "scout",
+      "wire": "8d0bc95a16ec3515cfec3dbf9bdd0d337f2af6d358c936791f73183b70d12e07"
+    },
+    {
+      "builder_waits": 245,
+      "case": "100139-1",
+      "first_builder": {
+        "hills": 4,
+        "safe_flats": 0,
+        "turn": 6
+      },
+      "forks": 0,
+      "hill": null,
+      "messages": 254,
+      "status": "ended",
+      "turn": 250,
+      "wire": "d8e16f368febb15934fcb5e2726a0844be7ceae8bab50610bc45af1a07acedbc"
+    }
+  ],
+  "fixture": "18177ee399bcdf014c25017d94c442d4a363041c1abc398af48e1eb444c90124",
+  "inputs": "903c0828e06d4dc9f152d779867199f5e2f65130c2674ebac290e7522b01987f",
+  "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "producer": "8c0a5d296c294f7daedb4ecdb4adcbcd03457ca4",
+  "promotion": "HOLD",
+  "scope": "engineering",
+  "starts": 8,
+  "target": "scripted paired purchase"
+}
