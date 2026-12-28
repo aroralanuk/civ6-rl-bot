@@ -1,0 +1,270 @@
+{
+  "confirmation": "HOLD",
+  "inventory_sha256": "25df87924de83b9742dac72d8c97734b50a4f3dd763b27803e89e6a319e4a249",
+  "ledger_sha256": "47e532e4e54e4eb11579bf279174014f92ecc2c57134ca6c83275c54c4f8a88a",
+  "modes": {
+    "fog": {
+      "cases": 100,
+      "first_chiefdom_turns": {
+        "4": 2,
+        "5": 52,
+        "6": 45,
+        "7": 1
+      },
+      "interventions": {
+        "government": {
+          "capital_history_changed": 0,
+          "cases": 35,
+          "changed_keys": [
+            [
+              10005,
+              0
+            ],
+            [
+              10012,
+              0
+            ],
+            [
+              10026,
+              1
+            ],
+            [
+              10029,
+              1
+            ],
+            [
+              10041,
+              0
+            ]
+          ],
+          "next_order_board_changed": 35,
+          "next_order_changed": 35,
+          "next_turn_board_changed": 35,
+          "next_turn_changed": 35,
+          "terminal_board_changed": 35,
+          "terminal_changed": 5,
+          "terminal_log_changed": 35
+        },
+        "move_to": {
+          "capital_history_changed": 0,
+          "cases": 65,
+          "changed_keys": [],
+          "next_order_board_changed": 0,
+          "next_order_changed": 65,
+          "next_turn_board_changed": 0,
+          "next_turn_changed": 65,
+          "terminal_board_changed": 0,
+          "terminal_changed": 0,
+          "terminal_log_changed": 65
+        }
+      },
+      "lost_native_military_wins_with_purchase_link": 5,
+      "lost_native_military_wins_without_melee_misses": 8,
+      "melee": {
+        "absent": 677,
+        "absent_origins": {
+          "faith": 618,
+          "gold": 55,
+          "move": 4
+        },
+        "absent_with_visible_units": 677,
+        "city_targets": 2,
+        "covered": 731,
+        "historical": {
+          "no_moves": 4,
+          "other": 6,
+          "unit_missing": 677
+        },
+        "later_matching_births": 2,
+        "missed": 687,
+        "requested": 1418
+      },
+      "menu": {
+        "cap_draws": 75,
+        "military_losses": 24,
+        "military_wins": 1,
+        "no_winner": 76,
+        "opponent_wins": 23,
+        "peaceful_transfers": 0,
+        "wins": 1
+      },
+      "native": {
+        "cap_draws": 82,
+        "military_losses": 0,
+        "military_wins": 14,
+        "no_winner": 82,
+        "opponent_wins": 0,
+        "peaceful_transfers": 4,
+        "wins": 18
+      },
+      "native_military_wins_retained": 0,
+      "no_miss_cases_attacks_covered": 43,
+      "no_miss_cases_without_attacks": 3,
+      "projected_purchases": {
+        "currency": {
+          "faith": 619,
+          "gold": 55
+        },
+        "earliest_missed_attack": 45,
+        "first_invalidated": {
+          "attack": 485,
+          "link_units": 83,
+          "move": 104,
+          "unlink_units": 2
+        },
+        "government": {
+          "none": 55,
+          "theocracy": 619
+        },
+        "keys": 45,
+        "maps": 36,
+        "missed_attacks_from_turn_150": 590,
+        "prerequisites": {
+          "center government": 4,
+          "government": 615,
+          "none": 53,
+          "queue": 2
+        },
+        "probes": {
+          "faith cannot purchase that unit": 459,
+          "not retained": 214,
+          "unit cannot be purchased that way": 1
+        },
+        "producers": 674,
+        "selected_roots": {
+          "buy": 53,
+          "combine_units": 3,
+          "government": 616,
+          "patronize_great_person": 1,
+          "produce": 1
+        }
+      }
+    },
+    "full": {
+      "cases": 100,
+      "first_chiefdom_turns": {
+        "4": 2,
+        "5": 34,
+        "6": 63,
+        "7": 1
+      },
+      "interventions": {
+        "government": {
+          "capital_history_changed": 0,
+          "cases": 20,
+          "changed_keys": [
+            [
+              10020,
+              0
+            ],
+            [
+              10035,
+              1
+            ],
+            [
+              10049,
+              0
+            ]
+          ],
+          "next_order_board_changed": 20,
+          "next_order_changed": 20,
+          "next_turn_board_changed": 20,
+          "next_turn_changed": 20,
+          "terminal_board_changed": 20,
+          "terminal_changed": 3,
+          "terminal_log_changed": 20
+        },
+        "move_to": {
+          "capital_history_changed": 0,
+          "cases": 80,
+          "changed_keys": [],
+          "next_order_board_changed": 0,
+          "next_order_changed": 80,
+          "next_turn_board_changed": 0,
+          "next_turn_changed": 80,
+          "terminal_board_changed": 0,
+          "terminal_changed": 0,
+          "terminal_log_changed": 80
+        }
+      },
+      "lost_native_military_wins_with_purchase_link": 2,
+      "lost_native_military_wins_without_melee_misses": 6,
+      "melee": {
+        "absent": 268,
+        "absent_origins": {
+          "faith": 242,
+          "gold": 26
+        },
+        "absent_with_visible_units": 268,
+        "city_targets": 1,
+        "covered": 414,
+        "historical": {
+          "no_moves": 4,
+          "other": 12,
+          "unit_missing": 268
+        },
+        "later_matching_births": 0,
+        "missed": 284,
+        "requested": 698
+      },
+      "menu": {
+        "cap_draws": 80,
+        "military_losses": 20,
+        "military_wins": 0,
+        "no_winner": 83,
+        "opponent_wins": 17,
+        "peaceful_transfers": 0,
+        "wins": 0
+      },
+      "native": {
+        "cap_draws": 88,
+        "military_losses": 0,
+        "military_wins": 9,
+        "no_winner": 88,
+        "opponent_wins": 0,
+        "peaceful_transfers": 3,
+        "wins": 12
+      },
+      "native_military_wins_retained": 0,
+      "no_miss_cases_attacks_covered": 0,
+      "no_miss_cases_without_attacks": 6,
+      "projected_purchases": {
+        "currency": {
+          "faith": 242,
+          "gold": 26
+        },
+        "earliest_missed_attack": 44,
+        "first_invalidated": {
+          "attack": 196,
+          "link_units": 53,
+          "move": 19
+        },
+        "government": {
+          "none": 26,
+          "theocracy": 242
+        },
+        "keys": 37,
+        "maps": 28,
+        "missed_attacks_from_turn_150": 184,
+        "prerequisites": {
+          "government": 242,
+          "none": 26
+        },
+        "probes": {
+          "faith cannot purchase that unit": 242,
+          "not retained": 26
+        },
+        "producers": 268,
+        "selected_roots": {
+          "buy": 26,
+          "government": 242
+        }
+      }
+    }
+  },
+  "run_sha256": "078e38dd0d4b7e6f75cf9895aefc80d150e035016bff340d072428ddcb152092",
+  "schema": "av2.causes-review/1",
+  "scope": "development diagnosis",
+  "starts": 600,
+  "strategic_causality": "unproven"
+}
