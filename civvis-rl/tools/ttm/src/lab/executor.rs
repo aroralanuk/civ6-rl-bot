@@ -836,6 +836,7 @@ impl<T: Table> Turn<'_, T> {
         let mut reserve_only = None;
         let mut broken = frame.requests.is_empty();
         let mut last_actual = None;
+        let mut verified_close = false;
         // A single observed frame can plan a settlement before it has seen
         // the new city's offers. Remember only real, verified foundations.
         let mut unassigned = Vec::new();
@@ -906,6 +907,13 @@ impl<T: Table> Turn<'_, T> {
                 // Verify against the plan only AFTER the real order. The two
                 // projections use disjoint inputs. R follows its native log.
                 let seat = self.teacher.seat;
+                // The two observations around a strike can share drift
+                // inherited from an earlier approach. Preserve the comparison
+                // with the pre-strike plan before advancing the projection.
+                let reserve_support = r.target.is_some()
+                    && strike_target(&action).is_some()
+                    && same_player(&projection, &before)?
+                    && ids.same_owned_cities(&projection, &before)?;
                 let applied = if let Some(n) = &mut native {
                     let success = n.replay.apply(seat, &r.action).is_ok();
                     projection = View::observe(&n.replay, seat).game().clone();
@@ -942,9 +950,9 @@ impl<T: Table> Turn<'_, T> {
                     // A survival roll can release only the explicitly
                     // conditional reserve against this same visible unit.
                     if let Some(target) = r.target.filter(|&id| {
-                        same_target(&before, &after, id)
+                        reserve_support
+                            && same_target(&before, &after, id)
                             && !projection.units.contains_key(&id)
-                            && strike_target(&action).is_some()
                             && Bindings::districts_unchanged(&before, &after)
                             && unchanged_support(&before, &after, &action, id)
                             && matches!(failure, "roster_changed" | "unit_changed")
@@ -981,9 +989,8 @@ impl<T: Table> Turn<'_, T> {
                         reason = "automatic_change";
                         broken = true;
                     }
-                    if native.is_some() {
-                        last_actual = Some(after);
-                    }
+                    verified_close = action == Action::EndTurn;
+                    last_actual = Some(after);
                 }
             } else {
                 broken = true;
@@ -995,6 +1002,22 @@ impl<T: Table> Turn<'_, T> {
         }
         let complete = !broken && !frame.overflow && reserve_only.is_none();
         let mut commit = complete && !ids.remapped();
+        if commit && !verified_close {
+            // A short frame can complete before the synthetic EndTurn.
+            // Check the final pending observation, including any automation,
+            // or the immediate feedback if the turn has already advanced.
+            let actual = if self.active() {
+                Some(self.view())
+            } else {
+                last_actual.as_ref()
+            };
+            commit = match actual {
+                Some(view) => {
+                    same_player(&projection, view)? && ids.same_owned_cities(&projection, view)?
+                }
+                None => false,
+            };
+        }
         if let Some(n) = native.filter(|_| commit) {
             commit = match last_actual {
                 Some(after) => native_checkpoint_matches(&n.planned, &n.replay, &after)?,
