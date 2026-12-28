@@ -1,0 +1,206 @@
+"""Check one closed Screen1 pair offline. This grants no constructor or map authority."""
+from hashlib import sha256
+
+from . import boundary, causes, continuations, execution, interventions, replay_receipts, screen_shards, turn_receipts
+from .causes import require, same
+
+
+# Played::receipt goes through serde_json::Value, losing the original order
+# of struct fields. The pinned CIVVIS game.rs Action, Item and DealItems have
+# one declaration order per set of fields. Single-field payloads are trivial.
+_LAYOUTS = {frozenset(fields.split()): fields.split() for fields in (
+    "unit to", "unit other", "unit target", "unit improvement", "from to product",
+    "unit city", "city item", "city unit formation currency", "city building currency",
+    "city district pos currency", "city pos cost", "player casus_belli", "player target",
+    "player promise", "player gold", "player give_gold request_gold open_borders friendship peace alliance",
+    "player offer request", "resolution choice votes", "spy city", "spy mission target",
+    "spy promotion", "unit promotion", "unit with", "kind currency", "governor city",
+    "governor promotion", "follower founder", "unit target_unit", "unit belief",
+    "city target", "city target thermonuclear", "site ore", "city source target",
+    "unit formation", "district pos", "wonder pos", "repair pos",
+    "gold gold_per_turn diplomatic_favor resources great_works captured_spies cities open_borders",
+)}
+
+
+def _replay_action(action):
+    def ordered(obj):
+        if len(obj) <= 1:
+            return obj
+        return {k: obj[k] for k in _LAYOUTS[frozenset(obj)]}
+
+    payload = action.copy()
+    tag = payload.pop("type")
+    for field in ("item", "offer", "request"):
+        if field in payload:
+            payload[field] = ordered(payload[field])
+    return {"type": tag, **ordered(payload)}
+
+
+def _replay_logs(row, played):
+    """Check the teacher's full proposal, actual successes and separate fallback."""
+    seat = row["key"]["seat"]
+    total = row["ttm_detail"]["counters"]["successful_orders"]
+    for i, event in enumerate(played[:-1]):
+        if event["source"] != "proposal":
+            continue
+        batch = event["resources"][0]["after"]
+        before = event["before"]["log"]
+        proposed = [[seat, _replay_action(r["requested"])] for r in batch["requests"]]
+        applied = [[seat, _replay_action(x["action"])] for r in batch["requests"]
+                   for x in r["attempts"] if x["error"] is None]
+        require(boundary.log_after(before, proposed) == batch["proposal"]["log"]
+                and boundary.log_after(before, applied) == batch["after_ai"]["log"],
+                "replay proposal or applied orders disagree with log")
+        if batch["fallback"]:
+            require(boundary.log_after(batch["after_ai"]["log"], [[seat, {"type": "end_turn"}]])
+                    == event["after"]["log"], "missing replay fallback")
+        if i == len(played) - 2:
+            require(batch["after"]["log_len"] == total, "wrong terminal order count")
+        else:
+            ended = batch["fallback"] or (applied and applied[-1][1]["type"] == "end_turn")
+            require(ended and batch["after"]["log_len"] < total, "missing intervening opponent")
+
+
+def _treatment(run, spec, key, row):
+    """The caller authenticates the manifests. Bind this use to the actual treatment."""
+    continuations._check_key(key)
+    design = spec["design"]
+    plan = continuations._design()
+    treatment = plan["variants"][design["variant"]]
+    mode = treatment.get("mode", "U")
+    settings = dict(contrast_sha256=plan["design_sha256"], intervention_diagnostics=1, treatment=treatment)
+    if mode != "U":
+        settings["teacher"] = {k: treatment[k] for k in ("mode", "extra", "fresh_per_turn")}
+    cfg = design["config"]
+    teacher = "Advanced" if mode == "U" else "Learner"
+    # The design is teacher-first. CaseKey::config later swaps seats and
+    # supplies the per-replicate salt. Null menu bounds use the u32 sentinel.
+    width = treatment.get("k", 512) or 2**32 - 1
+    cap = treatment.get("cap", 64) or 2**32 - 1
+    require(causes.digest(spec) == run and spec["schema"] == "av2.run/1" and spec["command"] == "interventions"
+            and any(same(seed, key["seed"]) for seed in spec["seeds"])
+            and design["study"] == "screen1" and same(design["modes"], [True])
+            and design["profile"] == treatment["profile"] and design["executor"] == mode
+            and design["arms"] == ["N", mode] and same(design["settings"], settings)
+            and cfg["seats"] == [teacher, key["opp"], "Basic"] and same(cfg["max_turns"], key["max_turns"])
+            and cfg["opponents_fog_honest"] is True and same(cfg["opponent_seed_salt"], 0)
+            and same([cfg["k_max"], cfg["order_cap"]], [width, cap]),
+            "unregistered Screen1 treatment or matchup")
+    screen_shards._check_outcome(key, row, run, design)
+    return treatment
+
+
+def _batches(row, side, events):
+    """Additional checks after replay_receipts has joined the ordered judge batches."""
+    detail = row[side + "_detail"]
+    counters = detail["counters"]
+    n = len(events) - 1
+    if side == "native":
+        probe = "teacher_probe_uses_player_observation"
+        require(counters.keys() == replay_receipts.OBSERVER | {probe} and counters[probe] == 1
+                and detail["branching"] == [] and not (detail["caps"] or detail["overflows"] or detail["replans"]),
+                "invalid native observer or menu evidence")
+    require(n <= 2 * row["key"]["max_turns"] and counters["ai_fallbacks"] <= n <= counters["successful_orders"]
+            and detail["spend"] == [counters[role+"_gold_milli"] + counters[role+"_faith_milli"]
+                                    for role in ("teacher", "opponent")], "invalid batch totals or spend")
+    end = events[-1]
+    # A finish may occur during the turn wrap. Only the turn-limit finalizer
+    # can change the state between the final observed batch and the terminal.
+    require(end["turn"] in (events[-2]["turn"], 1 + n // 2)
+            and (end["end_cause"] == "turn_cap" or end["before"] == end["after"]),
+            "wrong terminal clock or finalizer")
+    for event in events[:-1]:
+        require(turn_receipts._stamp(event["before"]) and turn_receipts._stamp(event["after"])
+                and event["before"]["log"] != event["after"]["log"], "invalid batch or missing log progress")
+
+
+def _menu(row, events, played, settings):
+    turn_receipts.validate_path(row, events)
+    interventions.verified_transcript(dict(row=row, events=events))
+    execution.summarize([row], settings)
+    caps = 0
+    for event in played:
+        if event["status"] in ("teacher_turn", "terminal"):
+            require(not any(event[k] for k in ("units", "queues", "captures")), "change on a reporting boundary")
+            continue
+        allowed = {"gold_faith_0", "gold_faith_1"}
+        if event["index"] is not None:
+            allowed.update(("offered_prefix", "ambiguous_label"))
+            require(not settings["auto_single"] or event["prefix_len"] > 1, "indexed automatic singleton")
+        require(causes.fields(event).keys() <= allowed, "unexpected executor attachment")
+        if event["status"] == "ai_batch":
+            require(event["before"]["log"] != event["after"]["log"], "missing opponent batch")
+            continue
+        # executor::capped_end counts the forced singleton even when submitted
+        # automatically. Dead-seat ends have offset zero.
+        if (settings["cap"] is not None and event["order_offset"] >= settings["cap"]
+                and event["action"] == {"type": "end_turn"}
+                and (event["prefix_len"] == 1 or event["source"] == "automatic" and settings["auto_single"])):
+            caps += 1
+        if not event["refused"]:
+            # runner::Files writes Event.action directly, retaining serde field order.
+            order = [event["seat"], event["action"]]
+            require(boundary.log_after(event["before"]["log"], [order]) == event["after"]["log"],
+                    "executor action differs from successful log")
+    require(caps == row["ttm_detail"]["caps"], "unaccounted forced ends")
+
+
+def _terminal(row, side, arm, end):
+    result = continuations._outcome(row, side, arm, end)
+    capped = result["end_cause"] == "turn_cap"
+    summary = result["summary"]
+    require(result["victory_type"] == ("draw" if capped else "domination")
+            and (summary["winner"] is None) == capped
+            and (not capped or summary["verdict"] == (2 if result["alive"][0] else 1)),
+            "terminal outcome disagrees with end cause")
+    return result
+
+
+def verify(run, spec, use, row, events):
+    """Return two SHA-256 commitments and scalar receipt counts for one pair.
+
+    Pass the authenticated run ID and RunSpec, then the three values yielded by
+    screen_shards.iter_shard in their original order. The caller exhausts that
+    iterator and checks the commitments against independent controls per CaseKey.
+    Origin commits to the observed reset Digests. The native path commits to
+    [summary, detail excluding CPU/wall time, ordered N events] in canonical JSON.
+    No event, offer, report or mutable row buffer escapes this call.
+    """
+    try:
+        settings = _treatment(run, spec, use, row)
+        split = row["native_detail"]["counters"]["ai_turns"] + 1
+        native, played = events[:split], events[split:]
+        mode = row["executor"]
+        if mode == "U":
+            replay_receipts.validate_pair(row, settings, events)
+            _batches(row, "ttm", played)
+            _replay_logs(row, played)
+        else:
+            # Both paired_fixture and pair_menu use executor::emit_native. Its
+            # N-only envelope is stricter than the treatment's AI transitions.
+            replay_receipts._trace(row, native, "N", "native", [])
+            _menu(row, events, played, settings)
+        _batches(row, "native", native)
+
+        coverage = row["coverage"]
+        end = played[-2 if mode != "U" and coverage["turns"] else -1]
+        control = _terminal(row, "native", "N", native[-1])
+        trial = _terminal(row, "ttm", mode, end)
+        initial = native[0]["before"]
+        require(initial["log"] == "fnv1a64:0000000000000000" and initial == played[0]["before"],
+                "different reset or nonempty initial log")
+        if use["seat"] == 1:
+            finished = native[1]["status"] == "terminal"
+            require(native[0]["after"] == played[0]["after"] and finished == (played[1]["status"] == "terminal"),
+                    "different first opponent batch")
+            if finished:
+                require(same(control, trial), "different outcomes before the first teacher turn")
+        stable = {k: v for k, v in row["native_detail"].items() if k not in ("cpu_ns", "wall_ns")}
+        return dict(origin_sha256=sha256(causes.compact(initial, sort=True)).hexdigest(),
+                    native_path_sha256=sha256(causes.compact([row["native"], stable, native], sort=True)).hexdigest(),
+                    events=len(events), native_batches=split - 1, teacher_turns=coverage["turns"],
+                    decisions=coverage["decisions"], requested=sum(coverage["requested"].values()),
+                    covered=sum(coverage["covered"].values()), refusals=len(coverage["refusals"]),
+                    replans=row["ttm_detail"]["replans"])
+    except (KeyError, TypeError, IndexError, AttributeError, OverflowError) as error:
+        raise ValueError("malformed Screen1 pair") from error

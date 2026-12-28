@@ -1,0 +1,449 @@
+"""Invented Screen1 cases, using only the registered design and wire formats."""
+from copy import deepcopy
+from hashlib import sha256
+
+import pytest
+
+from scripts.av2 import boundary, causes, custody, screen_receipts, screen_shards, turn_receipts
+
+
+FIXTURES = causes.ROOT / "tools/ttm/tests/fixtures"
+DRAFT = causes.read(FIXTURES / "av2_screen1.json")
+_, TEMPLATE = causes.read(FIXTURES / "av2_screen1_designs.json")
+END = {"type": "end_turn"}
+EMPTY = "fnv1a64:0000000000000000"
+
+
+def _identity(name, seat, opp):
+    # Use the pinned teacher-first Rust template. Manifest custody is external.
+    treatment = deepcopy(DRAFT["variants"][name])
+    profile, mode = treatment["profile"], treatment.get("mode", "U")
+    seeds = list(range(760100, 760112))
+    seed, rep = seeds[1], int(opp == "Random")
+    salt = custody.random_salt("screen1", seed, seat, rep) if rep else 0
+    key = dict(study="screen1", seed=seed, seat=seat, fog_honest=True, replicate=rep,
+               opponent_seed_salt=salt, opp=opp, free_cities="Basic", max_turns=100 if rep else 250)
+    design = deepcopy(TEMPLATE)
+    cfg = design["config"]
+    cfg.update(max_turns=key["max_turns"], seats=["Advanced" if mode == "U" else "Learner", opp, "Basic"])
+    settings = dict(contrast_sha256=DRAFT["design_sha256"], intervention_diagnostics=1)
+    if mode != "U":
+        cfg.update(order_cap=treatment["cap"] or 2**32-1, k_max=treatment["k"] or 2**32-1)
+        settings["teacher"] = {k: treatment[k] for k in ("extra", "fresh_per_turn", "mode")}
+    settings["treatment"] = treatment
+    design.update(variant=name, executor=mode, arms=["N", mode], profile=profile, settings=settings)
+    if profile != "M":
+        design.update(encoder="none", vocabulary=[])
+    spec = dict(schema="av2.run/1", command="interventions", seeds=seeds,
+                design=design, design_sha256=causes.digest(design))
+    return causes.digest(spec), spec, key
+
+
+def _event(key, arm, sequence, before, after, status, **fields):
+    base = dict(schema="av2.event/1", key=key, arm=arm, sequence=sequence, turn=1, seat=key["seat"],
+                decision=0, plan=None, frame=None, parent=None, order_offset=0, source="boundary",
+                origin="observed", action=None, prefix_len=0, index=None, full_rank=None,
+                refused=None, error=None, before=before, after=after, units=[], queues=[],
+                resources=[], captures=[], status=status, end_cause=None)
+    return deepcopy(dict(base, **fields))
+
+
+def _replay(before, after, i):
+    def state(stamp, length):
+        return dict(stamp, log_len=length, notes="1"*64, without_notes="2"*64, fog_memory="3"*64)
+
+    attempt = dict(action=END, error=None)
+    request = dict(requested=END, attempts=[attempt], reason="exact", movement=None)
+    batch = dict(before=state(before, i), after=state(after, i+1), after_ai=state(after, i+1),
+                 proposal=state(after, i+1), requests=[request], fallback=False,
+                 history=dict(turn=i//2+1, seat=i%2, orders=1, produced=[], refused=[]))
+    return [dict(field="replay", before=None, after=batch)]
+
+
+def _report(mode, turn):
+    selection = dict(plan=1, offset=0, index=0, prefix_len=2, synthetic=False, expansion=False)
+    receipt = dict.fromkeys(turn_receipts.COUNTS, 0)
+    receipt.update(turn=turn, plans=1, ai_clones=1, commits=1, original_requests=1, movements=[],
+                   attempts=[dict(action=END, refused=False, selection=selection)],
+                   ledger=[dict(plan=1, offset=0, action=END, status="applied" if mode == "L" else "exact")])
+    return [dict(field="executor", before=None, after=receipt)]
+
+
+def _case(name="M", seat=0, opp="Random", *, capped=False, reset=False):
+    run, spec, key = _identity(name, seat, opp)
+    mode = spec["design"]["executor"]
+    limit = key["max_turns"]
+    n = 2*limit if capped else 1 if reset else 2
+    played, cause = (limit, "turn_cap") if capped else (n//2 + 1, "finished")
+    summary = dict(winner=None if capped else 0, turn=n//2+1, verdict=2 if capped else 3,
+                   score=[2, 3], cities=[0, 0], power=[1., 1.])
+    economy = dict(alive=[True, True], growth=[0, 0], spend=[0, 0])
+    snapshots = [dict(horizon=h, at_risk=h <= played, terminal=h >= played,
+                      score=[2, 3], cities=[0, 0], power=[1., 1.], **economy) for h in (25, 50, 100, 150, 250)]
+    counts = dict(ai_turns=n, judge_batches=n, successful_orders=n, ai_fallbacks=0,
+                  teacher_gold_milli=0, teacher_faith_milli=0, opponent_gold_milli=0, opponent_faith_milli=0)
+    detail = dict(id="N", victory_type="draw" if capped else "domination", end_cause=cause, turns=played,
+                  military_provenance='{"capital_changes":[],"original_capital_id":[null,null,null]}',
+                  branching=[], overflows=0, caps=0, replans=0, cpu_ns=0, wall_ns=12, snapshots=snapshots,
+                  counters=dict(counts, teacher_probe_uses_player_observation=1), **economy)
+    trial = deepcopy(dict(detail, id=mode, counters={}))
+    decisions = 0
+    previous = dict(game="fnv1a64:"+"a"*16, log=EMPTY, visible="b"*64)
+    native, treatment = [], []
+    for i in range(n):
+        turn, issuer = i//2+1, i%2
+        after = dict(game=f"fnv1a64:{i+1:016x}", log=boundary.log_after(previous["log"], [[issuer, END]]),
+                     visible=f"{i+1:064x}")
+        native.append(_event(key, "N", i, previous, after, "ai_batch", source="ai_log", turn=turn, seat=issuer))
+        if mode != "U" and issuer == seat and decisions:
+            treatment.append(_event(key, mode, len(treatment), previous, previous, "teacher_turn",
+                                    turn=turn-1, decision=decisions, plan=1, resources=_report(mode, turn-1)))
+        if issuer != seat:
+            treatment.append(_event(key, mode, len(treatment), previous, after, "ai_batch",
+                                    source="ai_log", seat=issuer, turn=turn, decision=0 if mode == "U" else decisions))
+        elif mode == "U":
+            treatment.append(_event(key, mode, i, previous, after, "replay_batch", source="proposal",
+                                    turn=turn, resources=_replay(previous, after, i)))
+            decisions += 1
+        else:
+            offer = dict(field="offered_prefix", before=[END, dict(type="fortify", unit=3)], after=None)
+            treatment.append(_event(key, mode, len(treatment), previous, after, "applied",
+                                    source="learner_attempt", turn=turn, decision=decisions, action=END,
+                                    plan=1, frame=0, parent=0, index=0, prefix_len=2, full_rank=0,
+                                    refused=False, resources=[offer]))
+            decisions += 1
+        previous = after
+    final = dict(previous, game="fnv1a64:"+"f"*16) if capped else previous
+    native.append(_event(key, "N", n, previous, final, "terminal", turn=summary["turn"], end_cause=cause))
+    treatment.append(_event(key, mode, len(treatment), previous if mode == "U" else final, final,
+                            "terminal", turn=summary["turn"], decision=0 if mode == "U" else decisions,
+                            end_cause=cause))
+    if mode == "U":
+        trial["counters"] = dict(counts, teacher_uses_player_observation=1)
+        if decisions:
+            trial["counters"].update(replay_requested=decisions, replay_applied=decisions,
+                                     replay_refusals=0, replay_skips=0)
+    elif decisions:
+        treatment.append(_event(key, mode, len(treatment), final, final, "teacher_turn", turn=decisions,
+                                decision=decisions, plan=1, resources=_report(mode, decisions)))
+        c = trial["counters"] = dict.fromkeys(turn_receipts.COUNTS, 0)
+        c.update(plans=decisions, ai_clones=decisions, commits=decisions,
+                 original_requests=decisions, turns_with_1_plans=decisions)
+        if name.startswith("M"):
+            c.update(labels_checked=decisions, ambiguous_labels=0, ambiguous_menus=0)
+        else:
+            c.update(unencoded_choices=decisions)
+        trial["branching"] = [[2, decisions]]
+    kinds = {"end_turn": decisions} if decisions else {}
+    coverage = dict(requested=kinds, covered=kinds.copy(), produce={}, move_to_progress=0,
+                    refusals=[], decisions=decisions, turns=decisions, capture_fallbacks=0)
+    row = dict(schema="av2.outcome/1", key=key.copy(), variant=name, executor=mode, run_sha256=run,
+               native=summary, native_detail=detail, ttm=deepcopy(summary), ttm_detail=trial, coverage=coverage)
+    events = native + treatment
+    screen_shards._check_outcome(key, row, run, spec["design"])
+    screen_shards._check_events(key, row, events)
+    return run, spec, key, row, events
+
+
+@pytest.mark.parametrize("seat,opp", [(0, "Basic"), (1, "Random")])
+def test_one_native_path_across_every_profile_and_executor(seat, opp):
+    paths = set()
+    for name in DRAFT["variants"]:
+        case = _case(name, seat, opp)
+        saved = deepcopy(case)
+        result = screen_receipts.verify(*case)
+        assert case == saved
+        assert result["origin_sha256"] == causes.digest(case[-1][0]["before"])
+        assert result["native_batches"] == 2 and result["events"] == len(case[-1])
+        assert result["decisions"] == result["teacher_turns"] == result["requested"] == 1
+        assert result["covered"] == 1 and result["refusals"] == result["replans"] == 0
+        assert len(result["native_path_sha256"]) == 64
+        paths.add(result["native_path_sha256"])
+    assert len(paths) == 1
+
+
+@pytest.mark.parametrize("name,seat", [("U", 0), ("U-without-P", 1), ("F", 0), ("M-R-0-checkpoint", 1)])
+def test_finalizer_is_separate_from_the_last_observed_batch(name, seat):
+    case = _case(name, seat, capped=True)
+    result = screen_receipts.verify(*case)
+    assert result["native_batches"] == 200 and result["decisions"] == 100
+    case[-1][200]["after"]["log"] = EMPTY
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+
+
+@pytest.mark.parametrize("name", ["F-V-2-fresh", "M", "U-site"])
+def test_terminal_reset_has_no_teacher_report(name):
+    case = _case(name, 1, reset=True)
+    result = screen_receipts.verify(*case)
+    assert result["teacher_turns"] == result["decisions"] == result["replans"] == 0
+    # Both opening opponents reached the exact same observed state. Only
+    # one of them claims that state let the teacher play.
+    _, _, _, row, events = _case(name, 1)
+    row.update(native=case[-2]["native"], native_detail=case[-2]["native_detail"])
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case[:3], row, case[-1][:2] + events[3:])
+
+
+def test_unrestricted_notes_may_differ_after_the_teacher_but_gameplay_must_match():
+    case = _case("U", 1)
+    expected = screen_receipts.verify(*case)
+    step, end = case[-1][-2:]
+    b = step["resources"][0]["after"]
+    for state in (step["after"], end["before"], end["after"], b["after_ai"], b["after"]):
+        state["visible"] = "c"*64
+    assert screen_receipts.verify(*case) == expected
+    for state in (step["after"], end["before"], end["after"], b["after_ai"], b["after"]):
+        state["game"] = "fnv1a64:"+"c"*16
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+
+
+def test_executor_ai_deltas_and_automatic_orders_do_not_count_as_teacher_choices():
+    case = _case("M", 1)
+    events = case[-1]
+    opening, step, end, report = events[3:]
+    opening["resources"] = [dict(field="gold_faith_0", before=[0., 0.], after=[5., 0.])]
+    # Automatic government order precedes the only indexed choice.
+    order = dict(type="government", government="oligarchy")
+    after = dict(step["before"], log=boundary.log_after(step["before"]["log"], [[1, order]]))
+    auto = _event(case[2], "L", 1, step["before"], after, "applied", action=order,
+                  source="automatic", refused=False)
+    step["before"] = after
+    log = boundary.log_after(after["log"], [[1, END]])
+    step["after"]["log"] = end["before"]["log"] = end["after"]["log"] = log
+    report["before"]["log"] = report["after"]["log"] = log
+    for event in (step, end, report):
+        event["sequence"] += 1
+    events.insert(4, auto)
+    assert screen_receipts.verify(*case)["decisions"] == 1
+    auto["action"]["government"] = "autocracy"
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+
+
+@pytest.mark.parametrize("fault", ["ai", "attempt", "caps", "singleton"])
+def test_unearned_executor_counts_and_foreign_attachments(fault):
+    case = _case("M", 1)
+    row, events = case[-2:]
+    if fault == "caps":
+        row["ttm_detail"]["caps"] = 1
+    elif fault == "singleton":
+        step = events[4]
+        step["resources"][0]["before"] = [END]
+        step["prefix_len"] = 1
+        events[-1]["resources"][0]["after"]["attempts"][0]["selection"]["prefix_len"] = 1
+        row["ttm_detail"]["branching"] = [[1, 1]]
+    else:
+        events[3 if fault == "ai" else 4]["resources"].append(dict(field="replay", before=None, after={}))
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+
+
+def test_replay_log_uses_original_serde_action_and_item_order_inside_a_sorted_value():
+    case = _case("U-site", 1)
+    row, events = case[-2:]
+    step, end = events[-2:]
+    batch = step["resources"][0]["after"]
+    order = dict(type="produce", city=7, item=dict(unit="archer", formation=1))
+    sorted_order = causes.decode(causes.compact(order, sort=True))
+    assert list(order) != list(sorted_order) and list(order["item"]) != list(sorted_order["item"])
+    batch["requests"].insert(0, dict(requested=sorted_order, movement=None, reason="exact",
+                                     attempts=[dict(action=sorted_order, error=None)]))
+    batch["history"].update(orders=2, produced=[7])
+    log = boundary.log_after(step["before"]["log"], [[1, order], [1, END]])
+    for edge in ("after", "after_ai", "proposal"):
+        batch[edge].update(log_len=3, log=log)
+    step["after"]["log"] = end["before"]["log"] = end["after"]["log"] = log
+    row["coverage"].update(requested=dict(produce=1, end_turn=1), covered=dict(produce=1, end_turn=1),
+                           produce={"formation:archer:1": 1}, decisions=2)
+    row["ttm_detail"]["counters"].update(successful_orders=3, replay_applied=2, replay_requested=2)
+    assert screen_receipts.verify(*case)["requested"] == 2
+    sorted_order["city"] = 8
+    batch["history"]["produced"] = [8]
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+
+
+def test_replay_fallback_is_outside_the_proposal_and_counts_as_a_success():
+    case = _case("U-without-Q", 1)
+    row, events = case[-2:]
+    step, end = events[-2:]
+    b = step["resources"][0]["after"]
+    order = dict(type="produce", city=7, item=dict(unit="scout"))
+    b["requests"] = [dict(requested=order, reason="family", attempts=[], movement=None)]
+    b["history"]["orders"] = 0
+    b["proposal"]["log"] = boundary.log_after(b["before"]["log"], [[1, order]])
+    b["after_ai"] = b["before"].copy()
+    b["fallback"] = True
+    row["coverage"].update(requested=dict(produce=1), covered={}, produce={"unit:scout": 1}, decisions=0)
+    counts = row["ttm_detail"]["counters"]
+    counts.update(ai_fallbacks=1, replay_applied=0, replay_skips=1)
+    counts["skip.family"] = 1
+    assert screen_receipts.verify(*case)["decisions"] == 0
+    counts["successful_orders"] += 1
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+    counts["successful_orders"] -= 1
+    b["after"]["log"] = step["after"]["log"] = end["before"]["log"] = end["after"]["log"] = EMPTY
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+
+
+@pytest.mark.parametrize("fault", ["turn", "victory", "verdict", "cost", "report", "terminal"])
+def test_matching_clocks_and_labels_alone_cannot_validate_a_terminal(fault):
+    case = _case("F")
+    row, events = case[-2:]
+    if fault == "turn":
+        row["native"]["turn"] = row["native_detail"]["turns"] = events[2]["turn"] = 4
+    elif fault == "victory":
+        row["ttm_detail"]["victory_type"] = "draw"
+    elif fault == "verdict":
+        row["native"]["verdict"] = 5
+        row["native"]["winner"] = None
+    elif fault == "cost":
+        row["ttm_detail"]["caps"] = 1
+    else:
+        event = events[-1 if fault == "report" else -2]
+        event["units"].append(dict(field="3", before=None, after={}))
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+
+
+@pytest.mark.parametrize("name", ["U", "U-site", "M", "F-V-2-checkpoint"])
+@pytest.mark.parametrize("field", ["game", "log", "visible"])
+def test_both_the_reset_and_the_whole_opening_opponent_batch_must_match(name, field):
+    for edge in ("before", "after"):
+        case = _case(name, 1)
+        opening, teacher = case[-1][3:5]
+        other = "c"*64 if field == "visible" else "fnv1a64:" + "c"*16
+        opening[edge][field] = other
+        if edge == "after":
+            teacher["before"][field] = other
+            if name.startswith("U"):
+                teacher["resources"][0]["after"]["before"][field] = other
+        with pytest.raises(ValueError):
+            screen_receipts.verify(*case)
+
+
+@pytest.mark.parametrize("fault", ["run", "row", "use", "bad_salt", "seed", "executor", "settings",
+                                   "contrast", "teacher", "profile", "alias", "unknown", "diagnostics",
+                                   "k_max", "order_cap", "opponents_fog_honest", "opponent_seed_salt"])
+def test_bind_to_registered_treatment_and_exact_key_even_after_rehashing(fault):
+    run, spec, key, row, events = _case()
+    design = spec["design"]
+    settings = design["settings"]
+    if fault == "row":
+        row["variant"] = "F"
+    elif fault == "use":
+        key["seat"] = False
+    elif fault == "bad_salt":
+        for k in [key, row["key"], *(e["key"] for e in events)]:
+            k["opponent_seed_salt"] = 0
+    elif fault == "seed":
+        spec["seeds"].remove(key["seed"])
+    elif fault == "executor":
+        design["executor"] = "V"
+    elif fault == "settings":
+        settings["treatment"] = DRAFT["variants"]["M-k-1024"]
+    elif fault == "contrast":
+        settings["contrast_sha256"] = "0"*64
+    elif fault == "teacher":
+        settings["teacher"]["extra"] = 1
+    elif fault == "profile":
+        design["profile"] = "F"
+    elif fault == "alias":
+        settings["treatment"]["automation"] = 1
+    elif fault == "unknown":
+        design["variant"] = row["variant"] = "M-unknown"
+    elif fault == "diagnostics":
+        settings["intervention_diagnostics"] = True
+    elif fault in design["config"]:
+        design["config"][fault] = 1
+    spec["design_sha256"] = causes.digest(design)
+    run = row["run_sha256"] = "f"*64 if fault == "run" else causes.digest(spec)
+    with pytest.raises(ValueError):
+        screen_receipts.verify(run, spec, key, row, events)
+
+
+@pytest.mark.parametrize("fault", ["order", "origin", "source", "status", "attachment", "plan", "seat",
+                                   "turn", "link", "no_log", "reset_log", "format", "finished", "cause",
+                                   "probe", "batches", "fallbacks", "orders", "gold", "caps", "branching"])
+def test_reject_corrupt_native_evidence_even_for_menu_comparisons(fault):
+    case = _case("F")
+    row, events = case[-2:]
+    detail = row["native_detail"]
+    if fault == "order":
+        events[1], events[3] = events[3], events[1]
+    elif fault in {"origin", "source", "status", "plan", "seat", "turn"}:
+        events[0][fault] = dict(origin="reconstructed", source="proposal", status="other",
+                                plan=0, seat=1, turn=2)[fault]
+    elif fault == "attachment":
+        events[0]["resources"] = [dict(field="replay", before=None, after={})]
+    elif fault == "link":
+        events[1]["before"]["visible"] = "d"*64
+    elif fault == "no_log":
+        events[0]["after"]["log"] = events[1]["before"]["log"] = EMPTY
+    elif fault == "reset_log":
+        events[0]["before"]["log"] = events[3]["before"]["log"] = "fnv1a64:"+"f"*16
+    elif fault == "format":
+        events[0]["after"]["game"] = events[1]["before"]["game"] = "bad"
+    elif fault == "finished":
+        events[2]["after"]["game"] = EMPTY
+    elif fault == "cause":
+        events[2]["end_cause"] = detail["end_cause"] = "turn_cap"
+    elif fault in ("caps", "branching"):
+        detail[fault] = 1 if fault == "caps" else [[1, 1]]
+    else:
+        counter, value = dict(probe=("teacher_probe_uses_player_observation", 0), batches=("judge_batches", 1),
+                              fallbacks=("ai_fallbacks", 3), orders=("successful_orders", 1),
+                              gold=("teacher_gold_milli", 1))[fault]
+        detail["counters"][counter] = value
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+
+
+def test_native_commitment_covers_the_ordered_path_and_outcome_except_clocks():
+    case = _case()
+    row, events = case[-2:]
+    result = screen_receipts.verify(*case)
+    detail = row["native_detail"]
+    stable = {k: v for k, v in detail.items() if k not in ("cpu_ns", "wall_ns")}
+    wire = causes.compact([row["native"], stable, events[:3]], sort=True)
+    assert result["native_path_sha256"] == sha256(wire).hexdigest()
+    detail.update(cpu_ns=15, wall_ns=100)
+    assert screen_receipts.verify(*case) == result
+    events[0]["after"]["visible"] = events[1]["before"]["visible"] = "c"*64
+    assert screen_receipts.verify(*case)["native_path_sha256"] != result["native_path_sha256"]
+
+
+@pytest.mark.parametrize("name", ["U", "U-site", "M", "F-R-0-fresh"])
+@pytest.mark.parametrize("fault", ["source", "receipt", "coverage", "origin", "wrong_log", "terminal"])
+def test_reject_detached_attempts_reports_and_costs(name, fault):
+    case = _case(name, 1)
+    row, events = case[-2:]
+    step, terminal = events[4:6]
+    if fault == "source":
+        step["source"] = "automatic"
+    elif fault == "receipt":
+        if name.startswith("U"):
+            step["resources"][0]["after"]["history"]["orders"] = 2
+        else:
+            events[-1]["resources"][0]["after"]["attempts"][0]["selection"]["offset"] = 1
+    elif fault == "coverage":
+        row["coverage"]["turns"] = 0
+    elif fault == "origin":
+        step["origin"] = "reconstructed"
+    elif fault == "wrong_log":
+        # Preserve neighbouring edges and the turn receipt.
+        for event in events[4:]:
+            for edge in (["after"] if event is step else ["before", "after"]):
+                event[edge]["log"] = "fnv1a64:"+"f"*16
+        if name.startswith("U"):
+            batch = step["resources"][0]["after"]
+            for edge in ("after", "after_ai", "proposal"):
+                batch[edge]["log"] = step["after"]["log"]
+    else:
+        terminal["turn"] += 1
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
