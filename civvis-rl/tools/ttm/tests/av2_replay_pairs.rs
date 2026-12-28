@@ -183,6 +183,8 @@ fn pair_real_native_and_replay_on_each_opponent_stream() {
                             .rfind(|a| a["error"].is_null())
                             .is_some_and(|a| a["action"]["type"] == "end_turn");
                         assert_eq!(batch["fallback"], !ended);
+                        // Observe eligibility at selection, before the next seat's upkeep.
+                        assert_eq!(batch["end_turn_alive"], json!([true, true, false]));
                         for edge in ["before", "after"] {
                             for field in ["game", "log", "visible"] {
                                 assert_eq!(e[edge][field], batch[edge][field]);
