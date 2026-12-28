@@ -755,6 +755,26 @@ impl Bindings {
     }
 }
 
+// The observer remembers the improvement, but live camp entries are
+// removed under fog. Confirm the public entry before projecting a later
+// collection. A hidden cooldown is never needed to clear the camp.
+pub(super) fn confirm_camp(projection: &mut Game, view: &View, action: &Action) {
+    let (Action::Move { to, .. } | Action::MoveTo { to, .. }) = action else {
+        return;
+    };
+    if view.sees(*to)
+        && view.game().barb_camps.contains_key(to)
+        && projection
+            .map
+            .get(*to)
+            .and_then(|tile| tile.improvement)
+            .as_deref()
+            == Some("barbarian_camp")
+    {
+        projection.barb_camps.entry(*to).or_insert(0);
+    }
+}
+
 pub(super) fn sighting(before: &View, after: &View) -> bool {
     let g = before.game();
     let h = after.game();
@@ -775,7 +795,14 @@ pub(super) fn sighting(before: &View, after: &View) -> bool {
                 .copied()
                 .unwrap_or(0)
         };
-        count(h) > count(g)
+        // The counter is per player. An intermediate tile on a MoveTo
+        // can also pay it. Require one claim and no competing removal.
+        count(h) - count(g) == 1
+            && !g.map.tiles.values().any(|old| {
+                old.pos != pos
+                    && claim_counter(old.improvement) == Some(counter)
+                    && h.map.get(old.pos).and_then(|t| t.improvement) != old.improvement
+            })
             && h.units.values().any(|unit| {
                 unit.owner == seat
                     && unit.pos == pos

@@ -17,7 +17,7 @@ use civvis_env::{hash, manifest, trace};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::memory::{sighting, Bindings, Memory, Movement};
+use super::memory::{confirm_camp, sighting, Bindings, Memory, Movement};
 use super::native;
 use super::observed::{self, Frame, Request, View, MAX_REQUESTS};
 use super::protocol::*;
@@ -919,6 +919,7 @@ impl<T: Table> Turn<'_, T> {
                     projection = View::observe(&n.replay, seat).game().clone();
                     success
                 } else {
+                    confirm_camp(&mut projection, &before, &action);
                     projection.apply(seat, &r.action).is_ok()
                 };
                 let verified = if !applied {
@@ -1177,55 +1178,26 @@ fn strike_target(action: &Action) -> Option<Pos> {
 // A changed combat roll may affect the two participants. Compare the rest
 // of the observed board, even when the first mismatch hid a second one.
 fn unchanged_support(before: &View, after: &View, action: &Action, target: u32) -> bool {
-    let mut support = before.game().clone();
-    let attacker = match *action {
-        Action::Attack { unit, .. } | Action::Ranged { unit, .. } => Some(unit),
-        Action::CityStrike { city, .. } => {
-            let Some(c) = support.cities.get_mut(&city) else {
-                return false;
-            };
-            c.struck = true;
-            None
-        }
+    // The pin's conditional volleys consist of unit attacks. A lost
+    // attack token alone cannot establish that the defender took a hit.
+    let (unit, pos) = match *action {
+        Action::Attack { unit, target } | Action::Ranged { unit, target } => (unit, target),
         _ => return false,
     };
-    for id in std::iter::once(target).chain(attacker) {
-        let Some(original) = support.units.remove(&id) else {
-            return false;
-        };
-        if let Some(actual) = after.game().units.get(&id) {
-            if (actual.owner, actual.kind) != (original.owner, original.kind) {
-                return false;
-            }
-            support.units.insert(id, actual.clone());
-        }
-    }
-    // The projected defender died. The usual comparisons against that
-    // projection have already stopped at a roster or unit mismatch.
-    // Authorize the reserve only on positive evidence from the two views.
-    let ids = Bindings::new(before);
-    let matches_support = |expected: &Game| ids.check_board(expected, after).is_ok();
-    if !matches_support(&support) {
+    if !before.sees(pos) || !after.sees(pos) || before.game().map.tiles != after.game().map.tiles {
         return false;
     }
-    // A damaging unit strike also writes the player's combat ledger and
-    // weariness. Verify the whole record against a surviving exchange.
-    // Without a wound there is no evidence for any such player change.
-    let wounded = before.game().units[&target].hp != after.game().units[&target].hp;
-    if let Some(unit) = attacker.filter(|_| wounded) {
-        let Some(roll) = survivor_roll(before, after, action, unit, target) else {
-            return false;
-        };
-        support = before.game().clone();
-        support.rng = roll;
-        if support.apply(before.seat, action).is_err()
-            || !same_boundary(&support, after)
-            || !matches_support(&support)
-        {
-            return false;
-        }
-    }
-    matches!(ids.same_player(&support, after), Ok(true))
+    let Some(roll) = survivor_roll(before, after, action, unit, target) else {
+        return false;
+    };
+    // Verify both participants, combat credit, weariness, and unrelated
+    // support on a disposable board. Never copy the actual wounds into it.
+    let mut support = before.game().clone();
+    support.rng = roll;
+    let ids = Bindings::new(before);
+    support.apply(before.seat, action).is_ok()
+        && same_boundary(&support, after)
+        && ids.check(&support, after).is_ok()
 }
 
 // The pin resets every View's RNG from public turn and seat. Look for a
@@ -1247,8 +1219,11 @@ fn survivor_roll(
         Action::Ranged { target: pos, .. } => g.ranged_strike_strengths(unit, target, pos),
         _ => return None,
     }?;
-    let dealt = g.units[&target].hp - after.game().units[&target].hp;
-    let taken = g.units[&unit].hp - after.game().units.get(&unit)?.hp;
+    let dealt = g.units.get(&target)?.hp - after.game().units.get(&target)?.hp;
+    let taken = g.units.get(&unit)?.hp - after.game().units.get(&unit)?.hp;
+    if dealt <= 0 || taken < 0 {
+        return None;
+    }
     let mut stream = g.rng.clone();
     for _ in 0..1_024 {
         let mut roll = stream.clone();
