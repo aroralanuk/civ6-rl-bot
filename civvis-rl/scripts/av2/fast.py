@@ -55,7 +55,7 @@ CHECKS = {
     # The independent CIVVIS control adds four starts after the executor's
     # 22, seats 0 and 1 on 100123 followed by the same seats on 100139.
     # One additional start on 100123 checks stale-sighting privacy (27 total).
-    28: [rust_test("executor"), rust_test("native_paths"), domain("memory_privacy")],
+    28: [rust_test("executor"), rust_test("native_paths"), domain("memory_privacy"), python_test("refresh")],
     # Task 29 uses 58 engineering starts. Replay uses 100123 once and the
     # menu trial runs N with L, L, V, V, R, R per seat on that map (24).
     # Opening uses seats 0 and 1 on 100123 then 100139 (4), followed by
@@ -71,7 +71,8 @@ CHECKS = {
          python_test("retention"), python_test("purchase_opening"),
          python_test("trajectories"), python_test("replay_fixture"), python_test("turn_receipts"),
          python_test("execution"), python_test("continuations"), python_test("screen_starts"),
-         python_test("screen_pairs"), python_test("screen_shards"), python_test("screen_evidence"),
+         python_test("screen_control_starts"), python_test("screen_pairs"), python_test("screen_shards"),
+         python_test("screen_evidence"),
          python_test("screen_receipts"), python_test("screen_panel"), python_test("screen_cadence"), python_test("replay_variants"),
          python_test("replay_receipts"), python_test("menu_trials")],
     30: [domain("profile")],

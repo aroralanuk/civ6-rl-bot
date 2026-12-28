@@ -106,6 +106,14 @@ def test_attribution_slot_checks_strike_evidence():
     ]
 
 
+def test_executor_slot_checks_fixed_prefix_replays():
+    checks, _ = fast.plan(roster(task=28), False)
+    assert [argv for task, argv in checks if task == 28] == [
+        fast.rust_test("executor"), fast.rust_test("native_paths"),
+        fast.domain("memory_privacy"), fast.python_test("refresh"),
+    ]
+
+
 @pytest.mark.parametrize("doc", [roster(task=29), roster([29],30)])
 def test_intervention_slot_covers_replay_and_purchase_witnesses(doc):
     checks, _ = fast.plan(doc, False)
@@ -113,10 +121,12 @@ def test_intervention_slot_covers_replay_and_purchase_witnesses(doc):
         fast.rust_test("interventions"), fast.rust_test("contrasts"), fast.rust_test("replay"),
         fast.rust_test("menu_trials"), fast.rust_test("opening"), fast.rust_test("replay_variants"),
         fast.rust_test("replay_pairs"),
-        fast.python_test("interventions"), fast.python_test("faith"), fast.python_test("purchase_opening"),
+        fast.python_test("interventions"), fast.python_test("faith"), fast.python_test("faith_attack"),
+        fast.python_test("retention"), fast.python_test("purchase_opening"),
         fast.python_test("trajectories"), fast.python_test("replay_fixture"), fast.python_test("turn_receipts"),
         fast.python_test("execution"), fast.python_test("continuations"), fast.python_test("screen_starts"),
-        fast.python_test("screen_pairs"), fast.python_test("screen_shards"), fast.python_test("screen_evidence"),
+        fast.python_test("screen_control_starts"), fast.python_test("screen_pairs"), fast.python_test("screen_shards"),
+        fast.python_test("screen_evidence"),
         fast.python_test("screen_receipts"), fast.python_test("screen_panel"), fast.python_test("screen_cadence"), fast.python_test("replay_variants"),
         fast.python_test("replay_receipts"), fast.python_test("menu_trials"),
     ]
