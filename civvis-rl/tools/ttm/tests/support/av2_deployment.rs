@@ -65,30 +65,41 @@ fn trial(source: &Env, buy: &Action, target: Pos, setting: u8) -> Value {
     let purchased = select(&mut env, buy, &mut attempts);
     let mut paid = None;
     let mut request = None;
+    let mut binding_error = None;
+    let mut retry_error = None;
     let mut deployed = false;
     if purchased {
         paid = Some(json!({"state":stamp(&env), "menu":env.candidates()}));
-        let action = if setting & 2 != 0 {
-            plan.bound(&before, &observed(&env)).unwrap()
+        request = if setting & 2 != 0 {
+            match plan.bound(&before, &observed(&env)) {
+                Ok(action) => Some(action),
+                Err(e) => {
+                    binding_error = Some(e.to_string());
+                    None
+                }
+            }
         } else {
-            projected.clone()
+            Some(projected.clone())
         };
         // A literal match must never accidentally select an unrelated unit.
         assert!(!env.candidates().contains(&projected));
-        deployed = select(&mut env, &action, &mut attempts);
-        request = Some(action);
+        if let Some(action) = &request {
+            deployed = select(&mut env, action, &mut attempts);
+        }
     }
     let mut retry = None;
     if !deployed && setting & 1 != 0 {
-        let proposal = plan
-            .replan(&before, &observed(&env), env.candidates())
-            .unwrap();
-        if proposal != Action::EndTurn {
-            assert!(select(&mut env, &proposal, &mut attempts));
-        } else {
-            assert_eq!(env.candidates().first(), Some(&Action::EndTurn));
+        match plan.replan(&before, &observed(&env), env.candidates()) {
+            Ok(proposal) => {
+                if proposal != Action::EndTurn {
+                    assert!(select(&mut env, &proposal, &mut attempts));
+                } else {
+                    assert_eq!(env.candidates().first(), Some(&Action::EndTurn));
+                }
+                retry = Some(proposal);
+            }
+            Err(error) => retry_error = Some(error.to_string()),
         }
-        retry = Some(proposal);
     }
     // A proposed EndTurn marks the stopping point for this local comparison.
     // No automatic or opponent step may intervene between the indexed orders.
@@ -98,7 +109,17 @@ fn trial(source: &Env, buy: &Action, target: Pos, setting: u8) -> Value {
         source.game().log.len() + attempts.len()
     );
     assert_eq!(env.game().turn, source.game().turn);
+    if let [(_, payment), (_, Action::Move { unit, to })] = &attempts[..] {
+        assert_eq!(payment, buy);
+        assert!(!before.game().units.contains_key(unit));
+        let u = &env.game().units[unit];
+        assert_eq!((*to, u.pos, u.owner), (target, target, before.seat()));
+        assert_eq!(u.kind, "warrior");
+    } else {
+        assert!(attempts.len() <= 1);
+    }
     json!({"bits":format!("{setting:03b}"),"proposed":projected,
+           "binding_error":binding_error, "retry_error":retry_error,
            "paid":paid,"request":request,"retry":retry,"attempts":attempts,"after":after})
 }
 
@@ -107,6 +128,14 @@ pub(super) fn measure(stock: &Env, restored: &Env, buy: &Action, target: Pos) ->
     let before = stamp(stock);
     assert_eq!(before, stamp(restored));
     let public = observed(stock);
+    // Neither a visible offer nor the old guard is evidence of a birth.
+    let plan = Plan::project(&public, buy, target).unwrap();
+    assert!(plan.bound(&public, &public).is_err());
+    assert_eq!(
+        plan.replan(&public, &public, restored.candidates())
+            .unwrap(),
+        Action::EndTurn
+    );
     let quote = public.game().purchase_quote(public.seat(), buy).unwrap();
     let inputs = purchase_alias::appended_inputs(stock, restored);
     let cells: Vec<_> = (0..8)

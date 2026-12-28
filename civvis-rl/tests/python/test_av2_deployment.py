@@ -51,7 +51,8 @@ def _branch(row, i):
                                    paid=dict(state=paid, menu=menu) if buy else None,
                                    request=(b["deploy"] if bound else proposal) if buy else None,
                                    retry=(b["deploy"] if buy else END) if retry else None,
-                                   attempts=attempts, after=last if arrived else paid if buy else start)))
+                                   binding_error=None, retry_error=None, attempts=attempts,
+                                   after=last if arrived else paid if buy else start)))
     return dict(before=start, stock=stock, restored=stock + [w["buy"]], inputs=["d"*64, "e"*64],
                 target=w["hills"][0], buy=w["buy"], quote=w["quote"], cells=cells)
 
@@ -63,8 +64,15 @@ def cases(monkeypatch):
     for row in earlier:
         e = row["evidence"]
         prefix = e.get("prefix", [[0, END]] * row["prefix_len"])
-        branches = [dict(branch=name, trial=_branch(row, i) if "witness" in e else None)
-                    for i, name in enumerate(("blocked", "open"))]
+        branches = []
+        for i, name in enumerate(("blocked", "open")):
+            if "witness" in e:
+                w = e["witness"]
+                setup = ([[w["setup_indices"][0], w["other"]], [w["blocked_clear_index"], w["leave"]]]
+                         if i == 0 else [[w["setup_indices"][1], w["leave"]]])
+                branches.append(dict(branch=name, setup=setup, trial=_branch(row, i)))
+            else:
+                branches.append(dict(branch=name, setup=[], trial=None))
         result.append(dict(seed=row["seed"], seat=row["seat"], prefix=prefix, branches=branches))
     monkeypatch.setattr(dep, "anchors", lambda: deepcopy(earlier))
     return deepcopy(result), deepcopy(earlier)
@@ -110,6 +118,8 @@ def test_closed_stream(cases, mutate):
     lambda r: r[0][0].update(seat=False),
     lambda r: r[0][0]["prefix"].pop(), lambda r: r[0][0]["prefix"][0].reverse(),
     lambda r: r[0][1]["branches"].reverse(), lambda r: r[0][3]["branches"].pop(),
+    lambda r: r[0][1]["branches"][0]["setup"].reverse(),
+    lambda r: r[0][2]["branches"][1]["setup"][0].__setitem__(0, True),
     lambda r: r[0][3]["branches"][1].update(trial=r[0][1]["branches"][1]["trial"]),
     lambda r: r[0][0]["branches"][0].update(trial=None),
     lambda r: r[1][0]["comparisons"][0].update(stock_len=True),
@@ -123,7 +133,7 @@ def test_cannot_substitute_prefix_or_hide_exclusion(cases, mutate):
 
 
 @pytest.mark.parametrize("mutate", [
-    lambda t: t["inputs"].reverse() or t["inputs"].__setitem__(1, t["inputs"][0]),
+    lambda t: t["inputs"].__setitem__(1, t["inputs"][0]),
     lambda t: t["restored"].reverse(), lambda t: t["stock"].pop(),
     lambda t: t["restored"].append(t["buy"]), lambda t: t.update(target=[17, 4]),
     lambda t: t.update(quote=True), lambda t: t["buy"].update(city=False),
@@ -154,8 +164,36 @@ def test_cannot_substitute_prefix_or_hide_exclusion(cases, mutate):
     lambda t: t["cells"][7]["after"].update(game="e"*16),
     lambda t: t["cells"][7]["attempts"].pop(),
     lambda t: t["cells"][7].update(retry=t["cells"][7]["request"]),
+    lambda t: t["cells"][6].update(binding_error="roster_changed"),
+    lambda t: t["cells"][5].update(retry_error="deployment choice missing or ambiguous in exposed menu"),
+    lambda t: t["cells"][5]["attempts"][1][1].update(to=[15, 6]),
 ])
 def test_rejects_false_receipts(cases, mutate):
     mutate(cases[0][0]["branches"][0]["trial"])
     with pytest.raises(ValueError):
         dep.verify(_log(cases))
+
+
+def test_failed_binding_does_not_drop_the_purchase_or_its_retry_twin(cases):
+    cells = cases[0][0]["branches"][0]["trial"]["cells"]
+    for i in [6, 7]:
+        cells[i].update(binding_error="roster_changed", request=None)
+    cells[6].update(attempts=cells[4]["attempts"], after=cells[4]["after"])
+    cells[7].update(retry=cells[5]["retry"])
+    report = dep.verify(_log(cases))
+    assert not report["forecast_met"]
+    assert report["cells"]["110"]["arrived"] == 5
+    assert report["cells"]["111"]["replanned"] == 1
+    assert report["totals"]["purchased"] == 24
+    assert len(report["failures"]) == 2
+
+
+def test_failed_replan_still_costs_one_plan(cases):
+    cells = cases[0][0]["branches"][0]["trial"]["cells"]
+    cells[5].update(retry=None, attempts=cells[4]["attempts"], after=cells[4]["after"],
+                    retry_error="deployment choice missing or ambiguous in exposed menu")
+    report = dep.verify(_log(cases))
+    assert not report["forecast_met"]
+    assert report["cells"]["101"]["arrived"] == 5
+    assert report["cells"]["101"]["replanned"] == 6
+    assert len(report["failures"]) == 1

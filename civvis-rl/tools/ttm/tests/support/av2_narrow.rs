@@ -1,6 +1,6 @@
-//! A single test-only intervention. Retain the stock policy autopilot,
-//! singleton behavior and candidate ordering. Only the separate post-play
-//! diagnostic encodes hypothetical menus. The script never sees its output.
+//! Hold the history and ordinary menu fixed until the one-offer decision.
+//! The deployment forks retain V1 autopilot, singleton behavior and candidate
+//! ordering. The script never sees the diagnostic tensor comparisons.
 use super::{
     config, discover_from_reset, order, Action, DominationMenu, Env, Fingerprint, MenuOutcome,
     MenuSource, Offers, Value,
@@ -54,12 +54,13 @@ fn one_appended_offer_closes_the_scripted_gap() {
             let w = &result["witness"];
             for branch in ["blocked", "open"] {
                 let (mut original, mut expanded) = (stock.fork(), one.fork());
+                let mut setup = vec![];
                 if branch == "blocked" {
-                    shared(&mut original, &mut expanded, &w["other"]);
+                    setup.push(shared(&mut original, &mut expanded, &w["other"]));
                     assert_eq!(original.candidates(), expanded.candidates());
                 }
                 let occupied = original.game().clone();
-                shared(&mut original, &mut expanded, &w["leave"]);
+                setup.push(shared(&mut original, &mut expanded, &w["leave"]));
                 let buy: Action = serde_json::from_value(w["buy"].clone()).unwrap();
                 let n = original.candidates().len();
                 assert!(!original.candidates().contains(&buy));
@@ -76,7 +77,7 @@ fn one_appended_offer_closes_the_scripted_gap() {
                 );
                 assert_eq!(trial["stock"], json!(original.candidates()));
                 assert_eq!(trial["restored"], json!(expanded.candidates()));
-                trials.push(json!({"branch":branch, "trial":trial}));
+                trials.push(json!({"branch":branch, "setup":setup, "trial":trial}));
                 // The paid command would succeed at this same M boundary.
                 // This copy never supplies orders to either Env.
                 let mut copy = original.game().clone();
@@ -106,7 +107,7 @@ fn one_appended_offer_closes_the_scripted_gap() {
         } else {
             assert_eq!(result["result"], "terrain");
             for branch in ["blocked", "open"] {
-                trials.push(json!({"branch":branch, "trial":null}));
+                trials.push(json!({"branch":branch, "setup":[], "trial":null}));
             }
         }
         assert_eq!(trials.len(), 2);
@@ -190,10 +191,12 @@ fn verify_dependencies(
     assert!(links(deploy, paid, matched, &bought, &replayed, seat).is_empty());
 }
 
-fn shared(stock: &mut Env, one: &mut Env, entry: &Value) {
+fn shared(stock: &mut Env, one: &mut Env, entry: &Value) -> (usize, Action) {
     let a: Action = serde_json::from_value(entry.clone()).unwrap();
-    assert_eq!(order(stock, &a), order(one, &a));
+    let index = order(stock, &a);
+    assert_eq!(index, order(one, &a));
     matched(stock, one);
+    (index, a)
 }
 
 fn matched(stock: &Env, one: &Env) {
