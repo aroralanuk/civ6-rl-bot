@@ -4,7 +4,7 @@ from hashlib import sha256
 
 import pytest
 
-from scripts.av2 import boundary, causes, custody, screen_receipts, screen_shards, turn_receipts
+from scripts.av2 import boundary, causes, custody, execution, screen_receipts, screen_shards, turn_receipts
 
 
 FIXTURES = causes.ROOT / "tools/ttm/tests/fixtures"
@@ -69,11 +69,11 @@ def _report(mode, turn):
     return [dict(field="executor", before=None, after=receipt)]
 
 
-def _case(name="M", seat=0, opp="Random", *, capped=False, reset=False):
+def _case(name="M", seat=0, opp="Random", *, capped=False, reset=False, wrap=False):
     run, spec, key = _identity(name, seat, opp)
     mode = spec["design"]["executor"]
     limit = key["max_turns"]
-    n = 2*limit if capped else 1 if reset else 2
+    n = 2*limit if capped else 1 if reset else 50 if wrap else 2
     played, cause = (limit, "turn_cap") if capped else (n//2 + 1, "finished")
     summary = dict(winner=None if capped else 0, turn=n//2+1, verdict=2 if capped else 3,
                    score=[2, 3], cities=[0, 0], power=[1., 1.])
@@ -172,7 +172,7 @@ def test_finalizer_is_separate_from_the_last_observed_batch(name, seat):
         screen_receipts.verify(*case)
 
 
-@pytest.mark.parametrize("name", ["F-V-2-fresh", "M", "U-site"])
+@pytest.mark.parametrize("name", ["F-V-2-fresh", "M", "U-site", "U"])
 def test_terminal_reset_has_no_teacher_report(name):
     case = _case(name, 1, reset=True)
     result = screen_receipts.verify(*case)
@@ -447,3 +447,123 @@ def test_reject_detached_attempts_reports_and_costs(name, fault):
         terminal["turn"] += 1
     with pytest.raises(ValueError):
         screen_receipts.verify(*case)
+
+
+def test_unrestricted_opening_termination_reduces_without_teacher_counters():
+    case = _case("U", 1, reset=True)
+    screen_receipts.verify(*case)
+    row = case[-2]
+    assert execution.unrestricted([row]) == dict(cases=1, orders=0, matched=1, discrepancies=[])
+    row["ttm_detail"]["counters"]["replay_applied"] = 0
+    with pytest.raises(ValueError):
+        execution.unrestricted([row])
+
+
+@pytest.mark.parametrize("name", ["U", "M", "F-V-2-fresh"])
+def test_finish_on_the_wrap_carries_the_previous_horizon(name):
+    case = _case(name, wrap=True)
+    row = case[-2]
+    for side in ("native", "ttm"):
+        assert row[side]["turn"] == 26
+        row[side + "_detail"]["snapshots"][0]["terminal"] = True
+    screen_shards._check_outcome(case[2], row, case[0], case[1]["design"])
+    screen_receipts.verify(*case)
+    row["ttm_detail"]["snapshots"][0]["terminal"] = False
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+
+
+@pytest.mark.parametrize("side", ["native", "ttm"])
+@pytest.mark.parametrize("name", ["U-site", "M", "F-V-2-fresh"])
+def test_no_military_credit_without_military_transfer(side, name):
+    case = _case(name, 0)
+    case[-2][side]["verdict"] = 0
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+
+
+@pytest.mark.parametrize("seat", [0, 1])
+def test_end_turn_cannot_explain_purchase_spending(seat):
+    case = _case("M", seat)
+    detail = case[-2]["ttm_detail"]
+    for state in [detail, *detail["snapshots"]]:
+        state["spend"] = [80000, 0]
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+
+
+@pytest.mark.parametrize("military,verdict", [(True, 0), (False, 4)])
+def test_incoming_capital_requires_the_right_transfer_history(military, verdict):
+    summary = dict(winner=0, verdict=verdict)
+    change = {"city": 6, "from": 1, "to": 0, "military": military}
+    facts = dict(original_capital_id=[5, 6, None], capital_changes=[change])
+    assert causes.validate_capital_verdict(summary, causes.compact(facts).decode(), 0) == facts
+    for bad in (dict(change, military=not military), dict(change, city=5), dict(change, to=1)):
+        with pytest.raises(ValueError):
+            causes.validate_capital_verdict(summary, causes.compact(dict(facts, capital_changes=[bad])).decode(), 0)
+    for ids in ([5, 5, None], [5, None, None], [2**32, 6, None]):
+        with pytest.raises(ValueError):
+            causes.validate_capital_verdict(summary, causes.compact(dict(facts, original_capital_id=ids)).decode(), 0)
+
+
+def test_changing_both_verdict_and_history_without_a_capture_is_detected():
+    case = _case("M")
+    row = case[-2]
+    row["ttm"]["verdict"] = 0
+    row["ttm_detail"]["military_provenance"] = causes.compact(dict(
+        original_capital_id=[5, 6, None],
+        capital_changes=[{"city": 6, "from": 1, "to": 0, "military": True}])).decode()
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+
+
+def _charge(turn, kind, before, after, *, seat=1, status="applied"):
+    return dict(turn=turn, seat=seat, status=status, refused=status == "refused", action=dict(type=kind),
+                resources=[dict(field=f"gold_faith_{seat}", before=before, after=after)])
+
+
+@pytest.mark.parametrize("kind", ["buy", "buy_plot", "buy_district", "buy_building"])
+def test_debits_include_only_teacher_purchases_at_their_actual_horizon(kind):
+    # The two fractional debits are exact binary halves in thousandths.
+    played = [_charge(3, "upgrade", [100, 10], [90, 10]),
+              _charge(25, kind, [90, 10], [89.9375, 10]),
+              _charge(25, None, [89.9375, 10], [100, 20], status="ai_batch"),
+              _charge(26, "buy", [100, 20], [102, 19.9375])]
+    detail = dict(spend=[126, 1000], snapshots=[
+        dict(horizon=25, spend=[63, 0]), dict(horizon=50, spend=[126, 1000])])
+    screen_receipts._menu_spend(played, 1, detail)
+    detail["snapshots"][0]["spend"][0] = 126
+    with pytest.raises(ValueError):
+        screen_receipts._menu_spend(played, 1, detail)
+
+
+@pytest.mark.parametrize("bad", [[True, 10], [1], [float("inf"), 10], [None, 10], [100, 10]])
+def test_bad_balance_records_cannot_be_ignored(bad):
+    with pytest.raises(ValueError):
+        screen_receipts._menu_spend([_charge(1, "end_turn", bad, [100, 10])], 1, dict(spend=[0, 0], snapshots=[]))
+
+
+def test_refused_or_disconnected_debits_do_not_count():
+    purchase = _charge(1, "buy", [100, 10], [50, 10])
+    detail = dict(spend=[50000, 0], snapshots=[])
+    with pytest.raises(ValueError):
+        screen_receipts._menu_spend([dict(purchase, refused=True, status="refused")], 1, detail)
+    with pytest.raises(ValueError):
+        screen_receipts._menu_spend([_charge(1, "upgrade", [150, 10], [120, 10]), purchase], 1, detail)
+
+
+def test_judge_observes_military_recapture_after_a_peaceful_revolt():
+    facts = dict(original_capital_id=[5, 6, None], capital_changes=[
+        {"city": 6, "from": 1, "to": 2, "military": False},
+        {"city": 6, "from": 2, "to": 0, "military": True}])
+    revolt = dict(status="ai_batch", seat=1, refused=None, action=None,
+                  captures=[dict(field="6", before=[1, None], after=[2, None])])
+    attack = dict(status="applied", seat=0, refused=False, action=dict(type="attack"),
+                  captures=[dict(field="6", before=[2, None], after=[0, 2])])
+    keep = dict(attack, action=dict(type="keep_city", city=6),
+                captures=[dict(field="6", before=[0, 2], after=[0, None])])
+    screen_receipts._menu_capitals([revolt, attack, keep], facts)
+    for changed in (dict(attack, refused=True), dict(attack, seat=1), dict(attack, action=END),
+                    dict(attack, captures=[dict(field="6", before=[1, None], after=[0, 2])])):
+        with pytest.raises(ValueError):
+            screen_receipts._menu_capitals([revolt, changed, keep], facts)

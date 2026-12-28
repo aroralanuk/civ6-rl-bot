@@ -35,7 +35,7 @@ def controls():
 
 @pytest.mark.parametrize("fault", [
     "missing", "duplicate", "extra", "short", "not_record", "seat", "salt", "fog", "field",
-    "winner", "score", "origin_length", "origin_type", "path_case", "path_hex", "path_type", "path_alias",
+    "winner", "score", "cities", "origin_length", "origin_type", "path_case", "path_hex", "path_type", "path_alias",
 ])
 def test_exact_independent_controls_required_before_reading(monkeypatch, controls, bindings, fault):
     first = controls[0]
@@ -56,6 +56,8 @@ def test_exact_independent_controls_required_before_reading(monkeypatch, control
         first[2]["winner"] = False
     elif fault == "score":
         first[2]["score"][0] = 2.0
+    elif fault == "cities":
+        first[2]["cities"][0] = 2**32
     elif fault.startswith("origin"):
         first[1] = "a"*63 if fault == "origin_length" else b"a"*64
     elif fault == "path_alias":

@@ -1,8 +1,13 @@
 """Check one closed Screen1 pair offline. This grants no constructor or map authority."""
 from hashlib import sha256
+from math import isfinite, modf
+from sys import float_info
 
 from . import boundary, causes, continuations, execution, interventions, replay_receipts, screen_shards, turn_receipts
 from .causes import require, same
+
+
+_PURCHASES = {"buy", "buy_building", "buy_district", "buy_plot"}
 
 
 # Played::receipt goes through serde_json::Value, losing the original order
@@ -40,6 +45,7 @@ def _replay_logs(row, played):
     """Check the teacher's full proposal, actual successes and separate fallback."""
     seat = row["key"]["seat"]
     total = row["ttm_detail"]["counters"]["successful_orders"]
+    purchased = False
     for i, event in enumerate(played[:-1]):
         if event["source"] != "proposal":
             continue
@@ -48,6 +54,7 @@ def _replay_logs(row, played):
         proposed = [[seat, _replay_action(r["requested"])] for r in batch["requests"]]
         applied = [[seat, _replay_action(x["action"])] for r in batch["requests"]
                    for x in r["attempts"] if x["error"] is None]
+        purchased |= any(action["type"] in _PURCHASES for _, action in applied)
         require(boundary.log_after(before, proposed) == batch["proposal"]["log"]
                 and boundary.log_after(before, applied) == batch["after_ai"]["log"],
                 "replay proposal or applied orders disagree with log")
@@ -59,6 +66,8 @@ def _replay_logs(row, played):
         else:
             ended = batch["fallback"] or (applied and applied[-1][1]["type"] == "end_turn")
             require(ended and batch["after"]["log_len"] < total, "missing intervening opponent")
+    # U has batch fingerprints but lacks individual balance deltas.
+    require(purchased or row["ttm_detail"]["spend"][0] == 0, "replay spend without a purchase")
 
 
 def _treatment(run, spec, key, row):
@@ -114,6 +123,42 @@ def _batches(row, side, events):
                 and event["before"]["log"] != event["after"]["log"], "invalid batch or missing log progress")
 
 
+def _debit(before, after):
+    # Match native::Economy::debits. Rust rounds each positive f64 debit
+    # independently, with halves away from zero. Python round ties to even.
+    amount = max(0., float(before) - float(after)) * 1000.
+    require(isfinite(amount) and amount < 2**64, "out-of-range purchase debit")
+    fraction, whole = modf(amount)
+    return int(whole) + int(fraction >= 0.5)
+
+
+def _menu_spend(played, seat, detail):
+    """The teacher's orders are explicit. Opponent AI batches expose only net changes."""
+    field = f"gold_faith_{seat}"
+    previous = None
+    charges = []
+    for event in played:
+        change = causes.fields(event).get(field)
+        if change is None:
+            continue
+        before, after = change
+        require(all(isinstance(pair, list) and len(pair) == 2
+                    and all(type(x) in (int, float) and abs(x) <= float_info.max for x in pair)
+                    for pair in change) and before != after and (previous is None or before == previous),
+                "invalid or disconnected teacher balances")
+        previous = after
+        if event["status"] == "ai_batch":
+            continue
+        require(not event["refused"], "refusal changed teacher balances")
+        if event["action"]["type"] in _PURCHASES:
+            amount = sum(_debit(a, b) for a, b in zip(before, after))
+            charges.append((event["turn"], amount))
+    require(sum(cost for _, cost in charges) == detail["spend"][0], "unmatched teacher purchase spend")
+    for snap in detail["snapshots"]:
+        require(sum(cost for turn, cost in charges if turn <= snap["horizon"]) == snap["spend"][0],
+                "teacher purchase spend at wrong horizon")
+
+
 def _menu(row, events, played, settings):
     turn_receipts.validate_path(row, events)
     interventions.verified_transcript(dict(row=row, events=events))
@@ -143,12 +188,60 @@ def _menu(row, events, played, settings):
             require(boundary.log_after(event["before"]["log"], [order]) == event["after"]["log"],
                     "executor action differs from successful log")
     require(caps == row["ttm_detail"]["caps"], "unaccounted forced ends")
+    _menu_spend(played, row["key"]["seat"], row["ttm_detail"])
 
 
-def _terminal(row, side, arm, end):
+def _menu_capitals(events, facts):
+    """Replay the judge's ownership transitions in original-seat order per batch.
+
+    An AI batch exposes owner deltas but no attack targets. The teacher's
+    successful single-order attempts also constrain the military flag.
+    """
+    capitals = {str(city): owner for owner, city in enumerate(facts["original_capital_id"]) if city is not None}
+    transfers = iter(facts["capital_changes"])
+    for event in events:
+        if not event["captures"]:
+            continue
+        changes = causes.fields(event, "captures")
+        for city, owner in capitals.items():
+            if city not in changes:
+                continue
+            before, after = changes[city]
+            require(all(value is None or isinstance(value, list) and len(value) == 2
+                        and type(value[0]) is int and 0 <= value[0] < 3 for value in (before, after))
+                    and before != after and not event["refused"], "invalid capital owner evidence")
+            require(before is None or before[0] == owner, "disconnected capital owner")
+            if after is None or after[0] == owner:
+                continue
+            transfer = next(transfers, None)
+            require(transfer and transfer["city"] == int(city) and transfer["from"] == owner
+                    and transfer["to"] == after[0], "capital transfer differs from the event")
+            capitals[city] = after[0]
+            if event["status"] == "ai_batch":
+                require(not transfer["military"] or event["seat"] == after[0],
+                        "military transfer to a nonacting seat")
+            else:
+                action = event["action"]
+                military = event["seat"] == after[0] and (action["type"] == "attack"
+                        or action["type"] in ("keep_city", "raze_city") and action["city"] == int(city))
+                require(transfer["military"] == military, "military transfer differs from the order")
+    require(next(transfers, None) is None, "capital transfer without an owner change")
+
+
+def _terminal(row, side, arm, events):
+    end = events[-2] if events[-1]["status"] == "teacher_turn" else events[-1]
     result = continuations._outcome(row, side, arm, end)
     capped = result["end_cause"] == "turn_cap"
     summary = result["summary"]
+    facts = causes.validate_capital_verdict(summary, result["military_provenance"], row["key"]["seat"])
+    if arm not in ("N", "U"):
+        _menu_capitals(events, facts)
+    # A wrap that itself finishes the game skips the previous turn's live
+    # snapshot. A later finish during the incoming turn leaves it intact.
+    last = next((e["turn"] for e in reversed(events) if e["status"] not in ("terminal", "teacher_turn")), None)
+    require(last is not None, "missing gameplay before terminal")
+    for snap in row[side + "_detail"]["snapshots"]:
+        require(snap["terminal"] is (snap["horizon"] >= last), "terminal carry differs from last batch")
     require(result["victory_type"] == ("draw" if capped else "domination")
             and (summary["winner"] is None) == capped
             and (not capped or summary["verdict"] == (2 if result["alive"][0] else 1)),
@@ -183,9 +276,8 @@ def verify(run, spec, use, row, events):
         _batches(row, "native", native)
 
         coverage = row["coverage"]
-        end = played[-2 if mode != "U" and coverage["turns"] else -1]
-        control = _terminal(row, "native", "N", native[-1])
-        trial = _terminal(row, "ttm", mode, end)
+        control = _terminal(row, "native", "N", native)
+        trial = _terminal(row, "ttm", mode, played)
         initial = native[0]["before"]
         require(initial["log"] == "fnv1a64:0000000000000000" and initial == played[0]["before"],
                 "different reset or nonempty initial log")

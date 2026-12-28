@@ -1225,29 +1225,35 @@ def branch_provenance(row, event, data):
         validate_state(final)
         require(summary["turn"] >= event["turn"] and final["log_len"] >= data["switch"][0]["log_len"],
                 "intervention after termination")
-        require(isinstance(raw, str), "missing capital history")
-        facts = decode(raw)
-        require(isinstance(facts, dict) and set(facts) == {"original_capital_id", "capital_changes"},
-                "malformed capital history")
-        ids, changes = facts["original_capital_id"], facts["capital_changes"]
-        require(isinstance(ids, list) and len(ids) == 3 and ids[2] is None and isinstance(changes,list)
-                and all(x is None or uint(x) for x in ids), "malformed capital IDs")
-        owners = {city:i for i,city in enumerate(ids) if city is not None}
-        require(len(owners) == sum(x is not None for x in ids), "duplicated original capital")
-        for change in changes:
-            require(isinstance(change, dict) and set(change) == {"city","from","to","military"}
-                    and type(change["military"]) is bool and uint(change["city"])
-                    and uint(change["from"]) and uint(change["to"]) and change["to"] < len(ids)
-                    and owners.get(change["city"]) == change["from"] != change["to"],
-                    "invalid capital transfer")
-            owners[change["city"]] = change["to"]
-        if summary["winner"] is not None:
-            # Match domination::verdict::classify, including a rival victory
-            # before either major has founded its first capital.
-            incoming = [v for v in changes if v["to"] == seat]
-            military = all(v["military"] for v in incoming) and any(v["city"] != ids[seat] for v in incoming)
-            verdict = 3 if None in ids[:2] else 1 if summary["winner"] != seat else 0 if military else 4
-            require(summary["verdict"] == verdict, "winner contradicts capital transfers")
+        validate_capital_verdict(summary, raw, seat)
+
+
+def validate_capital_verdict(summary, raw, seat):
+    """Check ordered capital transfers and the pinned domination judge's winner precedence."""
+    require(isinstance(raw, str), "missing capital history")
+    facts = decode(raw)
+    require(isinstance(facts, dict) and set(facts) == {"original_capital_id", "capital_changes"},
+            "malformed capital history")
+    ids, changes = facts["original_capital_id"], facts["capital_changes"]
+    require(isinstance(ids, list) and len(ids) == 3 and ids[2] is None and isinstance(changes,list)
+            and all(x is None or uint(x) and x < 2**32 for x in ids), "malformed capital IDs")
+    owners = {city:i for i,city in enumerate(ids) if city is not None}
+    require(len(owners) == sum(x is not None for x in ids), "duplicated original capital")
+    for change in changes:
+        require(isinstance(change, dict) and set(change) == {"city","from","to","military"}
+                and type(change["military"]) is bool and uint(change["city"])
+                and uint(change["from"]) and uint(change["to"]) and change["to"] < len(ids)
+                and owners.get(change["city"]) == change["from"] != change["to"],
+                "invalid capital transfer")
+        owners[change["city"]] = change["to"]
+    if summary["winner"] is not None:
+        # Match domination::verdict::classify, including a rival victory
+        # before either major has founded its first capital.
+        incoming = [v for v in changes if v["to"] == seat]
+        military = all(v["military"] for v in incoming) and any(v["city"] != ids[seat] for v in incoming)
+        verdict = 3 if None in ids[:2] else 1 if summary["winner"] != seat else 0 if military else 4
+        require(summary["verdict"] == verdict, "winner contradicts capital transfers")
+    return facts
 
 
 def compare_branch(data, activated, *, legacy=False):

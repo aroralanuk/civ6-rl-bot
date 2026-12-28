@@ -27,6 +27,7 @@ def _controls(seeds, assignments):
         require(all(type(d) is str and screen_starts._hex(d) for d in (origin, path)),
                 "invalid Screen1 control digest")
         gates._validate_arm(native, key["seat"], key["max_turns"], "Screen1 N")
+        require(all(n < 2**32 for n in native["cities"]), "Screen1 N city count exceeds snapshot range")
         fixed[slot] = expected, origin, deepcopy(native), path
     require(not remaining, "missing Screen1 control")
     return fixed

@@ -43,10 +43,18 @@ def unrestricted(rows):
         requested = cov["requested"]
         require(all(kind and uint(count) for kind, count in requested.items()), "invalid U request count")
         n = sum(requested.values())
+        # The observer inserts replay counters only when a teacher batch
+        # runs. Seat 1 may never be asked to play if the opening AI wins.
+        expected = dict(replay_requested=n, replay_applied=n, replay_skips=0, replay_refusals=0)
+        replay_counts = {k: counts[k] for k in expected if k in counts}
+        if key["study"] == "screen1" and same(cov.get("turns"), 0):
+            require(key["seat"] == 1 and not requested and replay["end_cause"] == "finished"
+                    and row["ttm"]["turn"] == 1 and same(counts.get("ai_turns"), 1),
+                    "no replay turns outside opening termination")
+            expected = {}
         require(same(requested, cov["covered"]) and same(cov["decisions"], n)
                 and same(cov["capture_fallbacks"], 0) and same(cov["refusals"], [])
-                and same(counts.get("replay_requested"), n) and same(counts.get("replay_applied"), n)
-                and same(counts.get("replay_skips"), 0) and same(counts.get("replay_refusals"), 0)
+                and same(replay_counts, expected)
                 and same(counts.get("substitutions", 0), 0)
                 and same(counts.get("teacher_uses_player_observation"), 1)
                 and same(native["counters"].get("teacher_probe_uses_player_observation"), 1),
