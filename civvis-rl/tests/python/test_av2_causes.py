@@ -875,6 +875,14 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
     monkeypatch.setattr(c, "common", lambda *a: {})
     monkeypatch.setattr(c, "inspect_m", lambda row, events: dict(
         gate="unknown", melee=reasons.get(c.case(row["key"]), Counter()), **c.compare_branch({}, False)))
+    if drift == "none":
+        # A partial staged write must fail before any report can be published.
+        with monkeypatch.context() as patch:
+            render = c._render
+            patch.setattr(c, "_render", lambda root, write: render(root, lambda buf: write(buf[:-1])))
+            with pytest.raises(ValueError, match="incomplete staged chains"):
+                c.report(root)
+        assert not any((dest / name).exists() for name in c.OUTPUTS)
     result = c.report(root)
     assert (result["reference_gate"] == "HOLD") == (drift == "reference")
     assert result["blockers"] == expected
@@ -905,6 +913,32 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
     assert ("unknown_boundary" in (dest / "report.md").read_text()) == (drift == "reference")
     with pytest.raises(ValueError):
         c.report(root)
+
+    # A closed campaign is sealed. Neither a witness lookup nor an audit
+    # may create a temporary file or silently replace a published result.
+    (root / "reference").mkdir()
+    (root / "reference/first.jsonl").write_bytes(b"")
+    before = {name:c.sha(dest / name) for name in c.OUTPUTS}
+    monkeypatch.setattr(c, "TemporaryDirectory", lambda **kw: pytest.fail("staged a read-only audit"))
+    key = c.case(rows[-1][0]["key"])
+    assert c.case(c.report(root, key)["key"]) == key
+    seen = []
+    assert c.verify_report(root, observe=lambda row, chain: seen.append((row["key"], chain["key"]))) == result
+    assert seen == [(key, key) for key in c.keys()]
+    assert {name:c.sha(dest / name) for name in c.OUTPUTS} == before
+    if drift == "none":
+        for name in c.OUTPUTS:
+            path = dest / name
+            original = path.read_bytes()
+            path.write_bytes(original + b"\n")
+            with pytest.raises(ValueError, match=name):
+                c.verify_report(root)
+            assert path.read_bytes() == original + b"\n"
+            path.write_bytes(original)
+        path = dest / "chains.jsonl"
+        path.write_bytes(path.read_bytes()[1:])
+        with pytest.raises(ValueError, match="chains.jsonl"):
+            c.verify_report(root)
 
 
 def test_intervention_reports_log_only_changes_and_absent_comparisons_separately():

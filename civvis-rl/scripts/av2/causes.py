@@ -6,6 +6,7 @@ Use --reference-check to diagnose blockers without writing a receipt.
 Run with --bind before reserving the fresh causes panel. Then run without
 --bind on its completed shards. --witness SEED SEAT MODE reprints one case
 from verified evidence, including successful-prefix lengths and step joins.
+Use --verify to check a closed report in place. Both reads support sealed archives.
 """
 
 import argparse
@@ -1821,7 +1822,7 @@ def report_text(matrix):
     return "\n".join(result)
 
 
-def report(root, witness=None):
+def _panel(root, consume):
     # Preserve diagnostics for previously completed attempts even after a
     # stricter reader discovers a blocker. A report never reserves a start.
     binding, frozen, records, endpoints = _read_evidence(root)
@@ -1833,8 +1834,6 @@ def report(root, witness=None):
     directory = runs[0]
     run = directory.name
     spec = bound_run(root, directory / "run.json", run, binding)
-    if witness is None:
-        require(all(not (dest / name).exists() for name in OUTPUTS), "refusing to overwrite evidence")
     modes = {"full":Counter(), "fog":Counter()}
     historical = historical_m()
     receipt = constructor_receipt(root, directory, spec["build"])
@@ -1844,58 +1843,111 @@ def report(root, witness=None):
                   historical_controls_sha256=HISTORICAL_M_SHA, historical_blockers=[],
                   priority=PRIORITY, confirmation="HOLD", private_ai_attempts="unknown",
                   historical_sha256=sha(ROOT / "results/ttm_basic_t250.jsonl"))
-    chosen = None
-    with TemporaryDirectory(dir=dest) as temporary:
+    for row, events in shards(directory):
+        key = row["key"]
+        k = case(key)
+        require(common(row, events, run, spec) == endpoints[k]["N"], f"wrong N source {k}")
+        frozen_pair(row, frozen[k])
+        require(same(row["ttm_detail"]["counters"].get("attribution_diagnostics"), 2),
+                "stale M evidence")
+        result = inspect_m(row, events)
+        melee = result.pop("melee")
+        if key["fog_honest"]:
+            diff = historical_difference(row, events[-1]["after"], historical.pop(k), melee)
+            if diff:
+                matrix["historical_blockers"].append(dict(key=key, differences=diff))
+        cov = row["coverage"]
+        arm = row["ttm_detail"]
+        c = modes[mode(key)]
+        c.update(arm["counters"])
+        c.update(cases=1, decisions=cov["decisions"], covered=sum(cov["covered"].values()),
+                 refusals=len(cov["refusals"]), legacy_progress=cov["move_to_progress"],
+                 overflows=arm["overflows"], caps=arm["caps"])
+        record_branch(c, result)
+        for name in ("requested", "covered", "produce"):
+            c.update({name+"."+item:n for item, n in cov[name].items()})
+        for v, ref in records[k].items():
+            matrix["reference"][f"{v}.{mode(key)}.{ref['mechanism']}"] += 1
+            if ref["blocking"]:
+                matrix["blockers"].append(dict(key=key, variant=v, reason=ref["mechanism"], first=ref["first"]))
+        command = f'python -m scripts.av2.causes --root "$OUT" --witness {k[0]} {k[1]} {k[2]}'
+        chain = dict(schema="task27.chain/1", key=key, arm="M", run_sha256=run, replay=command,
+                     reference=records[k], comparison=result, events=events,
+                     native=row["native"], ttm=row["ttm"], coverage=cov, counters=arm["counters"])
+        consume(row, chain)
+    require(not historical and all(c["cases"] == 100 for c in modes.values())
+            and sum(matrix["reference"].values()) == 1800, "incomplete matrix")
+    matrix.update(hypothesis=hypothesis(modes["fog"], matrix["historical_blockers"]),
+                  diagnostics="complete", integrity="verified",
+                  reference_gate="HOLD" if matrix["blockers"] else "no unexplained reference break")
+    return matrix
+
+
+def _render(root, consume, observe=None):
+    """Derive the two compact reports and stream canonical chain bytes once."""
+    digest = hashlib.sha256()
+
+    def emit(row, chain):
+        data = compact(chain, sort=True) + b"\n"
+        consume(data)
+        digest.update(data)
+        if observe is not None:
+            observe(row, chain)
+
+    matrix = _panel(root, emit)
+    matrix["chains_sha256"] = digest.hexdigest()
+    outputs = {"report.md": report_text(matrix).encode(),
+               "matrix.json": (json.dumps(matrix, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()}
+    return matrix, outputs
+
+
+def verify_report(root, *, observe=None):
+    """Rebuild from the ordered shards without staging files or replaying games.
+
+    Observers may collect provisional statistics. Use them only after the
+    final chain byte, matrix and report have all passed verification.
+    """
+    dest = root / "causes"
+    with (dest / "chains.jsonl").open("rb") as chains:
+        def compare(data):
+            require(chains.read(len(data)) == data, "changed chains.jsonl record")
+
+        matrix, outputs = _render(root, compare, observe)
+        require(not chains.read(1), "trailing chains.jsonl bytes")
+    for name, data in outputs.items():
+        require((dest / name).read_bytes() == data, f"changed {name}")
+    return _result(matrix)
+
+
+def report(root, witness=None):
+    if witness is not None:
+        selected = []
+
+        def remember(row, chain):
+            if case(row["key"]) == witness:
+                selected.append(chain)
+
+        _panel(root, remember)
+        require(len(selected) == 1, "witness outside C")
+        selected[0]["reference_events"] = [e for e in lines(root / "reference/first.jsonl") if case(e["key"]) == witness]
+        return selected[0]
+
+    dest = root / "causes"
+    require(all(not (dest / name).exists() for name in OUTPUTS), "refusing to overwrite evidence")
+    # Keep staging outside the directory whose only subdirectory must be the run.
+    with TemporaryDirectory(dir=root) as temporary:
         staging = Path(temporary)
         with (staging / "chains.jsonl").open("xb") as chains:
-            for row, events in shards(directory):
-                key = row["key"]
-                k = case(key)
-                require(common(row, events, run, spec) == endpoints[k]["N"], f"wrong N source {k}")
-                frozen_pair(row, frozen[k])
-                require(same(row["ttm_detail"]["counters"].get("attribution_diagnostics"), 2),
-                        "stale M evidence")
-                result = inspect_m(row, events)
-                melee = result.pop("melee")
-                if key["fog_honest"]:
-                    diff = historical_difference(row, events[-1]["after"], historical.pop(k), melee)
-                    if diff:
-                        matrix["historical_blockers"].append(dict(key=key, differences=diff))
-                cov = row["coverage"]
-                arm = row["ttm_detail"]
-                c = modes[mode(key)]
-                c.update(arm["counters"])
-                c.update(cases=1, decisions=cov["decisions"], covered=sum(cov["covered"].values()),
-                         refusals=len(cov["refusals"]), legacy_progress=cov["move_to_progress"],
-                         overflows=arm["overflows"], caps=arm["caps"])
-                record_branch(c, result)
-                for name in ("requested", "covered", "produce"):
-                    c.update({name+"."+item:n for item, n in cov[name].items()})
-                for v, ref in records[k].items():
-                    matrix["reference"][f"{v}.{mode(key)}.{ref['mechanism']}"] += 1
-                    if ref["blocking"]:
-                        matrix["blockers"].append(dict(key=key, variant=v, reason=ref["mechanism"], first=ref["first"]))
-                command = f'python -m scripts.av2.causes --root "$OUT" --witness {k[0]} {k[1]} {k[2]}'
-                chain = dict(schema="task27.chain/1", key=key, arm="M", run_sha256=run, replay=command,
-                             reference=records[k], comparison=result, events=events,
-                             native=row["native"], ttm=row["ttm"], coverage=cov, counters=arm["counters"])
-                if witness == k:
-                    chosen = chain
-                chains.write(compact(chain, sort=True) + b"\n")
-        require(not historical and all(c["cases"] == 100 for c in modes.values())
-                and sum(matrix["reference"].values()) == 1800, "incomplete matrix")
-        if witness is not None:
-            require(chosen is not None, "witness outside C")
-            chosen["reference_events"] = [e for e in lines(root / "reference/first.jsonl") if case(e["key"]) == witness]
-            return chosen
-        fog = modes["fog"]
-        matrix.update(hypothesis=hypothesis(fog, matrix["historical_blockers"]), diagnostics="complete", integrity="verified",
-                      reference_gate="HOLD" if matrix["blockers"] else "no unexplained reference break",
-                      chains_sha256=sha(staging / "chains.jsonl"))
-        (staging / "report.md").write_text(report_text(matrix))
-        (staging / "matrix.json").write_text(json.dumps(matrix, indent=2, sort_keys=True, allow_nan=False) + "\n")
+            matrix, outputs = _render(root, chains.write)
+        require(sha(staging / "chains.jsonl") == matrix["chains_sha256"], "incomplete staged chains.jsonl")
+        for name, data in outputs.items():
+            (staging / name).write_bytes(data)
         for name in OUTPUTS:
             (dest / name).hardlink_to(staging / name)
+    return _result(matrix)
+
+
+def _result(matrix):
     return {**{k:matrix[k] for k in ("run_sha256", "reference_gate", "hypothesis", "diagnostics",
                                      "integrity", "upstream_clearance", "acceptance", "confirmation",
                                      "constructor_receipt", "historical_controls_sha256")},
@@ -1909,6 +1961,7 @@ def main():
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--reference-check", action="store_true", help="list blockers before binding, without writes")
     actions.add_argument("--bind", action="store_true")
+    actions.add_argument("--verify", action="store_true", help="recompute and compare all closed reports without writes")
     actions.add_argument("--check-plan", nargs=2, type=Path, metavar=("RUN_JSON", "BINARY"),
                          help="check the exact v2lab check-causes --format json preview without dispatch")
     actions.add_argument("--witness", nargs=3, metavar=("SEED", "SEAT", "MODE"))
@@ -1934,7 +1987,7 @@ def main():
         if args.witness:
             seed, seat, label = args.witness
             k = int(seed), int(seat), label
-        result = report(args.root, k)
+        result = verify_report(args.root) if args.verify else report(args.root, k)
         print(compact(result, sort=True).decode())
         if result.get("blockers"):
             raise SystemExit(2)
