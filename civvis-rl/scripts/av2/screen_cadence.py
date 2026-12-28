@@ -1,6 +1,8 @@
 """Seat and turn boundaries shared by the observed N, U and Env paths."""
 from .causes import check_events, require, same, uint
 
+CAPTURE_CHOICES = ("keep_city", "liberate_city", "raze_city")
+
 
 def check_end(cause, turn, limit, last_turn, *, can_wrap):
     """Both producers check for a winner before finalizing an over-limit wrap."""
@@ -64,6 +66,13 @@ def _advance(event, cursor, arm, teacher):
             successful.append({"type": "end_turn"})
         ended = bool(successful) and successful[-1] == {"type": "end_turn"}
         lone_end = ended and len(successful) == 1
+        if ended and seat == 1 and cursor["alive"][2]:
+            # In Micro-Duel a conquest leaves elimination pending until
+            # the captor resolves the city's fate (CIVVIS city_capture.rs).
+            # Free Cities cannot cede a city by treaty. A skipped or refused
+            # choice cannot establish this exception to seat 2 playing.
+            resolved = any(order["type"] in CAPTURE_CHOICES for order in successful[:-1])
+            require(after["seat"] == 2 or resolved, "replay skipped a live seat without a city decision")
 
     stationary = (seat, turn) == (after["seat"], after["turn"])
     if stationary:

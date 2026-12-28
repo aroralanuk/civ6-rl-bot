@@ -140,7 +140,7 @@ COUNTS = set("""
     replan_decisions reversals forgotten_moves skipped_conditions expansions arrivals
     partial synthetic unchanged captures planning_ns replan_ns wall_ns
 """.split())
-CAPTURES = ("keep_city", "liberate_city", "raze_city")
+CAPTURES = screen_cadence.CAPTURE_CHOICES
 # Bindings::check can fail before submitting a request or after an applied order.
 CHECK = {"roster_changed", "unbound_unit", "missing_unit", "unit_changed", "unbound_city",
          "missing_city", "city_changed", "economy_or_relations_changed"}
