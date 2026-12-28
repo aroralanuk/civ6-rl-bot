@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod batch;
 pub mod controls;
+pub mod deployment;
 pub mod episode;
 pub mod menu;
 pub mod paired;
