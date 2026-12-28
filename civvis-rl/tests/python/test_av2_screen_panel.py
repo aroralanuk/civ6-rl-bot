@@ -133,6 +133,11 @@ def _refused_end(row, events):
 def test_disk_receipts_through_paired_reduction(directory, bindings, markers, controls):
     """Use the tracked design and action inventory through all readers, without mocks."""
     assert interventions.contrast_plan() == DRAFT
+    control_file = directory.parent / "independent.jsonl"
+    control_file.write_bytes(_control_bytes(_raw_control(key) for key, *_ in reversed(controls)))
+    fixed = screen_panel.read_controls(control_file, SEEDS, expected_sha256=causes.sha(control_file))
+    assert fixed == [tuple(record) for record in reversed(controls)]
+
     groups = groupby(_executors(markers), lambda m: (m["run_sha256"], m["key"]["seed"]))
     for (run, seed), group in groups:
         cases = []
@@ -148,7 +153,7 @@ def test_disk_receipts_through_paired_reduction(directory, bindings, markers, co
             cases.append((key, row, events))
         _write_shard(directory / run / str(seed), cases)
 
-    result = screen_panel.verify(directory, assignments=reversed(controls), include_replans=True, **bindings)
+    result = screen_panel.verify(directory, assignments=fixed, include_replans=True, **bindings)
     follow = result["continuations"]
     assert follow["comparisons"] == 864 and follow["promotion"] == "HOLD"
     assert result["outcomes"] == 4032 and result["promotion"] == "HOLD"
@@ -395,3 +400,107 @@ def test_second_pass_holds_at_most_four_histories_and_four_offers(tmp_path, monk
     cases, _ = screen_replans._compare_cases(index._reports(name, "Basic", [key["seed"]]))
     assert len(cases) == 2 and len(done) == 4 and len(alive) == 8
     assert all(history() is None and menu() is None for _, history, menu in alive)
+
+
+def _raw_control(key, **options):
+    _, _, _, row, trace = _case("M", key["seat"], key["opp"], **options)
+    return dict(key=key, native=row["native"], native_detail=row["native_detail"],
+                events=[dict(event, key=key) for event in trace if event["arm"] == "N"])
+
+
+def _control_bytes(records):
+    return b"".join(causes.compact(record) + b"\n" for record in records)
+
+
+def test_read_controls_checks_the_entire_file_including_the_last_clock(tmp_path, controls):
+    path = tmp_path / "independent.jsonl"
+    records = [_raw_control(key) for key in interventions.screen_keys(SEEDS)]
+    path.write_bytes(_control_bytes(records))
+    expected = sha256(path.read_bytes()).hexdigest()
+    assert screen_panel.read_controls(path, SEEDS, expected_sha256=expected) == list(map(tuple, controls))
+    # The treatment comparison must ignore timers, the custody hash must bind them.
+    records[-1]["native_detail"]["wall_ns"] += 1
+    path.write_bytes(_control_bytes(records))
+    with pytest.raises(ValueError, match="commitment"):
+        screen_panel.read_controls(path, SEEDS, expected_sha256=expected)
+    expected = sha256(path.read_bytes()).hexdigest()
+    assert screen_panel.read_controls(path, SEEDS, expected_sha256=expected) == list(map(tuple, controls))
+
+
+def test_read_controls_accepts_opening_wrap_and_cap_and_preserves_order(tmp_path):
+    path = tmp_path / "independent.jsonl"
+    keys = list(interventions.screen_keys(SEEDS))[::-1]
+    records = [_raw_control(key) for key in keys]
+    assert keys[0]["seat"] == 1
+    for idx, opts in enumerate((dict(reset=True), dict(wrap=True), dict(capped=True))):
+        records[idx] = _raw_control(keys[idx], **opts)
+    # Finishing in the transition to T26 carries the final values at T25.
+    records[1]["native_detail"]["snapshots"][0]["terminal"] = True
+    path.write_bytes(_control_bytes(records))
+    results = screen_panel.read_controls(path, SEEDS, expected_sha256=causes.sha(path))
+    assert [key for key, *_ in results] == keys
+    assert [summary["turn"] for _, _, summary, _ in results[:3]] == [1, 26, 101]
+    records[1]["native_detail"]["snapshots"][0]["terminal"] = False
+    path.write_bytes(_control_bytes(records))
+    with pytest.raises(ValueError, match="terminal carry"):
+        screen_panel.read_controls(path, SEEDS, expected_sha256=causes.sha(path))
+
+
+@pytest.mark.parametrize("fault", [
+    "partial", "blank", "duplicate_field", "duplicate", "missing", "extra", "salt", "pair",
+    "foreign_event", "tertiary_start", "clock", "nonempty_reset", "batch", "verdict",
+    "judge", "debit", "teacher_probe", "snapshot", "end", "late_refusal", "bool", "shape",
+])
+def test_read_controls_rejects_corrupt_even_recommitted_native_evidence(tmp_path, fault):
+    records = [_raw_control(key) for key in interventions.screen_keys(SEEDS)]
+    last = records[-1]
+    detail, events = last["native_detail"], last["events"]
+    if fault == "duplicate":
+        records[-1] = records[0]
+    elif fault == "missing":
+        records.pop()
+    elif fault == "extra":
+        records.append(last)
+    elif fault == "salt":
+        last["key"]["opponent_seed_salt"] ^= 1
+    elif fault == "pair":
+        last["ttm"] = last["native"]
+    elif fault == "foreign_event":
+        events[1]["arm"] = "U"
+    elif fault == "tertiary_start":
+        events[0]["seat"] = 2
+    elif fault == "clock":
+        detail["cpu_ns"] = -1
+    elif fault == "nonempty_reset":
+        events[0]["before"]["log"] = "fnv1a64:0123456789abcdef"
+    elif fault == "batch":
+        events[1]["before"]["visible"] = "f"*64
+    elif fault == "verdict":
+        last["native"]["verdict"] = 0
+    elif fault == "judge":
+        detail["counters"]["judge_batches"] += 1
+    elif fault == "debit":
+        detail["counters"]["teacher_gold_milli"] += 1
+    elif fault == "teacher_probe":
+        detail["counters"]["teacher_probe_uses_player_observation"] = 0
+    elif fault == "snapshot":
+        detail["snapshots"][-1]["power"] = [1.0, -2.0]
+    elif fault == "end":
+        events[-1]["end_cause"] = "turn_cap"
+    elif fault == "late_refusal":
+        events[-1]["refused"] = True
+    elif fault == "bool":
+        events[0]["seat"] = False
+    elif fault == "shape":
+        events[-1]["other"] = 1
+    data = _control_bytes(records)
+    if fault == "partial":
+        data = data[:-1]
+    elif fault == "blank":
+        data += b"\n"
+    elif fault == "duplicate_field":
+        data = b'{"key":null,' + data[1:]
+    path = tmp_path / "native.jsonl"
+    path.write_bytes(data)
+    with pytest.raises(ValueError):
+        screen_panel.read_controls(path, SEEDS, expected_sha256=causes.sha(path))

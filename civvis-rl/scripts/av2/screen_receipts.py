@@ -3,7 +3,7 @@ from hashlib import sha256
 from math import isfinite, modf
 from sys import float_info
 
-from . import boundary, causes, continuations, execution, interventions, replay_receipts, screen_shards, turn_receipts
+from . import boundary, causes, continuations, execution, interventions, replay_receipts, screen_shards, trajectories, turn_receipts
 from .causes import require, same
 
 
@@ -246,6 +246,31 @@ def _terminal(row, side, arm, events):
     return result
 
 
+def _commitments(row, events):
+    stable = {k: v for k, v in row["native_detail"].items() if k not in ("cpu_ns", "wall_ns")}
+    origin = sha256(causes.compact(events[0]["before"], sort=True)).hexdigest()
+    path = sha256(causes.compact([row["native"], stable, events], sort=True)).hexdigest()
+    return origin, path
+
+
+def native_control(record):
+    """Validate one separately generated N history. The caller fixes its source and key."""
+    require(record.keys() == {"key", "native", "native_detail", "events"},
+            "expected a native-only control")
+    key, events = record["key"], record["events"]
+    trajectories._validate_arm(record, "native", key["max_turns"])
+    screen_shards._check_arm(key, record, "native", "N")
+    require(isinstance(events, list) and events, "missing native path")
+    for event in events:
+        screen_shards._check_envelope(event)
+    replay_receipts._trace(record, events, "N", "native", [])
+    _batches(record, "native", events)
+    _terminal(record, "native", "N", events)
+    require(events[0]["before"]["log"] == "fnv1a64:0000000000000000", "nonempty native reset log")
+    origin, path = _commitments(record, events)
+    return key, origin, record["native"], path
+
+
 def verify(run, spec, use, row, events):
     """Return two SHA-256 commitments and scalar receipt counts for one pair.
 
@@ -284,9 +309,8 @@ def verify(run, spec, use, row, events):
                     "different first opponent batch")
             if finished:
                 require(same(control, trial), "different outcomes before the first teacher turn")
-        stable = {k: v for k, v in row["native_detail"].items() if k not in ("cpu_ns", "wall_ns")}
-        return dict(origin_sha256=sha256(causes.compact(initial, sort=True)).hexdigest(),
-                    native_path_sha256=sha256(causes.compact([row["native"], stable, native], sort=True)).hexdigest(),
+        origin, path = _commitments(row, native)
+        return dict(origin_sha256=origin, native_path_sha256=path,
                     events=len(events), native_batches=split - 1, teacher_turns=coverage["turns"],
                     decisions=coverage["decisions"], requested=sum(coverage["requested"].values()),
                     covered=sum(coverage["covered"].values()), refusals=len(coverage["refusals"]),

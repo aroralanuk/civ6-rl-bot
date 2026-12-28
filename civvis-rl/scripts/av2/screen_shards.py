@@ -68,16 +68,20 @@ def _check_outcome(key, row, run, design):
             and all(n <= coverage["requested"].get(k, 0) for k, n in coverage["covered"].items()),
             "invalid Screen1 coverage")
     for side, arm in zip(("native", "ttm"), design["arms"], strict=True):
-        gates._validate_arm(row[side], key["seat"], key["max_turns"], side)
-        detail = row[side + "_detail"]
-        require(detail.keys() == _ARM and detail["id"] == arm and _counts(detail["counters"])
-                and all(isinstance(detail[k], str) for k in ("victory_type", "military_provenance"))
-                and all(_u64(detail[k]) for k in ("overflows", "caps", "replans", "cpu_ns", "wall_ns"))
-                and isinstance(detail["branching"], list), f"invalid {arm} detail")
-        last = -1
-        for width, count in detail["branching"]:
-            require(uint(width) and last < width < 2**32 and _u64(count), "invalid branching histogram")
-            last = width
+        _check_arm(key, row, side, arm)
+
+
+def _check_arm(key, row, side, arm):
+    gates._validate_arm(row[side], key["seat"], key["max_turns"], side)
+    detail = row[side + "_detail"]
+    require(detail.keys() == _ARM and detail["id"] == arm and _counts(detail["counters"])
+            and all(isinstance(detail[k], str) for k in ("victory_type", "military_provenance"))
+            and all(_u64(detail[k]) for k in ("overflows", "caps", "replans", "cpu_ns", "wall_ns"))
+            and isinstance(detail["branching"], list), f"invalid {arm} detail")
+    last = -1
+    for width, count in detail["branching"]:
+        require(uint(width) and last < width < 2**32 and _u64(count), "invalid branching histogram")
+        last = width
 
 
 def _check_envelope(e):

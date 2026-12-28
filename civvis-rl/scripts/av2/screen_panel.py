@@ -3,8 +3,10 @@ from collections import deque
 from collections.abc import Iterable, Sequence
 from copy import deepcopy
 import json
+from pathlib import Path
 
-from . import gates, interventions, screen_evidence, screen_pairs, screen_receipts, screen_replans, screen_starts
+from . import (gates, interventions, screen_evidence, screen_pairs, screen_receipts,
+               screen_replans, screen_shards, screen_starts)
 from .causes import compact, require, same
 
 
@@ -33,6 +35,32 @@ def _controls(seeds, assignments):
     return fixed
 
 
+def read_controls(path, seeds, *, expected_sha256):
+    """Derive verify() assignments from a separately committed native JSONL file.
+
+    Each record contains exactly key, native, native_detail and events (N
+    only), using existing Rust field names. Supply the file commitment from
+    an independent source established before reading treatments. The caller
+    authenticates that source, release, roster and physical start accounting.
+    No assignments escape on a bad final record, wrong roster or stale file.
+    """
+    path = Path(path)
+    require(type(expected_sha256) is str and screen_starts._hex(expected_sha256)
+            and path.is_file() and not path.is_symlink(), "invalid native file or commitment")
+    sums = {}
+
+    def assignments():
+        for record in screen_shards._records(path, sums):
+            yield screen_receipts.native_control(record)
+
+    try:
+        fixed = _controls(seeds, assignments())
+    except (KeyError, TypeError, IndexError, AttributeError, OverflowError) as error:
+        raise ValueError("malformed independent native control") from error
+    require(sums[path.name] == expected_sha256, "native file differs from independent commitment")
+    return list(fixed.values())
+
+
 def _observations(rows):
     while rows:
         design, treatment, origin, row = json.loads(rows.popleft())
@@ -48,8 +76,9 @@ def verify(directory, seeds, stderr, assignments, *, build_sha256, protocol_sha2
     """Return interventions.screen_panel for one fresh, one-worker interventions/ tree.
 
     Supply one independently fixed (CaseKey, origin_sha256, native summary,
-    native_path_sha256) for each of the 72 keys, in any order. The digests
-    follow screen_receipts.verify. The caller establishes control provenance,
+    native_path_sha256) for each of the 72 keys, in any order. The output
+    of read_controls() can be used directly. The digests follow
+    screen_receipts.verify. The caller establishes control provenance,
     custody, freshness, and the ordered maps and commitments required by
     screen_evidence.verify. This grants no authority or promotion.
 
