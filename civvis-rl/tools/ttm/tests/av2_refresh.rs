@@ -160,6 +160,7 @@ fn verify(split: RefreshSplit, old: &History, new: &History, anchor: &Value) {
         new.choices()[d]["order_offset"]
     );
 
+    let queue_field = guard["city"].as_u64().unwrap().to_string();
     for (h, treatment) in [(old, false), (new, true)] {
         let choices = h.choices();
         assert_eq!(h.run["key"]["seed"], seed);
@@ -202,7 +203,7 @@ fn verify(split: RefreshSplit, old: &History, new: &History, anchor: &Value) {
             .as_array()
             .unwrap()
             .iter()
-            .any(|q| q["field"] == guard["city"].to_string()
+            .any(|q| q["field"] == queue_field
                 && q["before"].is_null()
                 && q["after"] == json!([])));
         assert!(moved["menu"]
