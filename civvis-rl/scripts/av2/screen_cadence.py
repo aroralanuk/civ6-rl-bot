@@ -118,9 +118,9 @@ def _check_clocks(key, arm, events, detail):
         require(same(detail["alive"], relative(cursor["alive"])), "wrong terminal survival flags")
         for snap in detail["snapshots"]:
             flags = live.get(snap["horizon"])
-            require(snap["terminal"] is (flags is None)
-                    and same(snap["alive"], relative(cursor["alive"] if flags is None else flags)),
-                    "wrong snapshot survival flags")
+            require(snap["terminal"] is (flags is None), "terminal carry differs from observed clock")
+            expected = cursor["alive"] if flags is None else flags
+            require(same(snap["alive"], relative(expected)), "wrong snapshot survival flags")
 
 
 def check(key, arm, events, *, executor_report=False, detail=None):
