@@ -626,3 +626,15 @@ def test_reject_unsubstantiated_production_refresh(damage):
             field["city"] = 7.0
     with pytest.raises(ValueError):
         validate(row, decisions, reports, settings)
+
+
+def test_indexed_refusal_retains_the_unchanged_screen_clock_only():
+    args = recovered()
+    choice = args[1][0]
+    assert choice["refused"]
+    state = dict(turn=1, seat=0, alive=[True, True, False], finished=False)
+    choice["resources"].append(dict(field="seat_clock", before=state, after=deepcopy(state)))
+    validate(*args)
+    choice["resources"][-1]["after"]["alive"][2] = True
+    with pytest.raises(ValueError):
+        validate(*args)

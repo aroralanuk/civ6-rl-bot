@@ -660,3 +660,37 @@ def test_living_snapshot_agrees_with_screen_clock_at_wrap():
         row[side]["snapshots"][0]["alive"] = [True, False]
     with pytest.raises(ValueError, match="survival"):
         screen_receipts.verify(*pair)
+
+
+@pytest.mark.parametrize("name", ["U-site", "M", "F-V-0-checkpoint"])
+def test_free_cities_may_sleep_then_reactivate_within_one_opponent_batch(name):
+    case = _case(name, 0)
+    # Seat one can keep the last Free City before closing. On wrap,
+    # incoming seat zero's loyalty revolt wakes Free Cities again.
+    for arm in ("N", case[-2]["executor"]):
+        first, second = [e["resources"][-1] for e in case[-1] if e["arm"] == arm
+                         and e["status"] not in ("teacher_turn", "terminal")]
+        first["after"]["alive"][2] = second["before"]["alive"][2] = second["after"]["alive"][2] = True
+    screen_receipts.verify(*case)
+
+
+@pytest.mark.parametrize("name", ["U-site", "M", "F-V-0-checkpoint"])
+def test_end_turn_must_advance_even_when_the_game_finishes(name):
+    case = _case(name, 1)
+    row, events = case[-2:]
+    step, end = events[4:6]
+    assert step["seat"] == 1 and end["status"] == "terminal"
+    step["resources"][-1]["after"] = _clock(1, 1, finished=True)
+    row["ttm_detail"]["turns"] = row["ttm"]["turn"] = end["turn"] = 1
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+
+
+@pytest.mark.parametrize("name", ["U-site", "M", "F-V-0-checkpoint"])
+def test_lone_end_turn_cannot_skip_a_live_free_city_on_wrap(name):
+    case = _case(name, 1, capped=True)
+    first, last = [e["resources"][-1] for e in case[-1] if e["arm"] != "N"
+                   and e["status"] not in ("teacher_turn", "terminal")][-2:]
+    first["after"]["alive"][2] = last["before"]["alive"][2] = True
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
