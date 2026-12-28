@@ -920,6 +920,10 @@ def two_attacks():
         r.update(step=step+1,kind="attack",primary="missing",links={"birth":producer},
                  root=producer, ancestors=[producer], local=4, flags=["missing","declined","post_treatment",
                  "prior_divergence","unknown_consequence"])
+        target = dict(pos=[5,10], city=None, units=[[50,1]], visible=True,
+                      defense=None, targetable_units=[50])
+        attack["captures"] = [dict(field=name, before=deepcopy(target), after=deepcopy(target))
+                              for name in ("target", "projected_target")]
         attack.update(plan=1, turn=2, order_offset=step-3,action=act,parent=step,prefix_len=3,units=[
             dict(field="actor",before=None,after=None),
             dict(field="birth",before=dict(step=step,owner=0,kind="warrior",pos=[3,5]),after=None),
@@ -936,6 +940,35 @@ def test_each_melee_order_and_each_distinct_invalidated_producer_has_a_witness()
             c.check_samples(row, events[:offset]+events[offset+1:], counts)
     with pytest.raises(ValueError,match="invalidated producers"):
         c.check_samples(row, events, counts + Counter(invalidated_producers=1))
+
+
+@pytest.mark.parametrize("field", ["target", "projected_target"])
+@pytest.mark.parametrize("damage", ["omit", "before", "after", "visible", "coordinate_type"])
+def test_retained_strikes_bind_both_boards_to_the_requested_tile(field, damage):
+    row, events, counts = two_attacks()
+    e = events[3]
+    item = next(x for x in e["captures"] if x["field"] == field)
+    if damage == "omit":
+        e["captures"].remove(item)
+    elif damage == "visible":
+        item["after"]["visible"] = 1
+    elif damage == "coordinate_type":
+        item["before"]["pos"][0] = 5.0
+    else:
+        item[damage]["pos"][0] += 1
+    with pytest.raises(ValueError, match="strike"):
+        c.check_samples(row, events, counts)
+
+
+def test_skipped_attack_cannot_remove_a_real_defender():
+    row, events, counts = two_attacks()
+    e = events[3]
+    # Projection can kill the defender. The real board did not apply this attack.
+    c.fields(e, "captures")["projected_target"][1].update(units=[], targetable_units=[])
+    assert c.check_samples(row, events, counts) == Counter(unit_missing=2)
+    c.fields(e, "captures")["target"][1].update(units=[], targetable_units=[])
+    with pytest.raises(ValueError, match="strike"):
+        c.check_samples(row, events, counts)
 
 
 @pytest.mark.parametrize("name", ["kind.attack.missing", "applied_kind.attack", "refused_kind.attack"])
