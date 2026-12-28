@@ -143,12 +143,32 @@ def test_disk_receipts_through_paired_reduction(directory, bindings, markers, co
             events = [dict(e, key=key) for e in trace]
             if name == "U-site":
                 _refused_end(row, events)
+            if name == "M-V-1-checkpoint" and key["opp"] == "Basic" and key["seat"] == 1:
+                _recover_end(row, events)
             cases.append((key, row, events))
         _write_shard(directory / run / str(seed), cases)
 
-    result = screen_panel.verify(directory, assignments=reversed(controls), **bindings)
+    result = screen_panel.verify(directory, assignments=reversed(controls), include_replans=True, **bindings)
+    follow = result["continuations"]
+    assert follow["comparisons"] == 864 and follow["promotion"] == "HOLD"
     assert result["outcomes"] == 4032 and result["promotion"] == "HOLD"
     for opp, count in (("Basic", 24), ("Random", 48)):
+        by_name = follow["panels"][opp]
+        assert set(by_name) == {n for n, spec in DRAFT["variants"].items() if spec.get("extra")}
+        for name, arm in by_name.items():
+            expected = 12 if opp == "Basic" and name == "M-V-1-checkpoint" else 0
+            assert len(arm["cases"]) == count and arm["extra_plans"] == arm["recovered"] == expected
+            if expected:
+                [sample] = arm["comparisons"]
+                assert sample["frames"] == 12 and sample["recovered"]
+                assert sample["legacy"]["relation"] == sample["zero"]["relation"] == "same_choice"
+                for case in arm["cases"]:
+                    witness = dict(turn=1, plan=2, decision=0, comparison=0)
+                    assert case["frames"] == ([witness] if case["key"]["seat"] == 1 else [])
+            else:
+                assert arm["comparisons"] == []
+            assert all(c["peers"]["legacy"]["split"] == "matched_choices" for c in arm["cases"])
+        assert by_name["M-R-2-fresh"]["controls"] == dict(legacy="M", zero="M-R-0-fresh", peer="M-V-2-fresh")
         panel = result["panels"][opp]
         assert panel["pairs"] == panel["unrestricted"]["matched"] == count
         assert panel["variants"].keys() == DRAFT["variants"].keys()
@@ -206,7 +226,7 @@ def test_serial_sweep_only_reduces_after_exhaustion(
             pytest.fail("reduced a sweep that failed before exhaustion")
 
         monkeypatch.setattr(interventions, "screen_panel", premature)
-        with pytest.raises(ValueError, match="batch envelope" if failure == "final_receipt" else "final checksum"):
+        with pytest.raises(ValueError, match="missing observed AI batch" if failure == "final_receipt" else "final checksum"):
             screen_panel.verify(directory, assignments=assigned(), **bindings)
         assert seen == 4032
         return
@@ -222,3 +242,114 @@ def test_serial_sweep_only_reduces_after_exhaustion(
         assert panel["variants"].keys() == DRAFT["variants"].keys()
         assert all(v["cpu_ns"] == 7 * count for v in panel["variants"].values())
         assert panel["variants"]["U-site"]["execution"]["refusals"] == count
+
+
+def _recover_end(row, events):
+    """First proposal is missing, the replan chooses the same end as all controls."""
+    report = events[-1]["resources"][0]["after"]
+    report.update(plans=2, ai_clones=2, rollbacks=1, unchanged=1, unusable=1,
+                  replan_requests=1, replan_decisions=1, recovered=1)
+    report["ledger"][0]["plan"] = 2
+    report["ledger"].insert(0, dict(plan=1, offset=0, action=dict(type="fortify", unit=9),
+                                    status="unoffered"))
+    report["attempts"][0]["selection"]["plan"] = 2
+    for event in events:
+        if event["plan"] is not None:
+            event["plan"] = 2
+            if event["index"] is not None:
+                event["frame"] = 1
+    arm = row["ttm_detail"]
+    arm["replans"] = 1
+    counters = arm["counters"]
+    del counters["turns_with_1_plans"]
+    counters.update(turns_with_2_plans=1, **{k: report[k] for k in counters.keys() & report.keys()})
+    row["coverage"]["requested"]["fortify"] = 1
+
+
+def test_recovered_frame_has_a_fully_verified_counterpart_in_all_three_arms():
+    from scripts.av2 import continuations, screen_receipts, screen_replans
+
+    name = "M-V-1-checkpoint"
+    group = {}
+    for arm in (name, *continuations.controls(name).values()):
+        run, spec, key, row, events = _case(arm)
+        if arm == name:
+            _recover_end(row, events)
+        screen_receipts.verify(run, spec, key, row, events)
+        group[arm] = dict(row=row, events=events)
+    report = continuations.verified_compare(name, group)
+    _, [match] = screen_replans._compare_cases([report])
+    assert match["recovered"] and match["first"]["decision"] == 0
+    assert all(match[role]["relation"] == "same_choice" and match[role]["same_proposal"]
+               for role in report["controls"])
+
+
+def test_extra_frames_keep_their_joint_match_including_unused_and_unmatched():
+    from scripts.av2 import continuations, screen_replans
+    from test_av2_continuations import VARIANT, ZERO, cases
+
+    group = cases()
+    report = continuations.compare(VARIANT, group)
+    _, counts = screen_replans._compare_cases([report])
+    assert counts[0]["frames"] == 1 and not counts[0]["recovered"]
+    assert counts[0]["legacy"] == {"relation": "no_selection"}
+    assert counts[1]["frames"] == 1 and counts[1]["recovered"]
+    assert counts[1]["legacy"]["same_action"] and counts[1]["zero"]["same_action"]
+    assert not counts[1]["legacy"]["same_proposal"] and counts[1]["peer"]["same_proposal"]
+    assert counts[1]["first"]["plan"] == 3
+    assert counts[1]["refused"] is False
+    # An earlier split makes attribution against zero unavailable, even if
+    # the same order happens to appear later.
+    choice = next(e for e in group[ZERO]["events"] if e["index"] is not None)
+    offer = causes.fields(choice)["offered_prefix"][0]
+    offer.append(dict(type="fortify", unit=7))
+    choice["prefix_len"] += 1
+    _, changed = screen_replans._compare_cases([continuations.compare(VARIANT, group)])
+    assert changed[1]["zero"] == {"relation": "unmatched", "reason": "earlier_transition"}
+    assert changed[1]["legacy"] == counts[1]["legacy"]
+
+
+def test_second_pass_never_uses_a_changed_manifest(tmp_path):
+    from scripts.av2 import screen_replans
+    run, spec, key, _, _ = _case("M")
+    folder = tmp_path / run / str(key["seed"])
+    folder.mkdir(parents=True)
+    manifest = folder / "sha256.json"
+    manifest.write_bytes(b"one")
+    index = screen_replans.Index(tmp_path)
+    index.record(run, spec, key)
+    manifest.write_bytes(b"two")
+    with pytest.raises(ValueError, match="changed between"):
+        list(index.read("M", key["opp"], key["seed"]))
+
+
+@pytest.mark.parametrize("role", ["selected", "legacy", "zero", "peer"])
+def test_last_shard_in_each_role_must_finish_on_the_same_commitment(tmp_path, monkeypatch, role):
+    from scripts.av2 import screen_replans
+
+    selected = "M-V-2-checkpoint"
+    index = screen_replans.Index(tmp_path)
+    arms = dict(selected=selected, **index.controls[selected])
+    for name in arms.values():
+        batch = []
+        for seat in (0, 1):
+            run, spec, key, row, events = _case(name, seat, "Basic")
+            batch.append((key, row, events))
+        path = tmp_path / run / str(key["seed"])
+        path.mkdir(parents=True)
+        _write_shard(path, batch)
+        index.record(run, spec, key)
+    iterate = screen_shards.iter_shard
+
+    def changed(folder, run, spec, seed):
+        yield from iterate(folder, run, spec, seed)
+        # A manifest swap after the shard's own last checksum must still
+        # invalidate any reports already computed from other arms.
+        if spec["design"]["variant"] == arms[role]:
+            (folder / "sha256.json").write_bytes(b"replaced")
+
+    monkeypatch.setattr(screen_shards, "iter_shard", changed)
+    reports = index._reports(selected, "Basic", [key["seed"]])
+    assert [next(reports)["key"]["seat"] for _ in range(2)] == [0, 1]
+    with pytest.raises(ValueError, match="changed during comparison"):
+        next(reports)

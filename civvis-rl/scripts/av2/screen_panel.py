@@ -4,7 +4,7 @@ from collections.abc import Iterable, Sequence
 from copy import deepcopy
 import json
 
-from . import gates, interventions, screen_evidence, screen_pairs, screen_receipts, screen_starts
+from . import gates, interventions, screen_evidence, screen_pairs, screen_receipts, screen_replans, screen_starts
 from .causes import compact, require, same
 
 
@@ -44,7 +44,7 @@ def _observations(rows):
 
 
 def verify(directory, seeds, stderr, assignments, *, build_sha256, protocol_sha256,
-           split_sha256, inputs_sha256):
+           split_sha256, inputs_sha256, include_replans=False):
     """Return interventions.screen_panel for one fresh, one-worker interventions/ tree.
 
     Supply one independently fixed (CaseKey, origin_sha256, native summary,
@@ -52,10 +52,16 @@ def verify(directory, seeds, stderr, assignments, *, build_sha256, protocol_sha2
     follow screen_receipts.verify. The caller establishes control provenance,
     custody, freshness, and the ordered maps and commitments required by
     screen_evidence.verify. This grants no authority or promotion.
+
+    Set include_replans=True to compare every positive-budget planner with
+    its legacy, zero-budget and peer controls. This rereads immutable files
+    only after successful verification of all 4,032 pairs.
     """
     require(isinstance(seeds, Sequence), "expected ordered Screen1 maps")
     seeds = tuple(seeds)
     fixed = _controls(seeds, assignments)
+    require(type(include_replans) is bool, "invalid continuation option")
+    follow = screen_replans.Index(directory) if include_replans else None
     rows = deque()
 
     def check_pair(run, spec, use, row, events):
@@ -65,6 +71,8 @@ def verify(directory, seeds, stderr, assignments, *, build_sha256, protocol_sha2
         require(receipt["origin_sha256"] == origin, f"wrong Screen1 origin for {case}")
         require(receipt["native_path_sha256"] == path, f"wrong Screen1 native path for {case}")
         require(same(row["native"], native), f"wrong Screen1 native summary for {case}")
+        if follow is not None:
+            follow.record(run, spec, use)
         settings = spec["design"]["settings"]
         # Detach the verified outcome before the reader resumes. Keep no
         # events, offers, reports or refused actions across callbacks.
@@ -77,4 +85,7 @@ def verify(directory, seeds, stderr, assignments, *, build_sha256, protocol_sha2
         split_sha256=split_sha256, inputs_sha256=inputs_sha256, check_pair=check_pair)
     require(same(counts, dict(runs=112, shards=1344, pairs=4032, starts=8064))
             and len(rows) == counts["pairs"], "incomplete serial Screen1 sweep")
-    return interventions.screen_panel(seeds, (v[:3] for v in fixed.values()), _observations(rows))
+    result = interventions.screen_panel(seeds, (v[:3] for v in fixed.values()), _observations(rows))
+    if follow is not None:
+        result["continuations"] = follow.summarize(seeds, result["panels"])
+    return result
