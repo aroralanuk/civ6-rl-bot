@@ -920,8 +920,9 @@ def two_attacks():
         r.update(step=step+1,kind="attack",primary="missing",links={"birth":producer},
                  root=producer, ancestors=[producer], local=4, flags=["missing","declined","post_treatment",
                  "prior_divergence","unknown_consequence"])
-        target = dict(pos=[5,10], city=None, units=[[50,1]], visible=True,
-                      defense=None, targetable_units=[50])
+        target = dict(pos=[5,10], city=None, units=[[50,1]], visible=True, defense=None,
+                      targetable_defense=False, blocked_by_defense=False,
+                      targetable_units=[50], blocking_units=[], war={"1": True})
         attack["captures"] = [dict(field=name, before=deepcopy(target), after=deepcopy(target))
                               for name in ("target", "projected_target")]
         attack.update(plan=1, turn=2, order_offset=step-3,action=act,parent=step,prefix_len=3,units=[
@@ -960,13 +961,27 @@ def test_retained_strikes_bind_both_boards_to_the_requested_tile(field, damage):
         c.check_samples(row, events, counts)
 
 
+@pytest.mark.parametrize("name", ["targetable_defense", "blocked_by_defense", "blocking_units", "war"])
+@pytest.mark.parametrize("field,sides", [
+    ("target", ("before", "after")), ("projected_target", ("before",)), ("projected_target", ("after",)),
+])
+def test_live_strike_requires_each_witness_field_on_both_boards(name, field, sides):
+    row, events, counts = two_attacks()
+    record = next(x for x in events[3]["captures"] if x["field"] == field)
+    # Keep the skipped board frozen so the equality check can't catch the omission.
+    for side in sides:
+        del record[side][name]
+    with pytest.raises(ValueError, match="strike"):
+        c.check_samples(row, events, counts)
+
+
 def test_skipped_attack_cannot_remove_a_real_defender():
     row, events, counts = two_attacks()
     e = events[3]
     # Projection can kill the defender. The real board did not apply this attack.
-    c.fields(e, "captures")["projected_target"][1].update(units=[], targetable_units=[])
+    c.fields(e, "captures")["projected_target"][1].update(units=[], targetable_units=[], war={})
     assert c.check_samples(row, events, counts) == Counter(unit_missing=2)
-    c.fields(e, "captures")["target"][1].update(units=[], targetable_units=[])
+    c.fields(e, "captures")["target"][1].update(units=[], targetable_units=[], war={})
     with pytest.raises(ValueError, match="strike"):
         c.check_samples(row, events, counts)
 
@@ -1542,8 +1557,9 @@ def test_failed_reconstruction_cannot_supply_a_later_actor_or_production_queue(s
         partner = dict(id=8, owner=0, birth=None, source=None)
         later["units"] = [dict(field=stale, before=None, after=partner)]
     elif stale == "target":
-        target = dict(pos=[2, 1], city=None, units=[], visible=False,
-                      defense=None, targetable_units=[])
+        target = dict(pos=[2, 1], city=None, units=[], visible=False, defense=None,
+                      targetable_defense=False, blocked_by_defense=False,
+                      targetable_units=[], blocking_units=[], war={})
         later["captures"] = [dict(field="target", before=target, after=deepcopy(target))]
     c.check_samples(row, events, counts)
     if stale == "partner_inputs":
