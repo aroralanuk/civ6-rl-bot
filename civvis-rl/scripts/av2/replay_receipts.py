@@ -212,10 +212,10 @@ def _batch(b, settings, seat, turn, counts, cov):
     if not applied:
         require(same(before, replay), "state change without a successful attempt")
     ended = applied and applied[-1]["type"] == "end_turn"
+    # EndTurn is the last proposal. Its refusal leaves the board unchanged
+    # and retrying it propagates the error before a receipt can be emitted.
+    require(not any(a["type"] == "end_turn" for a in refused), "receipt after refused EndTurn")
     if b["fallback"]:
-        # A refused EndTurn is the last proposal and leaves the board unchanged.
-        # The producer propagates the same error on its immediate fallback.
-        require(not any(a["type"] == "end_turn" for a in refused), "fallback after refused EndTurn")
         require(not ended and not advanced and after["log_len"] == replay["log_len"] + 1
                 and after["log"] != replay["log"], "invalid automatic end")
     else:

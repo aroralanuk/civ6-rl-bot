@@ -2,9 +2,14 @@
 from .causes import check_events, require, same, uint
 
 CAPTURE_CHOICES = ("keep_city", "liberate_city", "raze_city")
-# These only change a unit's stance, the city queue or a research target.
-# Movement is deliberately absent. It can take a cityless player's last Settler.
-PRESERVE_SEATS = frozenset({"fortify", "produce", "research", "civic"})
+# CIVVIS 0e087d42 checks elimination on capture disposition and some unit
+# losses. A move can take the last Settler. Damaging a base can scatter
+# aircraft. These orders permit a loss but do not by themselves prove one.
+MAY_ELIMINATE = frozenset({
+    *CAPTURE_CHOICES, "move", "move_to", "attack", "ranged", "city_strike",
+    "encampment_strike", "district_strike", "air_strike", "air_pillage",
+    "priority_target", "pillage", "coastal_raid", "wmd_strike", "mass_driver_strike",
+})
 
 
 def check_end(cause, turn, limit, last_turn, *, can_wrap):
@@ -44,7 +49,18 @@ def supports_clock(key, arm):
             and any(same(key, expected) for expected in _control_keys()))
 
 
-def _replay_end(event, cursor):
+def _check_survival(before, after, orders):
+    """Constrain visible successful orders only, excluding EndTurn and upkeep."""
+    if before == after:
+        return
+    kinds = {order["type"] for order in orders}
+    require(not MAY_ELIMINATE.isdisjoint(kinds), "changed eligibility without an intervening effect")
+    if "liberate_city" not in kinds:
+        require(all(was or not now for was, now in zip(before, after, strict=True)),
+                "restored seat survival without liberation")
+
+
+def _replay_end(event, cursor, after):
     """Check the live seats at successor selection, before incoming upkeep."""
     replay, _ = event["resources"]
     require(replay["field"] == "replay", "missing replay before seat clock")
@@ -56,14 +72,15 @@ def _replay_end(event, cursor):
     eligible = batch["end_turn_alive"]
     if not successful or successful[-1] != {"type": "end_turn"}:
         require(eligible is None, "eligibility without a successful EndTurn")
+        # A terminal attack can finish the game before any seat change.
+        _check_survival(cursor["alive"], after["alive"], successful)
         return None
     require(isinstance(eligible, list) and len(eligible) == 3 and all(type(x) is bool for x in eligible),
             "invalid replay EndTurn eligibility")
     if event["key"]["study"] == "engineering":
         # All 30 selections on these six fixed T3 keys have this Rust assertion.
         require(eligible == [True, True, False], "wrong engineering replay eligibility")
-    if all(order["type"] in PRESERVE_SEATS for order in successful[:-1]):
-        require(eligible == cursor["alive"], "replay changed eligibility without an intervening effect")
+    _check_survival(cursor["alive"], eligible, successful[:-1])
     return eligible
 
 
@@ -96,8 +113,10 @@ def _advance(event, cursor, arm, teacher):
         ended = event["action"] == {"type": "end_turn"}
         if ended:
             eligible = cursor["alive"]
+        else:
+            _check_survival(cursor["alive"], after["alive"], [event["action"]])
     elif arm == "U" and seat == teacher:
-        eligible = _replay_end(event, cursor)
+        eligible = _replay_end(event, cursor, after)
         ended = eligible is not None
 
     stationary = (seat, turn) == (after["seat"], after["turn"])
@@ -134,6 +153,11 @@ def _check_clocks(key, arm, events, detail):
                     "wrong terminal clock")
             continue
         cursor = _advance(e, cursor, arm, teacher)
+        if key["study"] == "engineering":
+            # The fixed three-turn fixtures assert all three flags. Terminal
+            # summaries alone only report the two majors.
+            require(cursor["alive"] == [True, True, False] and not cursor["finished"],
+                    "unexpected engineering seat survival or finish")
         if cursor["turn"] > e["turn"] and not cursor["finished"] and cursor["turn"] <= key["max_turns"]:
             live[e["turn"]] = cursor["alive"]
     if detail is not None:
