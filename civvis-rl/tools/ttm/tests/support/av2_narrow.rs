@@ -15,6 +15,9 @@ mod purchase_alias;
 #[path = "av2_deployment.rs"]
 mod deployment;
 
+#[path = "av2_choice.rs"]
+mod choice;
+
 #[test]
 fn one_appended_offer_closes_the_scripted_gap() {
     // Constructor order is fixed even if the opening is infeasible.
@@ -50,6 +53,7 @@ fn one_appended_offer_closes_the_scripted_gap() {
         assert_eq!(stock.candidates(), one.candidates());
         let mut comparisons = vec![];
         let mut trials = vec![];
+        let mut choices = vec![];
         if result["result"] == "deployed" {
             let w = &result["witness"];
             for branch in ["blocked", "open"] {
@@ -60,7 +64,12 @@ fn one_appended_offer_closes_the_scripted_gap() {
                     assert_eq!(original.candidates(), expanded.candidates());
                 }
                 let occupied = original.game().clone();
-                setup.push(shared(&mut original, &mut expanded, &w["leave"]));
+                let leave: Action = serde_json::from_value(w["leave"].clone()).unwrap();
+                let (i, stock_status) = super::order_status(&mut original, &leave);
+                let (j, one_status) = super::order_status(&mut expanded, &leave);
+                assert_eq!(i, j);
+                matched(&original, &expanded);
+                setup.push((i, leave));
                 let buy: Action = serde_json::from_value(w["buy"].clone()).unwrap();
                 let n = original.candidates().len();
                 assert!(!original.candidates().contains(&buy));
@@ -82,12 +91,18 @@ fn one_appended_offer_closes_the_scripted_gap() {
                 // This copy never supplies orders to either Env.
                 let mut copy = original.game().clone();
                 copy.apply(seat, &buy).unwrap();
-                assert_eq!(order(&mut expanded, &buy), n);
+                let mut runs = choice::paired(&original, &stock_status, &expanded, &one_status);
+                assert_eq!(runs.len(), 14);
+                let (at, paid_status) = super::order_status(&mut expanded, &buy);
+                assert_eq!(at, n);
                 assert_eq!(
                     Fingerprint::of(&copy, seat),
                     Fingerprint::of(expanded.game(), seat)
                 );
                 let deploy: Action = serde_json::from_value(w[branch]["deploy"].clone()).unwrap();
+                runs.extend(choice::phase("paid", &expanded, &paid_status));
+                assert_eq!(runs.len(), 21);
+                choices.push(json!({"branch":branch, "trials":runs, "reason":null}));
                 // Check the two broken dependencies *after* observing a paid
                 // birth. Neither attribution nor the control's clone advises
                 // the script. Use successful log positions as local step IDs.
@@ -108,9 +123,15 @@ fn one_appended_offer_closes_the_scripted_gap() {
             assert_eq!(result["result"], "terrain");
             for branch in ["blocked", "open"] {
                 trials.push(json!({"branch":branch, "setup":[], "trial":null}));
+                choices.push(json!({"branch":branch, "trials":[], "reason":"terrain"}));
             }
         }
         assert_eq!(trials.len(), 2);
+        assert_eq!(choices.len(), 2);
+        eprintln!(
+            "av2_choice case {}",
+            json!({"seed":seed, "seat":seat, "branches":choices})
+        );
         eprintln!(
             "av2_deployment case {}",
             json!({"seed":seed, "seat":seat, "prefix":prefix, "branches":trials})
