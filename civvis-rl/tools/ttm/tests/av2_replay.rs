@@ -368,6 +368,119 @@ fn purchase_deployment(game: &Game, city: u32, buy: &Action) {
     );
 }
 
+// Reuse the opening. Changing the world label on a disposable board
+// isolates provenance without generating another map.
+fn batch_boundaries(game: &Game) {
+    assert_eq!(game.log.len(), 0);
+    let mut foreign = game.clone();
+    foreign.seed = 100139;
+    assert_ne!(game.seed, foreign.seed);
+    let mut proposal = foreign.clone();
+    proposal.apply(0, &Action::EndTurn).unwrap();
+    let refuses_foreign = ["U", "U-no-endpoints"].map(|variant| {
+        let mut actual = game.clone();
+        let rejected = control(variant)
+            .apply_batch(&mut actual, &proposal, 0)
+            .is_err();
+        rejected && Fingerprint::of(&actual, 0) == Fingerprint::of(game, 0)
+    });
+
+    // Both paths start with a live warrior adjacent to the rival's last
+    // settler. The winning step reaches its target before the game stops.
+    let mut stage = game.clone();
+    let unit = stage
+        .units
+        .values()
+        .find(|u| u.owner == 0 && u.kind == "warrior")
+        .unwrap()
+        .id;
+    let settler = stage
+        .units
+        .values()
+        .find(|u| u.owner == 1 && u.kind == "settler")
+        .unwrap()
+        .id;
+    let Action::Move { to, .. } = select(
+        &stage,
+        |a| matches!(a, Action::Move{ unit: id, to } if *id == unit && stage.unit_ids_at(*to).is_empty()),
+    ) else {
+        unreachable!()
+    };
+    stage.units.get_mut(&settler).unwrap().pos = to;
+    stage.at_war.insert((0, 1));
+    // Rebuild occupancy and restrict the fixture to visible information.
+    let start = stage.player_decision_view(0);
+    assert!(start.unit_ids_at(to).contains(&settler));
+    assert!(start.legal_actions(0).contains(&Action::Move { unit, to }));
+    let endpoint = Action::MoveTo { unit, to };
+    let mut plan = start.clone();
+    plan.apply(0, &endpoint).unwrap();
+    assert_eq!(plan.winner, Some(0));
+    let mut stop = "";
+    let mut arrivals = 0;
+    for variant in ["U", "U-no-endpoints"] {
+        let mut actual = start.clone();
+        let filter = control(variant);
+        let batch = filter.apply_batch(&mut actual, &plan, 0).unwrap();
+        assert_eq!(actual.winner, Some(0));
+        let [request] = batch.requests.as_slice() else {
+            panic!("expected one endpoint")
+        };
+        assert_eq!(request.attempts.len(), 1);
+        assert!(request.attempts[0].error.is_none());
+        let effect = request.movement.as_ref().unwrap();
+        assert!(effect.moved && effect.advanced && effect.arrived);
+        assert_eq!(effect.to, Some(to));
+        assert!(filter
+            .select(&actual, &batch.history, &Action::EndTurn)
+            .action()
+            .is_none());
+        if variant == "U-no-endpoints" {
+            let mut totals = civvis_ttm::lab::interventions::teacher::Totals::default();
+            totals.record(&batch);
+            arrivals = totals
+                .counters
+                .get("expanded_arrivals")
+                .copied()
+                .unwrap_or(0);
+            stop = request.reason;
+        }
+    }
+
+    // A linked settler can afford only one step of the leader's path.
+    // Accept the logged direct order but retain its actual short effect.
+    let mut short = game.clone();
+    let with = short
+        .units
+        .values()
+        .find(|u| u.owner == 0 && u.kind == "settler")
+        .unwrap()
+        .id;
+    short.apply(0, &Action::LinkUnits { unit, with }).unwrap();
+    short.units.get_mut(&with).unwrap().moves_left = 1.;
+    for tile in short.map.tiles.values_mut() {
+        tile.road = 2;
+    }
+    let far = short
+        .reachable(unit)
+        .into_iter()
+        .find(|&p| short.wdist(short.units[&unit].pos, p) == 2)
+        .unwrap();
+    let mut plan = short.clone();
+    plan.apply(0, &Action::MoveTo { unit, to: far }).unwrap();
+    let batch = control("U").apply_batch(&mut short, &plan, 0).unwrap();
+    let effect = batch.requests[0].movement.as_ref().unwrap();
+    assert!(effect.moved && effect.advanced && !effect.arrived);
+    let mut totals = civvis_ttm::lab::interventions::teacher::Totals::default();
+    totals.record(&batch);
+    assert_eq!(totals.counters["direct_short"], 1);
+    assert_eq!(totals.coverage.covered["move_to"], 1);
+    assert_eq!(
+        (refuses_foreign, stop, arrivals),
+        ([true, true], "arrived", 1)
+    );
+}
+
 #[test]
 fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
     let cfg = EnvConfig {
@@ -378,6 +491,7 @@ fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
     let mut game = cfg.build(100123).unwrap();
     game.set_fog_memory(true);
     game.set_war_ledger(false);
+    batch_boundaries(&game);
     av2_founding::check(&game);
     assert!(ReplayTeacher::new(2, control("U")).is_err());
     let parity = [0, 1].map(|seat| teacher_round_trip(&game, seat));
