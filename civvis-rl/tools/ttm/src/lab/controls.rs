@@ -589,6 +589,24 @@ mod tests {
     }
 
     #[test]
+    fn engineering_comparison_cannot_silently_drop_a_clock() {
+        use crate::lab::{executor, native::SeatClock};
+
+        let mut event = Event::example(episode("N").key);
+        event.status = "ai_batch".into();
+        let state = |seat| SeatClock {
+            turn: 1,
+            seat,
+            alive: [true, true, false],
+            finished: false,
+        };
+        assert!(executor::append_seat_clock(&mut event, None).is_err());
+        executor::append_seat_clock(&mut event, Some(&[state(0), state(1)])).unwrap();
+        assert_eq!(event.key.study, Study::Engineering);
+        assert_eq!(event.resources.last().unwrap().field, "seat_clock");
+    }
+
+    #[test]
     fn screen1_refusal_keeps_a_clock_after_existing_resources() {
         use crate::lab::{executor, native::SeatClock};
 
