@@ -249,7 +249,7 @@ class Audit:
         def summarize(keys):
             arms = {}
             for arm in baseline.ARMS:
-                outcomes = [(key, index[arm, *key]["ttm"]) for key in keys]
+                outcomes = [(key, index[arm, key[0], key[1]]["ttm"]) for key in keys]
                 arms[arm] = dict(board=[key for key, t in outcomes if t["winner"] == key[1]],
                                  military=[key for key, t in outcomes if t["verdict"] == 0])
             return dict(maps=len({s for s, _ in keys}), pairs=len(keys), keys=keys, arms=arms)
