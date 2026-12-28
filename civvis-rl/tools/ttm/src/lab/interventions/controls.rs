@@ -145,7 +145,7 @@ struct Sink<S>(S);
 impl Serialize for Events<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         let mut sink = Sink(serializer.serialize_seq(Some(self.0.turns.len() + 1))?);
-        executor::emit_native(&self.0.key, self.0, &mut sink).map_err(S::Error::custom)?;
+        executor::emit_native(Study::Screen1, self.0, &mut sink).map_err(S::Error::custom)?;
         sink.0.end()
     }
 }

@@ -1496,11 +1496,16 @@ pub fn menu_fixture(key: &CaseKey, d: &Design, sink: &mut dyn TraceSink) -> Resu
 }
 
 /// Emit the same native boundaries for comparisons with replay and with menus.
+/// A rehearsed design uses its own audit format and the episode's real key.
 pub(super) fn emit_native(
-    key: &CaseKey,
+    template: Study,
     n: &native::Episode,
     sink: &mut dyn TraceSink,
 ) -> Result<()> {
+    let key = &n.key;
+    if key.study == Study::Screen1 && template != Study::Screen1 {
+        return Err("missing native comparison template".into());
+    }
     for (sequence, t) in n.turns.iter().enumerate() {
         let mut event = boundary(
             key,
@@ -1513,7 +1518,9 @@ pub(super) fn emit_native(
         event.seat = t.seat;
         event.source = Source::AiLog;
         event.status = "ai_batch".into();
-        append_seat_clock(&mut event, t.seat_clock.as_ref())?;
+        if template == Study::Screen1 {
+            append_seat_clock(&mut event, t.seat_clock.as_ref())?;
+        }
         sink.event(&event)?;
     }
     // The turn-limit finalizer can change the game without another log entry.
@@ -1539,7 +1546,7 @@ fn pair_menu(
     config: (EnvConfig, Profile, Settings),
 ) -> Result<Outcome> {
     let n = native::native(key)?;
-    emit_native(key, &n, sink)?;
+    emit_native(d.study, &n, sink)?;
     let initial = &n.turns.first().ok_or("missing native start")?.before;
     let (ttm, ttm_detail, coverage) = play_menu(key, d, sink, config, initial, |_| Ok(()))?;
     Ok(Outcome {
@@ -1811,14 +1818,20 @@ pub(super) fn append_seat_clock(
     event: &mut Event,
     clock: Option<&[native::SeatClock; 2]>,
 ) -> Result<()> {
-    if event.key.study == Study::Screen1 {
-        let [before, after] = clock.ok_or("missing Screen1 seat clock")?;
-        event.resources.push(Change {
-            field: "seat_clock".into(),
-            before: json!(before),
-            after: json!(after),
-        });
+    if !native::SeatClock::supported(&event.key)
+        || event
+            .resources
+            .iter()
+            .any(|change| change.field == "seat_clock")
+    {
+        return Err("unsupported or repeated comparison clock".into());
     }
+    let [before, after] = clock.ok_or("missing comparison seat clock")?;
+    event.resources.push(Change {
+        field: "seat_clock".into(),
+        before: json!(before),
+        after: json!(after),
+    });
     Ok(())
 }
 
@@ -2197,8 +2210,10 @@ impl<'a> Audit<'a> {
                 record.source = Source::AiLog;
                 record.status = "ai_batch".into();
             }
-            let clock = native::SeatClock::capture(self.key, a, b);
-            append_seat_clock(&mut record, clock.as_ref())?;
+            if self.design.study == Study::Screen1 {
+                let clock = native::SeatClock::capture(self.key, a, b);
+                append_seat_clock(&mut record, clock.as_ref())?;
+            }
             self.emit(record)?;
         }
         Ok(())

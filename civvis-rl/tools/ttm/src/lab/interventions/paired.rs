@@ -86,7 +86,7 @@ pub fn engineering_fixture(
 ) -> Result<Outcome> {
     let (native_cfg, member) = resolve(key, design)?;
     let n = native::gated_env_episode(key, native_cfg, |key| sink.screen_start(key, "N"))?;
-    executor::emit_native(key, &n, sink)?;
+    executor::emit_native(design.study, &n, sink)?;
     let initial = &n.turns.first().ok_or("missing native opening")?.before;
     let (ttm, ttm_detail, coverage) = match member {
         Member::Replay(cfg, filter) => {

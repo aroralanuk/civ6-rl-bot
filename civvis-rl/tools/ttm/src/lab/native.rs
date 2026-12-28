@@ -246,8 +246,23 @@ pub(super) struct SeatClock {
 }
 
 impl SeatClock {
+    // Capture on the public rehearsal world too. Serialization is selected by
+    // the comparison design, so earlier studies on the same map stay intact.
+    pub(super) fn supported(key: &CaseKey) -> bool {
+        key.study == Study::Screen1
+            || (key.study == Study::Engineering
+                && key.seed == 100_123
+                && key.fog_honest
+                && key.max_turns == 3
+                && matches!(
+                    (key.opp, key.replicate),
+                    (SeatKind::Basic, 0) | (SeatKind::Random, 0 | 1)
+                )
+                && key.validate().is_ok())
+    }
+
     pub(super) fn capture(key: &CaseKey, before: &Game, after: &Game) -> Option<[Self; 2]> {
-        (key.study == Study::Screen1).then(|| {
+        Self::supported(key).then(|| {
             [before, after].map(|game| Self {
                 turn: game.turn,
                 seat: game.current,

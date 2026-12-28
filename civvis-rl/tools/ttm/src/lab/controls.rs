@@ -543,19 +543,20 @@ mod tests {
         let mut n = episode("N");
         n.key.seat = 1;
         n.key.study = Study::Screen1;
-        // Free Cities can eliminate or liberate major 0 on its last batch.
-        for (before, after, next) in [
-            ([true; 3], [false, true, true], 1),
-            ([false, true, true], [true; 3], 0),
+        // A major can liberate a fallen rival. Free Cities may take a
+        // turn while an eliminated major is skipped on wrap.
+        for (seat, before, after, next) in [
+            (2, [false, true, true], [false, true, true], 1),
+            (1, [false, true, false], [true, true, false], 0),
         ] {
             let batch = &mut n.turns[0];
             batch.turn = 3;
-            batch.seat = 2;
+            batch.seat = seat;
             batch.fallback = true;
             batch.seat_clock = Some([
                 SeatClock {
                     turn: 3,
-                    seat: 2,
+                    seat,
                     alive: before,
                     finished: false,
                 },
@@ -567,14 +568,14 @@ mod tests {
                 },
             ]);
             let mut trace = Trace::default();
-            executor::emit_native(&n.key, &n, &mut trace).unwrap();
+            executor::emit_native(n.key.study, &n, &mut trace).unwrap();
             assert_eq!(trace.0.len(), 2);
             assert_eq!(trace.0[0]["status"], "ai_batch");
             assert_eq!(
                 trace.0[0]["resources"],
                 json!([{
                     "field": "seat_clock",
-                    "before": {"turn": 3, "seat": 2, "alive": before, "finished": false},
+                    "before": {"turn": 3, "seat": seat, "alive": before, "finished": false},
                     "after": {"turn": 4, "seat": next, "alive": after, "finished": false}
                 }])
             );
@@ -584,8 +585,12 @@ mod tests {
 
         n.key.study = Study::Engineering;
         let mut trace = Trace::default();
-        executor::emit_native(&n.key, &n, &mut trace).unwrap();
+        executor::emit_native(n.key.study, &n, &mut trace).unwrap();
         assert!(trace.0.iter().all(|e| e["resources"] == json!([])));
+        let mut rehearsal = Trace::default();
+        executor::emit_native(Study::Screen1, &n, &mut rehearsal).unwrap();
+        assert_eq!(rehearsal.0[0]["key"], json!(n.key));
+        assert_eq!(rehearsal.0[0]["resources"][0]["field"], "seat_clock");
     }
 
     #[test]
@@ -604,6 +609,10 @@ mod tests {
         executor::append_seat_clock(&mut event, Some(&[state(0), state(1)])).unwrap();
         assert_eq!(event.key.study, Study::Engineering);
         assert_eq!(event.resources.last().unwrap().field, "seat_clock");
+        assert!(executor::append_seat_clock(&mut event, Some(&[state(0), state(1)])).is_err());
+        event.resources.clear();
+        event.key.seed = 100_139;
+        assert!(executor::append_seat_clock(&mut event, Some(&[state(0), state(1)])).is_err());
     }
 
     #[test]
