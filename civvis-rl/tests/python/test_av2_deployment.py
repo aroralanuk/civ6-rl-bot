@@ -188,12 +188,80 @@ def test_failed_binding_does_not_drop_the_purchase_or_its_retry_twin(cases):
     assert len(report["failures"]) == 2
 
 
+MOBILITY_ERROR = "expected one mobile Warrior at the center and the quoted debit"
+MISSING_OFFER = "deployment choice missing or ambiguous in exposed menu"
+
+
+def _failed_retry(cells, i, reason):
+    cells[i].update(retry=None, attempts=deepcopy(cells[4]["attempts"]), after=deepcopy(cells[4]["after"]),
+                    retry_error=reason)
+
+
+def _no_arrivals(trial):
+    cells = trial["cells"]
+    _failed_retry(cells, 5, MOBILITY_ERROR)
+    for i in (6, 7):
+        cells[i].update(request=None, binding_error="roster_changed",
+                        attempts=deepcopy(cells[4]["attempts"]), after=deepcopy(cells[4]["after"]))
+    cells[7]["retry_error"] = MOBILITY_ERROR
+
+
 def test_failed_replan_still_costs_one_plan(cases):
     cells = cases[0][0]["branches"][0]["trial"]["cells"]
-    cells[5].update(retry=None, attempts=cells[4]["attempts"], after=cells[4]["after"],
-                    retry_error="deployment choice missing or ambiguous in exposed menu")
+    _failed_retry(cells, 5, MOBILITY_ERROR)
     report = dep.verify(_log(cases))
     assert not report["forecast_met"]
     assert report["cells"]["101"]["arrived"] == 5
     assert report["cells"]["101"]["replanned"] == 6
     assert len(report["failures"]) == 1
+
+
+def test_no_arrivals_retain_charges_but_no_movement_credit(cases):
+    for row in cases[0]:
+        for b in row["branches"]:
+            if b["trial"] is not None:
+                _no_arrivals(b["trial"])
+    report = dep.verify(_log(cases))
+    assert not report["forecast_met"] and len(report["failures"]) == 18
+    assert report["totals"] == dict(assigned=64, eligible=48, purchased=24, arrived=0,
+                                    binding_attempted=12, replanned=24, decisions=24)
+
+
+def test_buy_must_connect_to_the_reference_even_without_a_trial_move(cases):
+    trial = cases[0][0]["branches"][0]["trial"]
+    _no_arrivals(trial)
+    before = trial["before"]
+    before["log"] = "1" * 16
+    next_log = boundary.log_after(before["log"], [[before["turn"]["seat"], _replay_action(trial["buy"])]])
+    for cell in trial["cells"][:4]:
+        cell["after"]["log"] = before["log"]
+    for cell in trial["cells"][4:]:
+        cell["paid"]["state"]["log"] = cell["after"]["log"] = next_log.split(":")[1]
+    with pytest.raises(ValueError, match="reference"):
+        dep.verify(_log(cases))
+
+
+@pytest.mark.parametrize("i", [1, 3, 5, 7])
+def test_failed_retry_cannot_deny_an_exposed_move_or_end(cases, i):
+    trial = cases[0][0]["branches"][0]["trial"]
+    cells = trial["cells"]
+    if i < 4:
+        cells[i].update(retry=None, retry_error=MISSING_OFFER)
+    else:
+        if i == 7:
+            _no_arrivals(trial)
+        _failed_retry(cells, i, MISSING_OFFER)
+    with pytest.raises(ValueError, match="retry"):
+        dep.verify(_log(cases))
+
+
+def test_identical_retries_must_agree_after_failed_binding(cases):
+    trial = cases[0][0]["branches"][0]["trial"]
+    cells = trial["cells"]
+    for i in (6, 7):
+        cells[i].update(binding_error="roster_changed", request=None)
+    cells[6].update(attempts=cells[4]["attempts"], after=cells[4]["after"])
+    cells[7].update(retry=cells[5]["retry"])
+    _failed_retry(cells, 5, MOBILITY_ERROR)
+    with pytest.raises(ValueError, match="retry"):
+        dep.verify(_log(cases))
