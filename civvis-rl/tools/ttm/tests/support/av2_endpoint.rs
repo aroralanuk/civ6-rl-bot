@@ -1,0 +1,196 @@
+//! Hold the public F menu prefix fixed. Add only F+'s reachable MoveTo
+//! orders, then let V choose in both conditions from the same opening.
+//! These are first-turn, disposable clones, not independent episodes.
+use civvis::ai::{Ai, BasicAi};
+use civvis::game::{Action, Game};
+use civvis_env::{
+    config::EnvConfig,
+    plugin::{DecisionCtx, MenuOutcome, TurnState},
+};
+use civvis_ttm::lab::{
+    executor::{Feedback, Offer, Report, Selection, Settings, Table, Teacher},
+    native::Fingerprint,
+    observed::{self, View},
+    supplements::Offers,
+    Result,
+};
+
+struct Opening<'a> {
+    board: Game,
+    cfg: &'a EnvConfig,
+    turn: TurnState,
+    endpoints: bool,
+    pending: Option<Offer>,
+    // Store the common ordered prefix and the exact physical state. The
+    // teacher only sees pending. This evidence is for assertions after play.
+    prefixes: Vec<Vec<Action>>,
+    states: Vec<(Fingerprint, String)>,
+}
+
+impl Opening<'_> {
+    fn refresh(&mut self) {
+        let seat = self.turn.seat;
+        let view = View::observe(&self.board, seat);
+        self.states
+            .push((Fingerprint::of(&self.board, seat), view.digest()));
+        if self.board.current != seat || self.board.turn != self.turn.turn {
+            self.pending = None;
+            return;
+        }
+        let board = self.board.player_decision_view(seat);
+        let ctx = DecisionCtx {
+            game: &board,
+            view: Some(&board),
+            seat,
+            turn: &self.turn,
+            cfg: self.cfg,
+        };
+        let collect = |source: Offers| {
+            let mut menu = Vec::new();
+            assert_eq!(
+                source.profile().menu.candidates(&ctx, &mut menu),
+                MenuOutcome::Ready
+            );
+            menu
+        };
+        let mut menu = collect(Offers::F);
+        let plus = collect(Offers::FPlus);
+        assert!(plus.starts_with(&menu));
+        assert!(menu.iter().all(|a| !matches!(a, Action::MoveTo { .. })));
+        self.prefixes.push(menu.clone());
+        if self.endpoints {
+            let original = menu.len();
+            menu.extend(
+                plus.into_iter()
+                    .skip(original)
+                    .filter(|a| matches!(a, Action::MoveTo { .. })),
+            );
+        }
+        self.pending = Some(Offer {
+            view,
+            menu,
+            refused: vec![],
+        });
+    }
+}
+
+impl Table for Opening<'_> {
+    fn offer(&self) -> Option<&Offer> {
+        self.pending.as_ref()
+    }
+    fn step(&mut self, choice: &Selection) -> Result<Feedback> {
+        let action = self.offer().unwrap().menu[choice.index].clone();
+        assert!(self.turn.orders < self.cfg.order_cap);
+        self.board.apply(self.turn.seat, &action).unwrap();
+        self.turn.orders += 1;
+        if let Action::Produce { city, .. } = action {
+            self.turn.produced.push(city);
+        }
+        self.refresh();
+        Ok(Feedback {
+            after: View::observe(&self.board, self.turn.seat),
+            refused: false,
+            automatic_captures: 0,
+        })
+    }
+}
+
+fn play<'a>(start: &Game, cfg: &'a EnvConfig, endpoints: bool, extra: u8) -> (Opening<'a>, Report) {
+    let seat = start.current;
+    let mut table = Opening {
+        board: start.clone(),
+        endpoints,
+        cfg,
+        pending: None,
+        turn: TurnState {
+            seat,
+            turn: 1,
+            ..TurnState::default()
+        },
+        states: Vec::new(),
+        prefixes: Vec::new(),
+    };
+    table.refresh();
+    let mut teacher = Teacher::new(seat, true, Settings::observed(extra)).unwrap();
+    let report = teacher.observed_turn(&mut table, observed::plan).unwrap();
+    assert_eq!(table.turn.orders as usize, report.attempts.len());
+    assert_eq!(report.arrivals, 1);
+    assert_eq!(report.expansions, u64::from(!endpoints));
+    assert_eq!(report.partial, 0);
+    assert!(matches!(
+        report.attempts.last().unwrap().action,
+        Action::EndTurn
+    ));
+    assert!(table.offer().is_none());
+    (table, report)
+}
+
+pub fn check(game: &Game, cfg: &EnvConfig) {
+    let mut matrix = Vec::new();
+    for seat in 0..2 {
+        let mut start = game.clone();
+        if seat == 1 {
+            BasicAi::new().take_turn(&mut start, 0);
+        }
+        assert_eq!((start.current, start.turn), (seat, 1));
+        for extra in [0, 2] {
+            let (f, expanded) = play(&start, cfg, false, extra);
+            let (plus, direct) = play(&start, cfg, true, extra);
+            assert_eq!(f.prefixes[..4], plus.prefixes[..4]);
+            assert_eq!(f.states[..3], plus.states[..3]);
+            let (mut arrived, input) = f.states[3].clone();
+            let (expected, observed) = &plus.states[3];
+            assert_eq!(input, *observed);
+            assert_ne!(arrived.log, expected.log);
+            arrived.log = expected.log;
+            assert_eq!(arrived, *expected);
+
+            let first = |r: &Report| {
+                r.ledger
+                    .iter()
+                    .filter(|x| x.plan == 1 && x.status != "synthetic")
+                    .map(|x| x.action.clone())
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(first(&expanded), first(&direct));
+            let Action::MoveTo { unit, to } = direct.attempts[2].action else {
+                panic!("V did not select the offered endpoint");
+            };
+            assert_eq!(expanded.attempts[2].action, Action::Move { unit, to });
+            assert_eq!(expanded.ledger[2].status, "arrival");
+            assert_eq!(expanded.ledger[3].status, "cancelled");
+            assert_eq!(direct.ledger[2].status, "exact");
+            assert_eq!(direct.ledger[3].status, "exact");
+            assert_eq!(direct.ledger[3].plan, 1);
+            for (table, r) in [(f, expanded), (plus, direct)] {
+                let cities = table.board.player_city_ids(seat);
+                let front = cities
+                    .first()
+                    .and_then(|id| table.board.cities[id].queue.first());
+                matrix.push((
+                    seat,
+                    extra,
+                    table.endpoints,
+                    r.attempts.len(),
+                    r.plans,
+                    cities.len(),
+                    front.is_some(),
+                    r.recovered,
+                ));
+            }
+        }
+    }
+    assert_eq!(
+        matrix,
+        vec![
+            (0, 0, false, 4, 1, 0, false, 0),
+            (0, 0, true, 5, 1, 0, false, 0),
+            (0, 2, false, 5, 2, 0, false, 1),
+            (0, 2, true, 5, 1, 0, false, 0),
+            (1, 0, false, 4, 1, 0, false, 0),
+            (1, 0, true, 6, 1, 1, false, 0),
+            (1, 2, false, 7, 3, 1, true, 2),
+            (1, 2, true, 7, 2, 1, true, 1),
+        ]
+    );
+}
