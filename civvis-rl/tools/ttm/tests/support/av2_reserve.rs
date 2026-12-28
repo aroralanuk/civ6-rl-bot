@@ -2,6 +2,27 @@
 use super::{home, teacher, Edit, Frame, Script, View, ECONOMY};
 use civvis::game::{damage, edge_bin, Action, Game};
 
+pub(super) fn stage(initial: &Game, unit: u32, target: u32) -> Game {
+    // The pin resets each view to the turn's public stream. Its fourth
+    // draw here is lower than the first. Vary only the fixture clone's
+    // stream and choose a common starting HP between the two blows.
+    let mut live = initial.clone();
+    let public = View::observe(&live, 0);
+    live.rng = public.game().rng.clone();
+    for _ in 0..3 {
+        live.rng.next_u64();
+    }
+    (1..=100)
+        .find(|&hp| {
+            live.units.get_mut(&target).unwrap().hp = hp;
+            let (a, d) = live.melee_exchange_strengths(unit, target).unwrap();
+            damage(a, d, &mut live.rng.clone()) < hp
+                && damage(a, d, &mut public.game().rng.clone()) >= hp
+        })
+        .expect("a projected kill and a live wound");
+    live
+}
+
 pub(super) fn verify(
     initial: &Game,
     target: u32,
@@ -13,22 +34,8 @@ pub(super) fn verify(
     let Action::Attack { unit, target: pos } = *attack else {
         unreachable!()
     };
-    // The pin resets each view to the turn's public stream. Its fourth
-    // draw here is lower than the first. Vary only the fixture clone's
-    // stream and choose a common starting HP between the two blows.
-    let mut live = initial.clone();
-    let public = View::observe(&live, 0);
-    for _ in 0..3 {
-        live.rng.next_u64();
-    }
-    let hp = (1..=100)
-        .find(|&hp| {
-            live.units.get_mut(&target).unwrap().hp = hp;
-            let (a, d) = live.melee_exchange_strengths(unit, target).unwrap();
-            damage(a, d, &mut live.rng.clone()) < hp
-                && damage(a, d, &mut public.game().rng.clone()) >= hp
-        })
-        .expect("a projected kill and a live wound");
+    let live = stage(initial, unit, target);
+    let hp = live.units[&target].hp;
     let mut predicted = View::observe(&live, 0).game().clone();
     assert!(predicted.legal_actions(0).contains(attack));
     predicted.apply(0, attack).unwrap();
@@ -64,7 +71,7 @@ pub(super) fn verify(
     assert!(after.players[0].war_weariness > live.players[0].war_weariness);
     assert_eq!(after.players[0].gold, live.players[0].gold);
 
-    let drift: [(&str, Option<Edit>); 7] = [
+    let drift: [(&str, Option<Edit>); 8] = [
         ("weariness", Some(|g| g.players[0].war_weariness += 1.)),
         (
             "unearned kill",
@@ -93,6 +100,14 @@ pub(super) fn verify(
                     .find(|u| u.owner == 0 && u.damage_dealt > 0)
                     .unwrap();
                 attacker.damage_dealt += 1;
+            }),
+        ),
+        (
+            "defending hill",
+            Some(|g| {
+                let position = g.units[&super::warrior(g, 1)].pos;
+                let tile = g.map.tiles.get_mut(&position).unwrap();
+                tile.hills = !tile.hills;
             }),
         ),
         ("district", Some(|g| home(g).encampment_wall_hp -= 1)),
