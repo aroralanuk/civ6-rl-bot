@@ -2,7 +2,8 @@
 //! orders, then let V choose in both conditions from the same opening.
 //! These are first-turn, disposable clones, not independent episodes.
 use civvis::ai::{Ai, BasicAi};
-use civvis::game::{Action, Game};
+use civvis::game::{Action, Game, Item};
+use civvis::name::Name;
 use civvis_env::{
     config::EnvConfig,
     plugin::{DecisionCtx, MenuOutcome, TurnState},
@@ -137,6 +138,13 @@ pub fn check(game: &Game, cfg: &EnvConfig) {
             let (f, expanded) = play(&start, cfg, false, extra);
             let (plus, direct) = play(&start, cfg, true, extra);
             assert_eq!(f.prefixes[..4], plus.prefixes[..4]);
+            for i in 0..2 {
+                let left = &expanded.attempts[i];
+                let right = &direct.attempts[i];
+                assert_eq!(left.selection.index, right.selection.index);
+                assert_eq!(left.action, right.action);
+            }
+            assert!(direct.attempts[2].selection.index >= f.prefixes[2].len());
             assert_eq!(f.states[..3], plus.states[..3]);
             let (mut arrived, input) = f.states[3].clone();
             let (expected, observed) = &plus.states[3];
@@ -162,11 +170,44 @@ pub fn check(game: &Game, cfg: &EnvConfig) {
             assert_eq!(direct.ledger[2].status, "exact");
             assert_eq!(direct.ledger[3].status, "exact");
             assert_eq!(direct.ledger[3].plan, 1);
+            assert_eq!(direct.attempts[3].action, direct.ledger[3].action);
+            if seat == 1 && extra == 2 {
+                // Both plans recover the same actual city and production.
+                // Compare at the end of our turn, before Basic gets to act.
+                let (mut final_f, visible) = f.states.last().unwrap().clone();
+                let (final_plus, final_input) = plus.states.last().unwrap();
+                assert_eq!(visible, *final_input);
+                assert_ne!(final_f.log, final_plus.log);
+                final_f.log = final_plus.log;
+                assert_eq!(final_f, *final_plus);
+            }
             for (table, r) in [(f, expanded), (plus, direct)] {
                 let cities = table.board.player_city_ids(seat);
                 let front = cities
                     .first()
                     .and_then(|id| table.board.cities[id].queue.first());
+                if seat == 0 {
+                    let warrior = 2;
+                    let dest = if table.endpoints {
+                        (16, 6)
+                    } else if extra == 0 {
+                        start.units[&warrior].pos
+                    } else {
+                        (15, 5)
+                    };
+                    assert_eq!(table.board.units[&warrior].pos, dest);
+                } else if let Some(city) = cities.first() {
+                    assert_eq!(table.board.cities[city].pos, to);
+                    assert!(!table.board.units.contains_key(&unit));
+                }
+                if let Some(item) = front {
+                    assert_eq!(
+                        *item,
+                        Item::Unit {
+                            unit: Name::new("scout")
+                        }
+                    );
+                }
                 matrix.push((
                     seat,
                     extra,
