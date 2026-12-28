@@ -1,8 +1,9 @@
 """Audit two same-target attack forks. Membership and damage are separate outcomes."""
 import re
 
-from . import faith
-from .causes import require, same, uint
+from . import boundary, faith
+from .causes import compact, require, same, uint
+from .screen_receipts import _replay_action
 
 
 def _state(value):
@@ -17,11 +18,12 @@ def _order(row, action, start):
     before, after = _state(row["before"]), _state(row["after"])
     require(same(before, start) and same(action, row["action"]), "detached order")
     if row["error"] is None:
-        require(same(row["logged"], [1, action]) and after["log_len"] == before["log_len"] + 1
-                and after["log"] != before["log"], "missing or different success")
+        entry = [1, _replay_action(action)]
+        require(same(row["logged"], entry) and row["wire"] == compact(entry).decode() and after["log_len"] == before["log_len"] + 1
+                and after["log"] == boundary.log_after(before["log"], [entry]), "missing or different success")
     else:
         require(isinstance(row["error"], str) and row["error"] and same(before, after)
-                and row["logged"] is None, "refusal changed board or log")
+                and row["logged"] is None and row["wire"] is None, "refusal changed board or log")
     return after
 
 
@@ -45,18 +47,24 @@ def check_attack(row, *, actor, origin, target, defender, start):
     _order(row, action, start)
     require(row["visible"] is True and same(row["occupants"], [defender])
             and faith._neighbor(origin, target), "cannot identify the original defender")
+    strike = row["strike"]
+    require(strike["visible"] is True and same(strike["pos"], target)
+            and same(strike["targetable_units"], [defender]) and same(strike["units"], [[defender, 0]])
+            and strike["blocking_units"] == [] and strike["city"] is None and strike["defense"] is None,
+            "ambiguous strike target")
     before, after = row["units_before"], row["units_after"]
+    require(same(before, after) or start["game"] != row["after"]["game"], "unchanged combat state")
     a = _unit(before["attacker"], actor, 1)
     d = _unit(before["defender"], defender, 0)
     require(a[2] == "pikeman" and same(a[3], origin) and same(d[3], target), "different attack")
     if after["attacker"] is not None:
         end = _unit(after["attacker"], actor, 1)
-        require(end[2] == a[2] and end[3] in (origin, target), "changed attacker")
+        require(end[2] == a[2] and (same(end[3], origin) or (after["defender"] is None and same(end[3], target))), "changed attacker")
     removed = after["defender"] is None
     remaining = 0
     if not removed:
         end = _unit(after["defender"], defender, 0)
-        require(end[2] == d[2] and end[4] <= d[4], "changed defender")
+        require(end[2] == d[2] and same(end[3], target) and end[4] <= d[4], "changed defender")
         remaining = end[4]
     applied = row["error"] is None
     require(applied or same(before, after), "combat effects on refusal")

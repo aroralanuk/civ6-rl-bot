@@ -3,7 +3,15 @@ from copy import deepcopy
 
 import pytest
 
-from scripts.av2 import faith_attack as fa
+from scripts.av2 import boundary, causes, faith_attack as fa
+from scripts.av2.screen_receipts import _replay_action
+
+
+def set_log(row):
+    logged = [1, _replay_action(row["action"])]
+    row["wire"] = causes.compact(logged).decode()
+    row["after"]["log"] = boundary.log_after(row["before"]["log"], [logged])
+    return row
 
 
 def state(i):
@@ -16,9 +24,11 @@ def attack():
     after = deepcopy(before)
     after["attacker"][-1] = 76
     after["defender"][-1] = 49
-    return dict(action=a, before=state(0), after=state(1), units_before=before, units_after=after,
+    return set_log(dict(action=a, before=state(0), after=state(1), units_before=before, units_after=after,
+                strike=dict(visible=True, targetable_units=[37], units=[[37, 0]], pos=[1, 7],
+                            defense=None, city=None, blocking_units=[]),
                 visible=True, occupants=[37], error=None, logged=[1, deepcopy(a)],
-                view=[deepcopy(a)], menu=[{"type": "end_turn"}, deepcopy(a)])
+                view=[deepcopy(a)], menu=[{"type": "end_turn"}, deepcopy(a)]))
 
 
 def check(row):
@@ -39,7 +49,7 @@ def test_keep_a_refusal_and_a_no_damage_success():
     row = attack()
     row["units_after"] = deepcopy(row["units_before"])
     assert check(row)["damage"] == 0
-    row.update(after=state(0), error="no moves left", logged=None)
+    row.update(after=state(0), error="no moves left", logged=None, wire=None)
     assert not check(row)["applied"]
     row["units_after"]["defender"][-1] -= 1
     with pytest.raises(ValueError):
@@ -47,6 +57,14 @@ def test_keep_a_refusal_and_a_no_damage_success():
 
 
 @pytest.mark.parametrize("mutate", [
+    lambda r: r["after"].update(game=state(0)["game"]),
+    lambda r: r["after"].update(log=state(1)["log"]),
+    lambda r: r.update(wire='[1,{"unit":127,"type":"attack","target":[1,7]}]'),
+    lambda r: r["units_after"]["defender"].__setitem__(3, [0, 7]),
+    lambda r: r["units_after"]["attacker"].__setitem__(3, [1, 7]),
+    lambda r: r["strike"].update(defense={"hp": 100}),
+    lambda r: r["strike"].update(city=[10, 0]),
+    lambda r: r["strike"].update(targetable_units=[36]),
     lambda r: r["action"].update(unit=130),
     lambda r: r["action"].update(target=[3, 5]),
     lambda r: r.update(visible=False),
@@ -81,7 +99,7 @@ def fork():
     old = causes.read(path)[1]
     h = old["evidence"]
     plan = list(faith.anchors())[1][2]
-    control = dict(action=plan, error="not your unit", menu=[], view=[], logged=None)
+    control = dict(action=plan, error="not your unit", menu=[], view=[], logged=None, wire=None)
     target = dict(visible=True, targetable_units=[37], units=[[37, 0]], pos=[1, 7], defense=None, city=None)
     s0 = dict(h["control"]["before"], log_len=3577)
     s1 = dict(h["adoption"]["after"], log_len=3578)
@@ -89,13 +107,14 @@ def fork():
     cut = dict(state=s0)
     row = attack()
     row["before"] = s2
+    set_log(row)
     fixture = dict(historic=deepcopy(h), buy=h["buy"], planned=plan, paid=h["enabled"]["paid"],
                    birth=deepcopy(h["enabled"]["births"][0]), bridge=[], baseline_end=cut,
                    control=dict(control, before=s0, after=s0), actual=row,
                    stale=dict(control, before=s2, after=s2, view=row["view"], menu=row["menu"]))
     for label, action, before, after in (("adopt", faith.GOVERNMENT, s0, s1), ("purchase", h["buy"], s1, s2)):
-        fixture[label] = dict(action=action, logged=[1, action], error=None, before=before, after=after,
-                              view=[action], menu=[])
+        fixture[label] = set_log(dict(action=action, logged=[1, action], error=None, before=before, after=after,
+                              view=[action], menu=[]))
     return fixture, old, [cut], target
 
 

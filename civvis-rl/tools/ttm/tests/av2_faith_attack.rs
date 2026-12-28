@@ -14,7 +14,7 @@ use civvis_env::{
     trace::Event,
 };
 use civvis_ttm::lab::{
-    attribution::{design, reachable, tensor_sha256},
+    attribution::{design, reachable, strike_witness, tensor_sha256},
     executor::{Settings, Teacher},
     faith,
     native::Fingerprint,
@@ -147,7 +147,9 @@ impl<'a> Branch<'a> {
         } else {
             assert_eq!(before, after);
         }
-        json!({"action":action,"before":before,"after":after,"error":error,"logged":logged,
+        // Preserve the typed serde order before going through json! (which sorts keys).
+        let wire = logged.map(|entry| serde_json::to_string(entry).unwrap());
+        json!({"action":action,"before":before,"after":after,"error":error,"logged":logged,"wire":wire,
                "view":view,"menu":menu})
     }
     fn stale(&self, action: &Action) -> Value {
@@ -179,10 +181,13 @@ impl<'a> Branch<'a> {
         let before = participants(&self.game);
         let occupants = self.game.unit_ids_at(target).to_vec();
         let visible = self.game.player_visibility(SEAT).contains(&target);
-        let mut result = self.order(&Action::Attack {
+        let action = Action::Attack {
             unit: actor,
             target,
-        });
+        };
+        let strike = strike_witness(&self.game, SEAT, &action).unwrap();
+        let mut result = self.order(&action);
+        result["strike"] = strike;
         result["units_before"] = before;
         result["units_after"] = participants(&self.game);
         result["visible"] = json!(visible);
@@ -297,6 +302,7 @@ fn matched_historical_attack() -> Result<()> {
     eprintln!("av2_faith_attack start {SEED} {SEAT}");
     let mut status = env.try_reset(SEED)?;
     while status.seat == Some(SEAT) {
+        let start = teacher.coverage.decisions;
         let report = teacher.play_turn(&mut env, &mut status, |_, events| {
             for event in events {
                 Cut::capture(event, &cfg, &mut cuts)?;
@@ -305,17 +311,25 @@ fn matched_historical_attack() -> Result<()> {
         })?;
         if report.turn == 137 {
             assert_eq!(cuts.len(), 4);
-            let request = |offset| {
+            assert_eq!(report.plans, 1);
+            let request = |offset, decision: u32| {
                 let d = report.ledger.iter().find(|r| r.offset == offset).unwrap();
                 assert_eq!(d.status, "unoffered");
+                // Expansions and refusals each consume one decision per submitted index.
+                let n = report
+                    .attempts
+                    .iter()
+                    .filter(|a| a.selection.offset < offset)
+                    .count();
+                assert_eq!(start + n as u64, u64::from(decision));
                 &d.action
             };
             for (start, buy, attack, defender) in [(0, 16, 28, 36), (3, 31, 35, 37)] {
                 trials.push(trial(
                     &cuts[start..],
                     &cfg,
-                    request(buy),
-                    request(attack),
+                    request(buy, FIRST + start as u32),
+                    request(attack, LAST),
                     defender,
                 ));
             }
