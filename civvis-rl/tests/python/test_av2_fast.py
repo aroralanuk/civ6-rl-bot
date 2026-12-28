@@ -129,6 +129,8 @@ def test_intervention_slot_covers_replay_and_purchase_witnesses(doc):
         fast.python_test("screen_evidence"),
         fast.python_test("screen_receipts"), fast.python_test("screen_panel"), fast.python_test("screen_cadence"), fast.python_test("replay_variants"),
         fast.python_test("replay_receipts"), fast.python_test("menu_trials"),
+        fast.python_test("deployment"), fast.python_test("deployment_effects"),
+        fast.python_test("diagnosis_controls"), fast.python_test("refresh_controls"),
     ]
 
 
