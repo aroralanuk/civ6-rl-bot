@@ -85,6 +85,12 @@ def _birth(paid, start, roster, w, expected):
     at = expected["deploy_index"]
     require(at < len(paid["menu"]) and same(paid["menu"][at], expected["deploy"]),
             "movement missing from current offers")
+    # The independent one-offer control takes this exact move after buying.
+    # Even a failed trial must start at its paid prefix. This comparison
+    # never counts the reference move as an attempt in the trial.
+    seat = current["turn"]["seat"]
+    reference = boundary.log_after(current["log"], [[seat, _replay_action(expected["deploy"])]])
+    require(reference == "fnv1a64:" + expected["log"], "buy differs from paid reference prefix")
 
 
 def _arrival(paid, after, comparison, expected):
@@ -130,7 +136,7 @@ def _compare(trial, row, branch, failures):
     proposed = dict(expected["deploy"], unit=1 << 20)
     live = expected["deploy"]
     purchase = move = None
-    binding_results = {}
+    binding_results, retry_results = {}, {}
     observations = []
     require(type(trial["cells"]) is list, "expected ordered trials")
     for bits, cell in zip(effects.SETTINGS, trial["cells"], strict=True):
@@ -163,18 +169,23 @@ def _compare(trial, row, branch, failures):
         selected = bought and request in purchase["menu"]
         replacement = None
         replanned = retry and not selected
-        if cell["retry_error"] is not None:
-            require(replanned and cell["retry_error"] in (
-                "deployment choice missing or ambiguous in exposed menu",
-                "deployment prefix, seat, turn or city changed",
-                "center or gold changed without an owned birth", "missing gold quote",
-                "expected one mobile Warrior at the center and the quoted debit"),
-                "unexpected retry failure")
+        failure = cell["retry_error"]
+        if failure is not None:
+            # The stock decision is unchanged, and the paid menu has a
+            # unique live move. Neither can report a missing offer. The
+            # planner's independent can_move check is absent from the log.
+            require(replanned and bought
+                    and failure == "expected one mobile Warrior at the center and the quoted debit",
+                    "retry failure contradicts observed purchase or menu")
         elif replanned:
             replacement = live if bought else END
-        if error is not None or cell["retry_error"] is not None:
+        if replanned:
+            # Failed binding makes no submission. Fresh planning sees
+            # identical inputs with either binding assignment.
+            require(retry_results.setdefault(bought, failure) == failure, "inconsistent retry on the same input")
+        if error is not None or failure is not None:
             failures.append(dict(seed=row["seed"], seat=row["seat"], branch=branch, bits=bits,
-                                 binding=error, retry=cell["retry_error"]))
+                                 binding=error, retry=failure))
         require(same(cell["retry"], replacement), "wrong fresh proposal or retry charge")
         arrived = selected or replacement == live
         if arrived:
