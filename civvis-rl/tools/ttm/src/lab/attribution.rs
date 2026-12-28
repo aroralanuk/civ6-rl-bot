@@ -1319,7 +1319,9 @@ fn resources(g: &Game, seat: usize) -> Value {
     // and two routes to different cities can have the same count.
     if !p.governor_roster.is_empty() || !p.governors.is_empty() {
         value["governor_roster"] = json!(p.governor_roster);
-        value["established"] = json!(p.governors);
+        // sync_governor_cities records domestic assignments immediately.
+        // Roster timers and disabled turns govern actual establishment.
+        value["assigned_cities"] = json!(p.governors);
     }
     if !g.routes.is_empty() {
         value["trade_routes"] = json!(g.routes);
@@ -2479,16 +2481,21 @@ impl Driver<'_> {
             e.refused = (!p.steps.is_empty()).then_some(e.error.is_some());
             e.resources.extend(changes);
             if historical && !advanced && matches!(offset, 16 | 31) {
-                let births: Vec<_> = plan
-                    .game
-                    .player_unit_ids(seat)
-                    .into_iter()
-                    .filter(|id| !expected.units.contains_key(id))
-                    .collect();
+                let projection = if reconstructed {
+                    let births: Vec<_> = plan
+                        .game
+                        .player_unit_ids(seat)
+                        .into_iter()
+                        .filter(|id| !expected.units.contains_key(id))
+                        .collect();
+                    json!({"projected_government":expected.players[seat].government,
+                           "projected_births":births,"reconstructed":true})
+                } else {
+                    json!({"reconstructed":false})
+                };
                 e.resources.push(change(
                     "faith_probe",
-                    json!({"projected_government":expected.players[seat].government,
-                           "projected_births":births,"reconstructed":reconstructed}),
+                    projection,
                     json!(super::faith::probe(&before, seat, a)),
                 ));
             }

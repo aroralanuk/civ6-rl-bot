@@ -487,6 +487,11 @@ def synthetic_case():
                  reconstructed=True, legacy_covered=not advanced, pre_advance_arrival=first,
                  tensor_sha256=None if advanced else "1"*64)
         resources = [resource("request", r), resource("state",state,state)]
+        if primary == "exact":
+            economy = dict(gold=25., faith=0., government=None, cards=[], strategic={},
+                           routes=1, titles=0, war=[], trade_routes=[dict(origin=42, dest=43)])
+            for label in ("prerequisites", "projected_effect", "actual_effect"):
+                resources.append(resource(label, deepcopy(economy), deepcopy(economy)))
         if not advanced:
             movement = dict(moved=True,advanced=True,arrived=True,to=[5,9],**{"from":[4,9]})
             probe = dict(rank=None if first else 3, error=None, movement=movement if first else None)
@@ -560,6 +565,41 @@ def test_cap_effect_is_supported_even_without_a_new_learner_decision():
     counts["consequential_game.advanced"] = 1
     counts["consequential_turn.advanced"] = 1
     assert c.inspect_m(row,events)["consequential"] == 4
+
+
+@pytest.mark.parametrize("damage", ["lost", "missing", "unknown", "earlier", "later",
+                                    "projected_start", "actual_start", "extra_assignment"])
+def test_exact_effect_requires_a_reconstructed_consistent_economy(damage):
+    row, events = synthetic_case()
+    assert c.inspect_m(row, events)["first"] == 1
+    counts = row["ttm_detail"]["counters"]
+    found = events[1]
+    data = c.fields(found)
+    if damage == "lost":
+        for e in events[1:3]:
+            r = c.fields(e)["request"][1]
+            r["reconstructed"] = r["root"]["known"] = False
+            r["flags"].append("unknown_prefix")
+            counts["flag.unknown_prefix"] = counts.get("flag.unknown_prefix", 0) + 1
+        found["resources"][:] = [f for f in found["resources"]
+                                 if f["field"] not in ("prerequisites", "projected_effect")]
+    elif damage == "missing":
+        found["resources"][:] = [f for f in found["resources"] if f["field"] != "actual_effect"]
+    elif damage == "unknown":
+        for label in ("prerequisites", "projected_effect", "actual_effect"):
+            for panel in data[label]:
+                panel.clear()
+    elif damage == "earlier":
+        for panel in (data["prerequisites"][0], data["projected_effect"][0]):
+            panel["gold"] += 1
+    elif damage == "later":
+        data["projected_effect"][1]["trade_routes"][0]["dest"] = 44
+    elif damage == "extra_assignment":
+        data["actual_effect"][1]["assigned_cities"] = [42]
+    else:
+        data["prerequisites"][int(damage == "actual_start")]["gold"] += 1
+    with pytest.raises(ValueError, match="exact effect"):
+        c.inspect_m(row, events)
 
 
 @pytest.mark.parametrize("mutation", [
@@ -1442,7 +1482,7 @@ def test_lost_projection_stays_unknown_through_advanced_tail():
     c.check_samples(row, events, counts)
 
 
-@pytest.mark.parametrize("stale", ["birth", "birth_source", "partner_inputs", "queue", "target", "effect"])
+@pytest.mark.parametrize("stale", ["birth", "birth_source", "partner_inputs", "queue", "target", "effect", "faith"])
 def test_failed_reconstruction_cannot_supply_a_later_actor_or_production_queue(stale):
     row, events, counts = repeated_tail()
     failed, later = events[2:4]
@@ -1477,6 +1517,9 @@ def test_failed_reconstruction_cannot_supply_a_later_actor_or_production_queue(s
         later["captures"] = [dict(field="projected_target", before={}, after={})]
     elif stale == "effect":
         later["resources"].append(dict(field="projected_effect", before={}, after={}))
+    elif stale == "faith":
+        later["resources"].append(dict(field="faith_probe", before=dict(reconstructed=False,
+            projected_government="theocracy", projected_births=[8]), after={}))
     else:
         later["units"] = [dict(field=stale, before=dict(step=1), after=None)]
     with pytest.raises(ValueError, match="projected"):

@@ -910,6 +910,27 @@ def invalidated_consumer(flags, reconstructed, difference):
                               "wrong_target", "missing_target"}))
 
 
+def check_exact_effect(request, fields):
+    """Verify the four retained economic states underlying exact credit."""
+    require(request["reconstructed"] and request["legacy_covered"]
+            and len(request["choices"]) == 1 and request["choices"][0][2] is None
+            and not set(request["flags"]).intersection(
+                {"partial", "noop", "unknown_effect", "expansion", "refusal", "advanced"})
+            and fields.keys() >= {"prerequisites", "projected_effect", "actual_effect"},
+            "exact effect without a reconstructed successful request")
+    expected, observed = fields["prerequisites"]
+    start, end = fields["projected_effect"]
+    actual_start, actual_end = fields["actual_effect"]
+    required = {"gold", "faith", "government", "cards", "strategic", "routes", "titles", "war"}
+    require(all(isinstance(panel, dict) and panel.keys() >= required
+                and uint(panel["routes"]) and isinstance(panel.get("trade_routes", []), list)
+                and panel["routes"] == len(panel.get("trade_routes", []))
+                for panel in (start, end))
+            and same(expected, start) and same(observed, actual_start)
+            and same(start, actual_start) and same(end, actual_end),
+            "exact effect contradicts economic evidence")
+
+
 def check_samples(row, events, counts):
     """A sparse stream may omit producers. Every retained description must agree."""
     retained, descriptions, choices = {}, {}, {}
@@ -954,6 +975,8 @@ def check_samples(row, events, counts):
         step, primary, flags, kind = r["step"], r["primary"], set(r["flags"]), r["kind"]
         difference, survived = survival(e, r, data, current)
         if current:
+            if "exact" in flags:
+                check_exact_effect(r, data)
             # One fork supplies the entire plan, including entries logged
             # after M has ended its turn. The producer freezes the last M
             # state. It never consults a later opponent board for this tail.
@@ -968,6 +991,7 @@ def check_samples(row, events, counts):
                         "stale projected operand after reconstruction failed")
             if not r["reconstructed"]:
                 require(not {"prerequisites", "projected_effect"}.intersection(data)
+                        and ("faith_probe" not in data or same(data["faith_probe"][0], {"reconstructed":False}))
                         and all(field["field"] != "projected" for field in e.get("queues", ()))
                         and all(field["field"] != "projected_target" for field in e.get("captures", ())),
                         "projected output without a reconstructed order")
