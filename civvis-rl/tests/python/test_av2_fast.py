@@ -422,3 +422,7 @@ def test_control_runs_serially_with_all_constructor_markers(monkeypatch, task, t
     assert all(r["passed"] for r in fast.run(checks))
     assert [(env["RUST_TEST_THREADS"], env["RUST_TEST_NOCAPTURE"])
             for _, _, env in calls] == [("1", "1"), ("8", "0")]
+
+
+def test_purchase_rollout_inference_retains_the_codec_gate():
+    assert fast.CHECKS[35] == [fast.domain("codec"), fast.python_test("purchase_rollouts")]

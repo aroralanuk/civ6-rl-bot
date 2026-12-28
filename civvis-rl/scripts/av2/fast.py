@@ -72,7 +72,7 @@ CHECKS = {
     32: [domain("movement"), rust_test("paths")],
     33: [domain("economy")],
     34: [domain("support")],
-    35: [domain("codec")],
+    35: [domain("codec"), python_test("purchase_rollouts")],
     36: [rust_test("screen"), python_test("screen")],
     37: [rust_test("samples"), python_test("samples")],
     38: [python_test("heads")],
