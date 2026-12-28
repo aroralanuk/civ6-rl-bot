@@ -68,7 +68,7 @@ CHECKS = {
          rust_test("menu_trials"), rust_test("opening"), rust_test("replay_variants"),
          rust_test("replay_pairs"),
          python_test("interventions"), python_test("faith"), python_test("faith_attack"),
-         python_test("retention"), python_test("purchase_opening"),
+         python_test("engineering_pairs"), python_test("retention"), python_test("purchase_opening"),
          python_test("trajectories"), python_test("replay_fixture"), python_test("turn_receipts"),
          python_test("execution"), python_test("continuations"), python_test("screen_starts"),
          python_test("screen_control_starts"), python_test("screen_pairs"), python_test("screen_shards"),
