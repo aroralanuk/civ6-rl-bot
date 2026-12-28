@@ -66,7 +66,7 @@ CHECKS = {
          python_test("trajectories"), python_test("replay_fixture"), python_test("turn_receipts"),
          python_test("execution"), python_test("continuations"), python_test("screen_starts"),
          python_test("screen_pairs"), python_test("screen_shards"), python_test("screen_evidence"),
-         python_test("replay_variants"),
+         python_test("screen_receipts"), python_test("replay_variants"),
          python_test("replay_receipts"), python_test("menu_trials")],
     30: [domain("profile")],
     31: [domain("placement")],
