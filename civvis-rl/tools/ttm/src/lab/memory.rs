@@ -751,6 +751,12 @@ pub(super) fn sighting(before: &View, after: &View) -> bool {
     let g = before.game();
     let h = after.game();
     let seat = before.seat;
+    let objective = |improvement: Option<Name>| {
+        matches!(
+            improvement.as_deref(),
+            Some("goody_hut" | "meteor_goody" | "barbarian_camp")
+        )
+    };
     h.units
         .values()
         .any(|u| u.owner != seat && !g.units.contains_key(&u.id))
@@ -765,9 +771,15 @@ pub(super) fn sighting(before: &View, after: &View) -> bool {
         // can pursue even after the unit moves out of sight.
         || h.barb_camps.keys().any(|pos| !g.barb_camps.contains_key(pos))
         || h.map.tiles.values().any(|tile| {
-            matches!(
-                tile.improvement.as_deref(),
-                Some("goody_hut" | "meteor_goody" | "barbarian_camp")
-            ) && g.map.get(tile.pos).and_then(|old| old.improvement) != tile.improvement
+            let old = g.map.get(tile.pos).and_then(|t| t.improvement);
+            if old == tile.improvement {
+                return false;
+            }
+            // Only renewed sight confirms a remembered target is gone.
+            // Losing sight or collecting a visible prize isn't a discovery.
+            objective(tile.improvement)
+                || objective(old)
+                    && !g.player_can_see(seat, tile.pos)
+                    && h.player_can_see(seat, tile.pos)
         })
 }
