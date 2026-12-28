@@ -1317,6 +1317,11 @@ struct Lists {
     tensors: String,
 }
 
+/// Reuse the frozen M encoding for independent, same-decision diagnostics.
+pub fn tensor_sha256(ctx: &DecisionCtx<'_>, prefix: &[Action]) -> Result<String> {
+    Ok(Lists::new(ctx, prefix)?.tensors)
+}
+
 impl Lists {
     fn new(ctx: &DecisionCtx<'_>, prefix: &[Action]) -> Result<Self> {
         let encoder = DominationEncoder;
