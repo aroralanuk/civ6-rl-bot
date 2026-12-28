@@ -233,7 +233,8 @@ def test_native_commitment_detects_a_clock_only_change(clocked):
 
 def test_unrestricted_replay_cannot_change_only_the_clock(clocked):
     _change_first_clock(clocked[1][0]["events"][7:])
-    with pytest.raises(ValueError, match="unrestricted"):
+    # The fixed opening now rejects this before the unrestricted pair join.
+    with pytest.raises(ValueError, match="engineering seat survival"):
         engineering_pairs.verify(*clocked, clocked=True)
 
 
@@ -242,7 +243,11 @@ def test_random_salt_cannot_change_the_clock_before_the_first_opponent_order(clo
     paired = replays[4]["events"]
     for events in (controls[3]["events"], paired[:7], paired[7:]):
         _change_first_clock(events)
+    # Keep a direct check of replicate independence, even though the
+    # engineering fixture also detects the changed flags on its own.
     with pytest.raises(ValueError, match="Random"):
+        engineering_pairs._random_streams([c["events"] for c in controls[2:]])
+    with pytest.raises(ValueError, match="engineering seat survival"):
         engineering_pairs.verify(*clocked, clocked=True)
 
 

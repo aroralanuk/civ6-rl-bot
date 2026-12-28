@@ -205,6 +205,16 @@ def test_terminal_reset_has_no_teacher_report(name):
         screen_receipts.verify(*case[:3], row, case[-1][:2] + events[3:])
 
 
+def test_unrestricted_clock_must_match_even_when_both_transitions_are_possible():
+    case = _case("U", 1)
+    screen_receipts.verify(*case)
+    # Incoming upkeep can wake Free Cities. The native arm must agree.
+    step = case[-1][-2]
+    step["resources"][-1]["after"]["alive"][2] = True
+    with pytest.raises(ValueError, match="unrestricted"):
+        screen_receipts.verify(*case)
+
+
 def test_unrestricted_notes_may_differ_after_the_teacher_but_gameplay_must_match():
     case = _case("U", 1)
     expected = screen_receipts.verify(*case)
