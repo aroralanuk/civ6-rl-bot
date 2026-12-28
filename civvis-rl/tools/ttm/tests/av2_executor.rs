@@ -433,12 +433,46 @@ fn war(mut g: Game) -> (Game, u32, u32) {
 // The exact same visible perturbations must block both carrying a planner
 // across EndTurn and spending a conditional reserve on a surviving enemy.
 type Edit = fn(&mut Game);
-const ECONOMY: [(&str, Option<Edit>); 7] = [
+const ECONOMY: [(&str, Option<Edit>); 10] = [
     ("unchanged", None),
     ("gold", Some(|g| g.players[0].gold -= 1.0)),
     ("research", Some(|g| g.players[0].research_progress += 1.0)),
     ("civic", Some(|g| g.players[0].civic_progress += 1.0)),
     ("food", Some(|g| home(g).food += 1.0)),
+    (
+        "city yield",
+        Some(|g| {
+            let id = g.player_city_ids(0)[0];
+            std::sync::Arc::make_mut(&mut g.observed_city_yield_adjustments)
+                .entry(id)
+                .or_default()
+                .gold -= 1.0;
+        }),
+    ),
+    (
+        "strategic income",
+        Some(|g| {
+            *std::sync::Arc::make_mut(&mut g.observed_strategic_income_adjustments)
+                .entry(0)
+                .or_default()
+                .entry("iron".into())
+                .or_default() += 1.0;
+        }),
+    ),
+    (
+        "owned route",
+        Some(|g| {
+            // Isolate the visible itinerary, even with a destination outside
+            // the current view and no change in the city's balance.
+            let origin = g.player_city_ids(0)[0];
+            g.routes.push(civvis::game::TradeRoute {
+                origin,
+                dest: origin + 1000,
+                owner: 0,
+                ends: g.turn + 30,
+            });
+        }),
+    ),
     (
         "paused build",
         Some(|g| {
