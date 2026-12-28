@@ -1,0 +1,172 @@
+"""Offline compatibility check on three closed engineering runs. Never a study input."""
+import argparse
+from collections import Counter
+from hashlib import sha256
+from itertools import product
+from pathlib import Path
+import sys
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[2]))
+from scripts.av2 import (causes, continuations, execution, interventions as iv, menu_trials,
+                         screen_receipts as receipts, screen_replans, turn_receipts)
+from scripts.av2.causes import require, same
+
+TRIALS = "3bc1c7e344216c6926322842e8ac620147b6ee426ad71b09879fb548d4de2526"
+EXECUTOR = "a36ae33f3696ff8246857230fa50a422f03a22aba79b778dcf35d3397a441842"
+M = "engineering/release-01-28/attempt-01/"
+F = "matched-02/av2_menu_trials/stdout.log"
+U = "pairs-release-01/av2_replay_pairs/stdout.log"
+
+
+def bind(root, archive, select):
+    base = root / archive
+    data = (base / "SHA256SUMS").read_bytes()
+    require(sha256(data).hexdigest() == archive, "inventory commitment")
+    for line in data.decode().splitlines():
+        digest, name = line.split("  ", 1)
+        if select(name):
+            require(causes.sha(base / name) == digest, f"changed input {name}")
+    return base
+
+
+def replay(text):
+    rows = [causes.decode(s.removeprefix("av2_replay_pairs case ")) for s in text.splitlines()
+            if s.startswith("av2_replay_pairs case ")]
+    schedule = (("U", "Basic", 0), ("U-no-endpoints", "Basic", 0), ("U-without-Q", "Basic", 0),
+                ("U", "Random", 0), ("U", "Random", 1))
+    for (seat, (name, opp, rep)), case in zip(product(range(2), schedule), rows, strict=True):
+        row = case["row"]
+        key = menu_trials.engineering_key(seat)
+        if opp == "Random":
+            seed = key["seed"]
+            salt = ((0xb1 << 56) | (seed << 8) | (seat << 4) | rep) ^ seed ^ (1 - seat)
+            key.update(opp=opp, replicate=rep, opponent_seed_salt=salt)
+        require(same(row["key"], key) and row["variant"] == name and row["executor"] == "U"
+                and row["run_sha256"] == "engineering-fixture", "wrong replay trial")
+    return rows
+
+
+def check_actions(played):
+    # Only the short menu trial serializes the entire Event with json!(event).
+    # Recover field order on a disposable value and verify its successful log.
+    counts = Counter()
+    for e in played:
+        if e["status"] in ("terminal", "teacher_turn", "ai_batch") or e["refused"]:
+            continue
+        action = e["action"]
+        before, seat = e["before"]["log"], e["seat"]
+        restored = receipts._replay_action(action)
+        require(same(action, restored) and receipts.boundary.log_after(before, [[seat, restored]]) == e["after"]["log"],
+                "trial order hash")
+        counts["verified"] += 1
+        if receipts.boundary.log_after(before, [[seat, action]]) != e["after"]["log"]:
+            counts[action["type"]] += 1
+    return counts
+
+
+def menu_frames(current):
+    """Keep unmatched memory controls out of the matched denominator."""
+    frames, excluded = [], Counter()
+    for f in iv.diagnose(current)["records"]:
+        if not f["zero_matched_memory"]:
+            excluded["extra"] += 1
+            excluded["recovered"] += f["recovered"]
+            continue
+        selected = f["selection"]
+        witness = {k: f[k] for k in ("variant", "seed", "seat", "turn", "plan", "recovered")}
+        witness.update(decision=selected and selected["decision"], action=selected and selected["action"])
+        for role in ("legacy", "zero", "peer"):
+            match = f[role]
+            peer = {k: match[k] for k in ("relation", "source", "same_after", "action", "reason")
+                    if k in match}
+            if "proposal" in match:
+                peer.update(continuations._choice_match(selected, match, f["proposal"]))
+            witness[role] = peer
+        frames.append(witness)
+    require(len(frames) + excluded["extra"] == 38, "incomplete M frames")
+    return dict(frames=frames, missing_matched_memory=excluded)
+
+
+def audit(root):
+    trials = bind(root, TRIALS, lambda name: name in (U, F))
+    release = bind(root, EXECUTOR, lambda name: name.startswith(M + "executor/")
+                   or name in {M + f for f in ("protocol.json", "split.json", "coordinator-audit.json", "ledger.jsonl")})
+    current = iv.audited_cases(release / M)
+    menus = menu_trials.parse((trials / F).read_text())
+    for (seat, name), sample in zip(product(range(2), menu_trials.LABELS), menus, strict=True):
+        menu_trials.check_identity(sample["row"], seat, name)
+    variants = iv.contrast_plan()["variants"]
+    paths, history, totals, order = {}, {}, {}, Counter()
+    direct = iv.native_paths()
+
+    for source, cases in (("dispatcher", current.values()), ("menu_trial", menus),
+                          ("replay_trial", replay((trials / U).read_text()))):
+        counts = Counter()
+        for case in cases:
+            r, events = case["row"], case["events"]
+            key, name = r["key"], r["variant"]
+            require(key["study"] == "engineering" and key["max_turns"] == 3 and key["fog_honest"],
+                    "not an engineering opening")
+            settings = variants["M" if name == iv.LEGACY else name]
+            native, played = events[:7], events[7:]
+            if source == "replay_trial":
+                receipts.replay_receipts.validate_pair(r, settings, events)
+                receipts._batches(r, "ttm", played)
+                receipts._replay_logs(r, played)
+            else:
+                receipts.replay_receipts._trace(r, native, "N", "native", [])
+                if source == "dispatcher":
+                    receipts._menu(r, events, played, settings)
+                else:
+                    turn_receipts.validate_path(r, events, settings)
+                    choices, reports = iv.transcript(case)
+                    execution.validate_reports(r, settings, reports)
+                    turn_receipts.validate(r, choices, reports, settings)
+                    execution.summarize([r], settings)
+                    receipts._menu_spend(played, key["seat"], r["ttm_detail"])
+                    order.update(check_actions(played))
+                    history[key["seat"], name] = choices, reports
+            receipts._batches(r, "native", native)
+            receipts._terminal(r, "native", "N", native)
+            receipts._terminal(r, "ttm", r["executor"], played)
+            require(same(native[0]["before"], played[0]["before"])
+                    and (not key["seat"] or same(native[0]["after"], played[0]["after"])), "opening mismatch")
+            stable = {k: v for k, v in r["native_detail"].items() if k not in ("cpu_ns", "wall_ns")}
+            digest = sha256(causes.compact([r["native"], stable, native], sort=True)).hexdigest()
+            slot = causes.compact(key, sort=True)
+            require(paths.setdefault(slot, digest) == digest, "shared native trajectory changed")
+            if key["opp"] == "Basic":
+                iv.check_native_path(direct[key["seed"], key["seat"]], key, r["native"], native)
+                counts["direct"] += 1
+            counts.update(cases=1, events=len(events), decisions=r["coverage"]["decisions"],
+                          replans=r["ttm_detail"]["replans"])
+        totals[source] = dict(counts)
+
+    def read(case):
+        row = case["row"]
+        return history[row["key"]["seat"], row["variant"]]
+
+    comparisons = []
+    for seat, name in product(range(2), menu_trials.PLANNERS):
+        arms = {name, *continuations.controls(name).values()}
+        group = {s["row"]["variant"]: s for s in menus
+                 if s["row"]["key"]["seat"] == seat and s["row"]["variant"] in arms}
+        result = continuations._paired(name, group, menu_trials.engineering_key(seat), read)
+        cases, counts = screen_replans._compare_cases([result])
+        comparisons.append(dict(variant=name, case=cases[0], comparisons=counts))
+
+    require([totals[k]["cases"] for k in totals] == [36, 12, 10] and len(paths) == 8
+            and len(set(paths.values())) == 8 and sum(t["direct"] for t in totals.values()) == 54,
+            "missing or aliased controls")
+    return dict(scope="engineering", promotion="HOLD", archives=[TRIALS, EXECUTOR],
+                counts=totals, trial_order=order, native_paths=sorted(paths.values()), menu=menu_frames(current), paired=comparisons)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path, help="parent of the two immutable archive directories")
+    args = parser.parse_args()
+    observed = audit(args.root)
+    require(same(observed, causes.read(HERE / "report.json")), "different engineering results")
+    print("Verified 58 engineering records, including 54 direct control joins. Screen1 remains on HOLD.")
