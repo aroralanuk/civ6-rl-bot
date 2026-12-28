@@ -1,5 +1,5 @@
 //! Exercise both unit operands on copies of the existing production fixture.
-use civvis::game::{Action, Game};
+use civvis::game::{Action, CongressEffect, Game};
 use civvis::name::Name;
 use civvis_ttm::lab::attribution::{links, ownership as flags, partner_evidence, Lineage};
 use std::collections::{BTreeMap, BTreeSet};
@@ -129,6 +129,46 @@ pub fn check(game: &Game, city: u32, unit: u32) {
     spent.clone().apply(0, &reversed).unwrap();
     assert!(links(&reversed, &bought, &spent, &planned, &other, 0).is_empty());
 
+    // The ram's ZOC stop blocks either direction. The escort's does not.
+    let mut stopped = bought.clone();
+    stopped.units.get_mut(&with).unwrap().zoc_stopped = true;
+    let mut real = planned.clone();
+    real.observe(&bought, &stopped, 0, 11);
+    let mut escort = bought.clone();
+    escort.units.get_mut(&unit).unwrap().zoc_stopped = true;
+    let mut escort_history = planned.clone();
+    escort_history.observe(&bought, &escort, 0, 11);
+    let blocked = BTreeMap::from([("movement", Some(11))]);
+    for action in [&link, &reversed] {
+        bought.clone().apply(0, action).unwrap();
+        assert!(stopped.clone().apply(0, action).is_err());
+        escort.clone().apply(0, action).unwrap();
+        assert_eq!(
+            links(action, &bought, &stopped, &planned, &real, 0),
+            blocked
+        );
+        assert!(links(action, &bought, &escort, &planned, &escort_history, 0).is_empty());
+    }
+    // Spending movement later cannot replace the stop as the cause.
+    let mut exhausted = stopped.clone();
+    exhausted.units.get_mut(&with).unwrap().moves_left = 0.;
+    real.observe(&stopped, &exhausted, 0, 12);
+    assert_eq!(inputs(&exhausted, &real), blocked);
+    // A reused ID has no evidence for the stop in its new lifetime.
+    real.observe(&exhausted, &lost, 0, 13);
+    real.observe(&lost, &stopped, 0, 14);
+    assert_eq!(
+        inputs(&stopped, &real),
+        BTreeMap::from([("loss", Some(13))])
+    );
+    let mut reborn = planned.clone();
+    reborn.observe(&bought, &lost, 0, 13);
+    reborn.observe(&lost, &bought, 0, 14);
+    assert_eq!(
+        links(&link, &bought, &stopped, &reborn, &real, 0),
+        BTreeMap::from([("movement", None)])
+    );
+
     // The hostile target is also an explicit unit ID. Treat it as present
     // at plan entry so its loss has no purchase provenance.
     let mut enemy = bought.clone();
@@ -154,6 +194,49 @@ pub fn check(game: &Game, city: u32, unit: u32) {
         links(&condemn, &enemy, &lost, &empty, &real, 0),
         BTreeMap::from([("loss", Some(11))])
     );
+
+    let mut peace = enemy.clone();
+    assert!(peace.at_war.remove(&(0, 1)));
+    assert!(peace.clone().apply(0, &condemn).is_err());
+    let mut real = Lineage::default();
+    real.observe(&enemy, &peace, 0, 12);
+    assert_eq!(
+        links(&condemn, &enemy, &peace, &empty, &real, 0),
+        BTreeMap::from([("war", Some(12))])
+    );
+    lost.at_war.remove(&(0, 1));
+    let mut replaced = real.clone();
+    replaced.observe(&peace, &lost, 0, 13);
+    replaced.observe(&lost, &peace, 0, 14);
+    assert_eq!(
+        links(&condemn, &enemy, &peace, &empty, &replaced, 0),
+        BTreeMap::from([("loss", Some(13))])
+    );
+    // Restoring war cannot rescue a spent actor.
+    let mut exhausted = peace.clone();
+    exhausted.units.get_mut(&unit).unwrap().moves_left = 0.;
+    let mut spent_history = real.clone();
+    spent_history.observe(&peace, &exhausted, 0, 13);
+    let mut restored = exhausted.clone();
+    restored.at_war.insert((0, 1));
+    for board in [&exhausted, &restored] {
+        assert!(board.clone().apply(0, &condemn).is_err());
+    }
+    assert_eq!(
+        links(&condemn, &enemy, &exhausted, &empty, &spent_history, 0),
+        BTreeMap::from([("movement", Some(13))])
+    );
+    // Congress authorizes condemnation of this religion even at peace.
+    for board in [&mut enemy, &mut peace] {
+        board.active_congress_effects.push(CongressEffect {
+            resolution: "world_religion".into(),
+            outcome: "B".into(),
+            target: "Buddhism".into(),
+            expires: board.turn + 1,
+        });
+        board.clone().apply(0, &condemn).unwrap();
+    }
+    assert!(links(&condemn, &enemy, &peace, &empty, &real, 0).is_empty());
 
     // Move the existing warrior off the center to make room for a second one.
     let step = funded
@@ -181,5 +264,22 @@ pub fn check(game: &Game, city: u32, unit: u32) {
             links(&action, &pair, &spent, &planned, &real, 0),
             BTreeMap::from([("movement", Some(12))])
         );
+        // Either half of a swap must be free to step. Combining these same
+        // warriors only needs unspent movement, even after a ZOC stop.
+        for id in [unit, other] {
+            let mut stopped = pair.clone();
+            stopped.units.get_mut(&id).unwrap().zoc_stopped = true;
+            let mut history = planned.clone();
+            history.observe(&pair, &stopped, 0, 13);
+            let inputs = links(&action, &pair, &stopped, &planned, &history, 0);
+            let result = stopped.apply(0, &action);
+            if matches!(action, Action::Swap { .. }) {
+                assert!(result.is_err());
+                assert_eq!(inputs, BTreeMap::from([("movement", Some(13))]));
+            } else {
+                result.unwrap();
+                assert!(inputs.is_empty());
+            }
+        }
     }
 }

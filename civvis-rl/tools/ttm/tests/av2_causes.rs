@@ -1,5 +1,9 @@
 #![cfg(feature = "v2-lab")]
 
+#[path = "support/av2_blockers.rs"]
+mod av2_blockers;
+#[path = "support/av2_economic.rs"]
+mod av2_economic;
 #[path = "support/av2_partners.rs"]
 mod av2_partners;
 #[path = "support/av2_slot_origins.rs"]
@@ -251,7 +255,10 @@ fn same_front_can_still_place_a_foundation() {
         .unwrap();
     game.cities.get_mut(&city).unwrap().queue = vec![item.clone()];
     check_boundaries(&game, &cfg, city);
+    av2_blockers::check(&game, city, unit);
+    av2_economic::check(&game, city, unit);
     av2_partners::check(&game, city, unit);
+    eprintln!("av2_causes verified strike blockers, payment constraints and partner dependencies");
     av2_slot_origins::check(&game, city, unit);
     let before = Fingerprint::of(&game, 0);
     let mut after = game.clone();
