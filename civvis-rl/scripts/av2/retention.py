@@ -94,6 +94,8 @@ def _arm(row, arm):
     counters = detail["counters"]
     return dict(turn=summary["turn"], winner=summary["winner"], verdict=summary["verdict"],
                 gold_milli=counters["teacher_gold_milli"], faith_milli=counters["teacher_faith_milli"],
+                at_risk=[s["at_risk"] for s in detail["snapshots"]],
+                terminal=[s["terminal"] for s in detail["snapshots"]],
                 **{k: [s[k][0] for s in detail["snapshots"]] for k in _METRICS})
 
 
@@ -131,9 +133,13 @@ def _counterexamples(cases):
     def keys(group):
         return [[c["seed"], c["seat"]] for c in group]
 
+    leads = [[c for c in zero if c["M"]["power"][i] > c["N"]["power"][i]]
+             for i in range(len(trajectories.HORIZONS))]
     return dict(
-        zero_misses_M_power_higher=[keys(c for c in zero if c["M"]["power"][i] > c["N"]["power"][i])
-                                    for i in range(len(trajectories.HORIZONS))],
+        zero_misses_M_power_higher=[keys(group) for group in leads],
+        zero_misses_M_power_higher_both_at_risk=[
+            keys(c for c in group if c["N"]["at_risk"][i] and c["M"]["at_risk"][i])
+            for i, group in enumerate(leads)],
         no_strike_requests=keys(c for c in zero if not any(c["coverage"][k][0] for k in _STRIKES)),
         all_strikes_covered_with_melee=keys(c for c in zero if c["melee"] == "fully_covered"
                                            and all(c["coverage"][k][0] == c["coverage"][k][1] for k in _STRIKES)))
@@ -187,11 +193,13 @@ class Audit:
             groups=groups, cases=missed, replacements=cases(replacement), counterexamples=_counterexamples(missed),
             notes=[
                 "C fog, Basic 250. N is native. M uses the legacy menu. Verdicts 0, 1, 2 and 4 mean military "
-                "win, military loss, cap draw and peaceful transfer. Winner is the CIVVIS seat.",
+                "win, loss, cap draw and peaceful transfer. A loss alone does not establish a military capture. "
+                "Winner is the CIVVIS seat or null.",
                 "Cases are lost N military wins. The all group covers the panel. Other groups overlap within "
                 "lost. Keys are [seed, seat] and seats share maps.",
                 "Teacher values in horizon order. Group N and M are means including terminal carries. "
-                "M_lower and M_higher count pairs. Risk describes exposure. First snapshot means first sampled gap.",
+                "M_lower and M_higher count pairs. Risk includes the finishing turn. The separate terminal flag "
+                "identifies a final state. First snapshot means first sampled gap.",
                 "Growth is owned population. Spend combines purchase debits in thousandths of gold and faith. "
                 "Only terminal counters separate currencies. They have different strategic values.",
                 "Coverage is M [requested, legacy covered] over the entire game. Strikes here include only "

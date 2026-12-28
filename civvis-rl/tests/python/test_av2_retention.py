@@ -174,3 +174,25 @@ def test_incomplete_or_detached_evidence_fails_closed(error):
         row["ttm_detail"]["snapshots"][-1]["growth"] = [5, 6]
     with pytest.raises(ValueError):
         reduce_panel(items)
+
+
+def test_loss_does_not_establish_a_military_capture():
+    rows = list(panel())
+    rows[1][0]["ttm"]["winner"] = None  # The eliminated teacher can also lose at the cap.
+    report = reduce_panel(rows)
+    assert report["cases"][1]["M"]["verdict"] == 1
+    assert report["cases"][1]["M"]["winner"] is None
+    assert "military loss" not in " ".join(report["notes"])
+
+
+def test_power_reversal_flags_preserve_carries_but_identify_joint_exposure():
+    rows = list(panel())
+    rows[0][0]["ttm_detail"]["snapshots"][2]["power"][0] = 60
+    report = reduce_panel(rows)
+    case = report["cases"][0]
+    assert case["N"]["at_risk"] == [True, True, False, False, False]
+    assert case["M"]["at_risk"] == [True]*5
+    assert case["M"]["terminal"] == [False]*4 + [True]
+    counts = report["counterexamples"]
+    assert counts["zero_misses_M_power_higher"][2] == [[10000, 0]]
+    assert counts["zero_misses_M_power_higher_both_at_risk"] == [[], [[10000, 1]], [], [], []]
