@@ -97,6 +97,13 @@ def test_controls_include_the_offline_terminal_audit(doc):
     ]
 
 
+def test_attribution_slot_checks_strike_evidence():
+    checks, _ = fast.plan(roster(task=27), False)
+    assert [argv for task, argv in checks if task == 27] == [
+        fast.rust_test("causes"), fast.python_test("causes"), fast.python_test("strike"),
+    ]
+
+
 @pytest.mark.parametrize("doc", [roster(task=29), roster([29],30)])
 def test_intervention_slot_covers_replay_and_purchase_witnesses(doc):
     checks, _ = fast.plan(doc, False)
@@ -107,7 +114,7 @@ def test_intervention_slot_covers_replay_and_purchase_witnesses(doc):
         fast.python_test("interventions"), fast.python_test("faith"), fast.python_test("purchase_opening"),
         fast.python_test("trajectories"), fast.python_test("replay_fixture"), fast.python_test("turn_receipts"),
         fast.python_test("execution"), fast.python_test("continuations"), fast.python_test("screen_starts"),
-        fast.python_test("screen_pairs"), fast.python_test("replay_variants"),
+        fast.python_test("screen_pairs"), fast.python_test("screen_shards"), fast.python_test("replay_variants"),
         fast.python_test("replay_receipts"), fast.python_test("menu_trials"),
     ]
 

@@ -46,7 +46,7 @@ CHECKS = {
     25: [rust_test("controls"), rust_lib(), python_test("controls")],
     26: [rust_test("reference"), python_test("reference"), python_test("boundary"),
          python_test("reference_effects")],
-    27: [rust_test("causes"), python_test("causes")],
+    27: [rust_test("causes"), python_test("causes"), python_test("strike")],
     # The independent CIVVIS control adds four starts after the executor's
     # 22, seats 0 and 1 on 100123 followed by the same seats on 100139.
     # One additional start on 100123 checks stale-sighting privacy (27 total).
@@ -65,7 +65,7 @@ CHECKS = {
          python_test("interventions"), python_test("faith"), python_test("purchase_opening"),
          python_test("trajectories"), python_test("replay_fixture"), python_test("turn_receipts"),
          python_test("execution"), python_test("continuations"), python_test("screen_starts"),
-         python_test("screen_pairs"), python_test("replay_variants"),
+         python_test("screen_pairs"), python_test("screen_shards"), python_test("replay_variants"),
          python_test("replay_receipts"), python_test("menu_trials")],
     30: [domain("profile")],
     31: [domain("placement")],
