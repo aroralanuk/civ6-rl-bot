@@ -5,9 +5,9 @@ from weakref import ref
 
 import pytest
 
-from scripts.av2 import causes, interventions, replay_receipts, screen_evidence, screen_panel, screen_shards
+from scripts.av2 import boundary, causes, interventions, replay_receipts, screen_evidence, screen_panel, screen_shards
 from test_av2_screen_evidence import _executors, _write_shard, bindings, directory, unopened
-from test_av2_screen_receipts import DRAFT, END, _case
+from test_av2_screen_receipts import DRAFT, _case
 from test_av2_screen_starts import SEEDS, markers, specs
 
 
@@ -15,7 +15,7 @@ from test_av2_screen_starts import SEEDS, markers, specs
 def design(monkeypatch):
     # Use the registered synthetic wire fixture without consulting any archives.
     monkeypatch.setattr(interventions, "contrast_plan", lambda: DRAFT)
-    monkeypatch.setattr(replay_receipts, "_tags", lambda: {"end_turn"})
+    monkeypatch.setattr(replay_receipts, "_tags", lambda: {"end_turn", "fortify"})
 
 
 @pytest.fixture
@@ -120,13 +120,15 @@ def test_first_treatment_cannot_establish_its_own_control(monkeypatch, controls,
         screen_panel.verify("unused", assignments=controls, **bindings)
 
 
-def _refused_end(row, events):
+def _refused_fortify(row, events):
     # The replay refused the request, then ended via the separate fallback.
     batch = next(e for e in events if e["source"] == "proposal")["resources"][0]["after"]
-    batch["requests"][0]["attempts"][0]["error"] = "refused"
-    batch["history"]["refused"] = [END]
+    action = dict(type="fortify", unit=9)
+    batch["requests"][0].update(requested=action, attempts=[dict(action=action, error="unit missing")])
+    batch["proposal"]["log"] = boundary.log_after(batch["before"]["log"], [[row["key"]["seat"], action]])
+    batch["history"]["refused"] = [action]
     batch.update(after_ai=batch["before"].copy(), fallback=True)
-    row["coverage"].update(covered={}, refusals=[[1, END]])
+    row["coverage"].update(requested={"fortify": 1}, covered={}, refusals=[[1, action]])
     row["ttm_detail"]["counters"].update(ai_fallbacks=1, replay_applied=0, replay_refusals=1)
 
 
@@ -147,7 +149,7 @@ def test_disk_receipts_through_paired_reduction(directory, bindings, markers, co
             row.update(key=key, run_sha256=run)
             events = [dict(e, key=key) for e in trace]
             if name == "U-site":
-                _refused_end(row, events)
+                _refused_fortify(row, events)
             if name == "M-V-1-checkpoint" and key["opp"] == "Basic" and key["seat"] == 1:
                 _recover_end(row, events)
             cases.append((key, row, events))
@@ -211,7 +213,7 @@ def test_serial_sweep_only_reduces_after_exhaustion(
             row["ttm_detail"]["cpu_ns"] = 7
             events = Events(dict(e, key=key.copy()) for e in trace)
             if name == "U-site":
-                _refused_end(row, events)
+                _refused_fortify(row, events)
             if failure == "final_receipt" and seen == 4032:
                 events[0]["source"] = "boundary"
             history = ref(events)
