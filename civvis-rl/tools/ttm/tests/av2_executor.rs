@@ -1,5 +1,7 @@
 #![cfg(feature = "v2-lab")]
 
+#[path = "support/av2_backup.rs"]
+mod av2_backup;
 #[path = "support/av2_reserve.rs"]
 mod av2_reserve;
 #[path = "support/faith_continuations.rs"]
@@ -2094,6 +2096,7 @@ fn surviving_target_releases_only_the_conditional_reserve() {
         )
     };
     av2_reserve::verify(&ready, target, &attack, &backup, &ordinary, volley);
+    av2_backup::check(&ready, unit, target);
 
     // The missing predicted kill is the first mismatch. A simultaneous
     // change in a city's defenses must still veto the conditional exception.
