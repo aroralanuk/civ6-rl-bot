@@ -1489,33 +1489,10 @@ fn run(key: &CaseKey, d: &Design, sink: &mut dyn TraceSink) -> Result<Outcome> {
 /// a public three-turn fixture. Never dispatch a Screen1 case here. The
 /// treatment is a template only and the evidence keeps the engineering key.
 pub fn menu_fixture(key: &CaseKey, d: &Design, sink: &mut dyn TraceSink) -> Result<Outcome> {
-    if key.study != Study::Engineering
-        || key.seed != SEEDS[0]
-        || !key.fog_honest
-        || key.opp != SeatKind::Basic
-        || key.max_turns != HORIZON
-        || !matches!(
-            d.variant.as_str(),
-            "M" | "F"
-                | "F-V-2-checkpoint"
-                | "F-V-0-checkpoint"
-                | "F-R-2-checkpoint"
-                | "F-R-0-checkpoint"
-        )
-    {
+    if !matches!(d.profile.as_str(), "F" | "M") {
         return Err("outside the menu comparison fixture".into());
     }
-    key.validate()?;
-    super::contrasts::validate_treatment(d)?;
-    let control: super::interventions::menu::MenuControl =
-        serde_json::from_value(d.settings["treatment"].clone())?;
-    if d.config != control.template(key.opp)? {
-        return Err("wrong fixture opponent or world".into());
-    }
-    let mut cfg = d.config.clone();
-    cfg.max_turns = key.max_turns;
-    cfg.seats.swap(0, key.seat);
-    pair_menu(key, d, sink, (cfg, control.profile(), control.settings()))
+    super::interventions::paired::engineering_fixture(key, d, sink)
 }
 
 /// Emit the same native boundaries for comparisons with replay and with menus.
@@ -1558,18 +1535,53 @@ fn pair_menu(
     key: &CaseKey,
     d: &Design,
     sink: &mut dyn TraceSink,
-    (cfg, profile, settings): (EnvConfig, Profile, Settings),
+    config: (EnvConfig, Profile, Settings),
 ) -> Result<Outcome> {
     let n = native::native(key)?;
     emit_native(key, &n, sink)?;
+    let initial = &n.turns.first().ok_or("missing native start")?.before;
+    let (ttm, ttm_detail, coverage) = play_menu(key, d, sink, config, initial, |_| Ok(()))?;
+    Ok(Outcome {
+        native: n.summary,
+        native_detail: n.detail,
+        ttm,
+        ttm_detail,
+        coverage,
+    })
+}
+
+pub(super) fn menu_member(
+    start: super::interventions::paired::MenuStart<'_>,
+    initial: &native::Fingerprint,
+    sink: &mut dyn TraceSink,
+) -> Result<(Summary, Arm, Coverage)> {
+    let (key, d, cfg, control) = start.into_parts();
+    play_menu(
+        key,
+        d,
+        sink,
+        (cfg, control.profile(), control.settings()),
+        initial,
+        |sink| sink.screen_start(key, &d.executor),
+    )
+}
+
+fn play_menu(
+    key: &CaseKey,
+    d: &Design,
+    sink: &mut dyn TraceSink,
+    (cfg, profile, settings): (EnvConfig, Profile, Settings),
+    initial: &native::Fingerprint,
+    before_reset: impl FnOnce(&mut dyn TraceSink) -> Result<()>,
+) -> Result<(Summary, Arm, Coverage)> {
     let mut env = Env::try_new(cfg.clone(), profile)?;
     let mut teacher = Teacher::new(key.seat, key.fog_honest, settings)?;
     env.set_trace(true);
     let start = Instant::now();
+    before_reset(sink)?;
     native::start(key, &d.executor);
     let mut status = env.try_reset(key.seed)?;
     let reset = env.drain_trace();
-    let initial = &n.turns.first().ok_or("missing native start")?.before;
     let origin = reset_origin(&reset)?;
     check_initial_position(initial, origin, key.seat)?;
     let mut audit = Audit::new(key, d, sink, origin, &cfg);
@@ -1585,13 +1597,7 @@ fn pair_menu(
         return Err("invalid executor terminal boundary".into());
     }
     let (ttm, ttm_detail) = audit.finish(env.game(), &status, start)?;
-    Ok(Outcome {
-        native: n.summary,
-        native_detail: n.detail,
-        ttm,
-        ttm_detail,
-        coverage: teacher.coverage,
-    })
+    Ok((ttm, ttm_detail, teacher.coverage))
 }
 
 fn reset_origin(reset: &[trace::Event]) -> Result<&Game> {

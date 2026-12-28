@@ -775,8 +775,17 @@ pub fn native(case: &CaseKey) -> Result<Episode> {
 }
 
 pub(super) fn env_episode(case: &CaseKey, cfg: EnvConfig) -> Result<Episode> {
+    gated_env_episode(case, cfg, |_| Ok(()))
+}
+
+pub(super) fn gated_env_episode(
+    case: &CaseKey,
+    cfg: EnvConfig,
+    gate: impl FnOnce(&CaseKey) -> Result<()>,
+) -> Result<Episode> {
     validate_config(case, &cfg)?;
     traced_episode(case, cfg, |key| {
+        gate(key)?;
         start(key, "N");
         Ok(())
     })

@@ -175,44 +175,26 @@ fn play(
     })
 }
 
-/// Pair N with an independent U constructor using the same controller
-/// configuration. Only the diagnostic records flow from N to the auditor.
-/// Neither the teacher nor the opponents receive N's board or actions.
+/// Replay-only entry to the shared engineering fixture.
 pub fn paired_fixture(key: &CaseKey, design: &Design, sink: &mut dyn TraceSink) -> Result<Outcome> {
-    use crate::lab::executor::{boundary, digests, emit_native};
-    use civvis_env::config::SeatKind::{Basic, Random};
-    // These are comparison templates, not permission to run a screen.
-    if key.study != Study::Engineering
-        || key.seed != 100_123
-        || !key.fog_honest
-        || key.max_turns != 3
-        || design.profile != "U"
-        || !matches!(
-            (key.opp, key.replicate, design.variant.as_str()),
-            (Basic, 0, "U" | "U-without-Q" | "U-no-endpoints") | (Random, 0 | 1, "U")
-        )
-    {
+    if design.profile != "U" {
         return Err("outside the replay comparison fixture".into());
     }
-    let cfg = native::config(key)?;
-    crate::lab::contrasts::validate_treatment(design)?;
-    let mut template = design.config.clone();
-    template.seats.swap(0, key.seat);
-    template.max_turns = key.max_turns;
-    template.opponent_seed_salt = key.opponent_seed_salt;
-    if cfg != template {
-        return Err("wrong replay matchup or world".into());
-    }
-    let filter = serde_json::from_value(design.settings["treatment"].clone())?;
-    let n = native::native(key)?;
-    emit_native(key, &n, sink)?;
-    let origin = &n.turns.first().ok_or("missing native opening")?.before;
-    native::start(key, "U");
-    let mut game = cfg.build(key.seed)?;
-    game.set_fog_memory(true);
-    game.set_war_ledger(false);
+    super::paired::engineering_fixture(key, design, sink)
+}
+
+/// Only N's initial fingerprint flows to the auditor. Neither controller
+/// receives N's board or actions.
+pub(super) fn replay_member(
+    key: &CaseKey,
+    game: &Game,
+    origin: &Fingerprint,
+    filter: ReplayFilter,
+    sink: &mut dyn TraceSink,
+) -> Result<Trial> {
+    use crate::lab::executor::{boundary, digests};
     let mut sequence = 0;
-    let trial = play(key, &game, origin, filter, |turn, played| {
+    let trial = play(key, game, origin, filter, |turn, played| {
         let mut event = boundary(
             key,
             "U",
@@ -249,13 +231,5 @@ pub fn paired_fixture(key: &CaseKey, design: &Design, sink: &mut dyn TraceSink) 
     end.status = "terminal".into();
     end.end_cause = Some(trial.detail.end_cause.clone());
     sink.event(&end)?;
-    let outcome = Outcome {
-        native: n.summary,
-        native_detail: n.detail,
-        ttm: trial.summary,
-        ttm_detail: trial.detail,
-        coverage: trial.coverage,
-    };
-    outcome.validate(key, design)?;
-    Ok(outcome)
+    Ok(trial)
 }

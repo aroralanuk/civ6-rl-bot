@@ -7,6 +7,7 @@ pub mod batch;
 pub mod controls;
 pub mod episode;
 pub mod menu;
+pub mod paired;
 pub mod replay;
 pub mod teacher;
 
