@@ -82,3 +82,69 @@ class Probe:
                  for before, after in zip((self.cleared, self.opened), views, strict=True)]
         self.stage = "done"
         return moves
+
+
+def replay(events, seat):
+    """Reproduce the closed engineering choices, including every failed setup.
+
+    This checks the public transcript and its join to the recorded result.
+    The Rust fixture is responsible for the authoritative effects. Only
+    completed deployment and absence of an opportunity through T250 are
+    accepted for this fixed historical panel.
+    """
+    try:
+        return _replay(events, seat)
+    except (TypeError, AttributeError, IndexError, KeyError) as error:
+        raise ValueError("malformed engineering transcript") from error
+
+
+def _replay(events, seat):
+    probe = Probe()
+    clock = 1, 0
+    first_builder = None
+    waits = 0
+    for event in events[:-1]:
+        prompt = event["prompt"]
+        stage = prompt["stage"]
+        views = [decode(v) for v in prompt["views"]]
+        if (not all(v.seat == seat for v in views) or event["problem"] is not None
+                or set(prompt) != {"stage", "views"} or set(event) != {"prompt", "problem", "reply"}):
+            raise ValueError("wrong seat or prompt")
+        v = views[0]
+        if stage == "opening":
+            if clock != (v.turn, v.orders):
+                raise ValueError("detached opening")
+            if any(u.kind.builder for u in v.own()) and first_builder is None:
+                free = v.free().values()
+                first_builder = dict(turn=v.turn, safe_flats=sum(t.safe_flat for t in free),
+                                     hills=sum(t.hills for t in free))
+        indices = probe.choose(stage, *views)
+        if (event["reply"] != [probe.stage, indices]
+                or any(type(i) is not int for i in event["reply"][1])):
+            raise ValueError("changed draft choice")
+        if probe.stage == "opening":
+            # Rejected split returns to its untouched common parent.
+            parent = probe.common
+            clock = ((parent.turn + 1, 0) if indices[0] == 0 else
+                     (parent.turn, parent.orders + 1))
+            if indices[0] == 0 and any(u.kind.builder for u in parent.center()):
+                waits += 1
+    if set(events[-1]) != {"final"}:
+        raise ValueError("missing terminal receipt")
+    result = events[-1]["final"]
+    report = dict(forks=probe.forks, first_builder=first_builder, builder_waits=waits)
+    if (probe.stage == "opening" and clock == (251, 0)
+            and result == {"status": "stopped", "reason": "ended"}):
+        return dict(report, status="ended", turn=250, hill=None)
+    if probe.stage != "done":
+        raise ValueError("incomplete engineering comparison")
+    target, other = (after.offers[i].to for after, i in zip(views, indices, strict=True))
+    a, b, c, d = probe.common, probe.blocked, probe.opened, probe.cleared
+    buy = probe.pair.buy
+    expected = dict(turn=a.turn, quote=buy.quote, arrivals=[list(target), list(other)])
+    if target != other or result != dict(status="witness", effect=expected):
+        raise ValueError("wrong deployment result")
+    # Script-selected controls only. No policy predictions were made.
+    controls = (p.opening(a).opened, probe.pair.blocked_move, probe.pair.open_buy, d.offers.index(buy))
+    return dict(report, status="witness", turn=a.turn, hill=target, unit=buy.unit.name,
+                quote=buy.quote, cues=p.cue_probe(a, b, c, d, controls))

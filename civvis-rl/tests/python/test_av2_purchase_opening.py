@@ -566,3 +566,68 @@ def test_draft_wire_has_only_local_indices_and_preserves_every_offer():
                 dict(row, offers=[END, ["unknown", 7]]), dict(row, units=[[1, C, war, 2, False, 88]])):
         with pytest.raises(ValueError):
             decode(bad)
+
+
+def _engineering_openings():
+    import gzip
+    path = Path(__file__).resolve().parents[1] / "fixtures/av2_opening_probe.jsonl.gz"
+    with gzip.open(path) as stream:
+        return {case["case"]: case["trace"] for case in map(json.loads, stream)}
+
+
+def test_reproduce_every_public_branch_including_no_opportunity():
+    from scripts.av2.opening_probe import replay
+    traces = _engineering_openings()
+    assert list(traces) == ["100123-0", "100123-1", "100139-0", "100139-1"]
+    for (name, trace), (turn, forks, hill, new) in zip(traces.items(), (
+            (13, 7, (4, 19), 4), (11, 5, (9, 8), 3), (13, 7, (7, 7), 5),
+            (250, 0, None, None)), strict=True):
+        report = replay(trace, int(name[-1]))
+        assert (report["turn"], report["forks"], report["hill"]) == (turn, forks, hill)
+        if hill is None:
+            assert report["status"] == "ended" and report["builder_waits"] == 245
+            assert report["first_builder"] == dict(turn=6, safe_flats=0, hills=4)
+            continue
+        assert report["unit"] == "scout" and report["quote"] == 60 and report["status"] == "witness"
+        cues = report["cues"]
+        assert cues["research_offered"] == (True,) * 4
+        assert cues["orders"] == (0, 1, 1, 2)
+        assert cues["new_sight_counts"] == (0, new, 0, new)
+        assert cues["builder_move_count_separates_pair"] and cues["matches_intent"] == (True,) * 4
+
+
+@pytest.mark.parametrize("damage", ["truncated", "initial", "skip", "clear", "goal", "price",
+                                    "stage", "seat", "branch", "failed", "short", "duplicate"])
+def test_rehearsal_does_not_drop_the_negative_or_supply_script_labels(damage):
+    from scripts.av2.opening_probe import replay
+    traces = _engineering_openings()
+    trace = traces["100123-0"]
+    end = trace[-1]["final"]
+    if damage == "truncated":
+        trace.pop()
+    elif damage == "initial":
+        trace.pop(0)
+    elif damage == "skip":
+        trace.pop(-4)
+    elif damage == "clear":
+        trace[-4]["reply"][1][0] = 0
+    elif damage == "goal":
+        end["effect"]["arrivals"][1][0] += 1
+    elif damage == "price":
+        end["effect"]["quote"] += 1
+    elif damage == "stage":
+        trace[-2]["prompt"]["stage"] = "opening"
+    elif damage == "seat":
+        trace[2]["prompt"]["views"][0]["seat"] = 1
+    elif damage == "branch":
+        trace[-4]["prompt"]["views"].reverse()
+    elif damage == "failed":
+        trace = traces["100139-1"]
+        trace[-1] = {"final": end}
+    elif damage == "short":
+        trace = traces["100139-1"]
+        del trace[-2]
+    else:
+        trace.insert(-2, trace[-3])
+    with pytest.raises(ValueError):
+        replay(trace, int(damage in ("failed", "short")))
