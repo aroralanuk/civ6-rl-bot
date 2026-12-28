@@ -180,6 +180,51 @@ def _capped_histories():
     return cases, previous, forecast
 
 
+def test_release_comparison_finds_the_eight_changes_despite_identical_verdicts():
+    cases, previous, forecast = _capped_histories()
+    result = iv.compare_engineering({**cases, **previous}, cases)
+    assert result["promotion"] == "HOLD" and result["unchanged"] == 28
+    changes = {tuple(r["case"]): r for r in result["changes"]}
+    assert changes.keys() == forecast.keys()
+    for key, r in changes.items():
+        assert r["summary_changed"] is False and r["reports_changed"]
+        assert r["first_split"]["relation"] == "different_choice"
+        assert r["first_split"]["decision"] == forecast[key]["decision"]
+        assert r["first_split"]["left"]["action"] == {"type": "end_turn"}
+        assert r["first_split"]["right"]["action"]["type"] == "produce"
+
+
+def test_release_comparison_ignores_only_timers_and_run_identity():
+    cases, _, _ = _capped_histories()
+    original, _, _ = _capped_histories()
+    row = next(iter(cases.values()))["row"]
+    row["run_sha256"] = "a"*64
+    row["ttm_detail"]["wall_ns"] += 1
+    result = iv.compare_engineering(original, cases)
+    assert result["unchanged"] == 36 and result["changes"] == []
+    assert result["previous_sha256"] == result["current_sha256"]
+    # Even when every submitted action matches, an unanticipated terminal
+    # change must be visible. Input validation is the release reader's job.
+    row["ttm"]["score"][0] += 1
+    [change] = iv.compare_engineering(original, cases)["changes"]
+    assert change["summary_changed"] and change["first_split"]["relation"] == "matched_choices"
+
+
+def test_release_comparison_rejects_incomplete_or_mismatched_controls():
+    cases, _, _ = _capped_histories()
+    prior, _, _ = _capped_histories()
+    with pytest.raises(ValueError, match="grid"):
+        iv.compare_engineering({}, cases)
+    row = next(iter(cases.values()))["row"]
+    row["native_detail"]["counters"]["ai_turns"] += 1
+    with pytest.raises(ValueError, match="native control"):
+        iv.compare_engineering(prior, cases)
+    row["native_detail"]["counters"]["ai_turns"] -= 1
+    row["key"]["seat"] = 1
+    with pytest.raises(ValueError, match="control"):
+        iv.compare_engineering(prior, cases)
+
+
 def test_capped_menu_matches_the_eight_pre_run_forecasts_and_28_controls():
     cases, previous, forecast = _capped_histories()
     end = {"type": "end_turn"}

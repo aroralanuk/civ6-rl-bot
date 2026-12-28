@@ -1,6 +1,7 @@
 """Task 29 paired diagnostics. Read audited engineering evidence without starting games.
 
 python -m scripts.av2.interventions --engineering --root /path/to/task28/attempt-01
+python -m scripts.av2.interventions --compare-engineering PRIOR --root CURRENT
 python -m scripts.av2.interventions --historical
 python -m scripts.av2.interventions --contrast-plan
 python -m scripts.av2.interventions --reconcile ../artifacts/action_v2
@@ -942,6 +943,35 @@ def diagnose(cases):
                 peer_splits=splits)
 
 
+def compare_engineering(previous, current):
+    """Compare two audited M releases. Left is the prior history at the same key."""
+    def native(case):
+        row = case["row"]
+        return fingerprint([row["native"], row["native_detail"],
+                            [e for e in case["events"] if e["arm"] == "N"]])
+
+    keys = sorted(product(VARIANTS, SEEDS, range(2)))
+    require(set(previous) == set(current) == set(keys), "incomplete engineering grid")
+    check_origins(previous)
+    check_origins(current)
+    changes = []
+    for k in keys:
+        left, right = previous[k], current[k]
+        a, b = verified_transcript(left), verified_transcript(right)
+        before, after = fingerprint(left), fingerprint(right)
+        if before == after:
+            continue
+        require(native(left) == native(right), "native control changed between releases")
+        changes.append(dict(case=k, previous_sha256=before, current_sha256=after,
+                            summary_changed=not same(left["row"]["ttm"], right["row"]["ttm"]),
+                            reports_changed=fingerprint(a[1]) != fingerprint(b[1]),
+                            first_split=first_split(a, b)))
+    return dict(schema="task28.engineering-comparison/1", promotion="HOLD",
+                previous_sha256=fingerprint([previous[k] for k in keys]),
+                current_sha256=fingerprint([current[k] for k in keys]),
+                unchanged=len(keys)-len(changes), changes=changes)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)
@@ -956,10 +986,13 @@ def main():
                         help="Also require matched legacy, zero-budget and one-replan outcomes.")
     action.add_argument("--engineering", action="store_true",
                         help="Task 28 engineering only. Fresh vs zero also changes planner memory.")
+    action.add_argument("--compare-engineering", type=Path, metavar="PRIOR",
+                        help="Compare two audited engineering releases. Exit 1 for changed histories.")
     args = parser.parse_args()
     fixture = args.faith_fixture or args.faith_continuations
-    if (args.engineering or args.faith or fixture) != (args.root is not None):
-        parser.error("Supply --root exactly when using --engineering, --faith, --faith-fixture or --faith-continuations")
+    comparing = args.compare_engineering is not None
+    if (args.engineering or args.faith or fixture or comparing) != (args.root is not None):
+        parser.error("Supply --root only for engineering comparisons, engineering runs and faith checks")
     if fixture:
         result = faith.engineering_fixture(args.root, continuations=args.faith_continuations)
     elif args.faith:
@@ -970,12 +1003,20 @@ def main():
         result = contrast_plan()
     elif args.historical:
         result = historical()
+    elif comparing:
+        prior = args.compare_engineering
+        require(prior.resolve() != args.root.resolve(), "expected two engineering releases")
+        result = compare_engineering(audited_cases(prior), audited_cases(args.root))
+        result["previous_audit"] = causes.sha(prior / "coordinator-audit.json")
+        result["current_audit"] = causes.sha(args.root / "coordinator-audit.json")
     else:
         cases = audited_cases(args.root)
         result = diagnose(cases)
         result["execution"] = engineering_execution(cases)
         result["audit_sha256"] = causes.sha(args.root / "coordinator-audit.json")
     print(json.dumps(result, sort_keys=True, allow_nan=False))
+    if comparing and result["changes"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
