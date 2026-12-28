@@ -2,6 +2,9 @@
 from .causes import check_events, require, same, uint
 
 CAPTURE_CHOICES = ("keep_city", "liberate_city", "raze_city")
+# These only change a unit's stance, the city queue or a research target.
+# Movement is deliberately absent. It can take a cityless player's last Settler.
+PRESERVE_SEATS = frozenset({"fortify", "produce", "research", "civic"})
 
 
 def check_end(cause, turn, limit, last_turn, *, can_wrap):
@@ -56,10 +59,10 @@ def _replay_end(event, cursor):
         return None
     require(isinstance(eligible, list) and len(eligible) == 3 and all(type(x) is bool for x in eligible),
             "invalid replay EndTurn eligibility")
-    # EndTurn on its own and prior Fortify orders leave eligibility intact.
-    # A move can take the last Settler from a cityless player. City decisions
-    # alone cannot tell us whether Free Cities should play before a wrap.
-    if all(order["type"] == "fortify" for order in successful[:-1]):
+    if event["key"]["study"] == "engineering":
+        # All 30 selections on these six fixed T3 keys have this Rust assertion.
+        require(eligible == [True, True, False], "wrong engineering replay eligibility")
+    if all(order["type"] in PRESERVE_SEATS for order in successful[:-1]):
         require(eligible == cursor["alive"], "replay changed eligibility without an intervening effect")
     return eligible
 
@@ -108,11 +111,11 @@ def _advance(event, cursor, arm, teacher):
         if eligible is not None:
             require(eligible[successor] and (other == successor or not eligible[other]),
                     "end skipped a live seat")
-        elif other != successor and other != 2:
+        if other != successor and other != 2:
             # A major cannot be eliminated and liberated by incoming upkeep.
             # Free Cities can lose its final city before EndTurn and regain
             # one on the incoming loyalty tick, even with both flags true.
-            require(not (cursor["alive"][other] and after["alive"][other]), "batch skipped a live major")
+            require(not after["alive"][other], "batch skipped a live major")
     return after
 
 
