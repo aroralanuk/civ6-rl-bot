@@ -3550,9 +3550,12 @@ fn strike_links(
 
     // Only compare a relationship consulted on both boards. An arriving
     // bystander can veto a shot without a change of diplomatic status.
-    let war = unique_source(left.war.iter().filter_map(|(owner, at_war)| {
-        (right.war.get(owner)? != at_war).then(|| source(&format!("war.{owner}")))
-    }));
+    let war = unique_source(
+        left.war
+            .iter()
+            .filter(|(owner, at_war)| right.war.get(*owner).is_some_and(|v| v != *at_war))
+            .map(|(owner, _)| source(&format!("war.{owner}"))),
+    );
     if left.blocked_by_defense != right.blocked_by_defense {
         // A theological attacker can enter its own center. A city or
         // district bombardment is blocked regardless of who owns it.
