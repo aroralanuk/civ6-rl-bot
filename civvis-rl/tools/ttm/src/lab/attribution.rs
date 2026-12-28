@@ -43,6 +43,8 @@ mod identity;
 mod visibility;
 
 pub const HANDLER: Handler = Handler::Ready(plans);
+/// Parallelism is between whole maps only. Do not change the Task 26 allowlist.
+pub const MAX_WORKERS: usize = 4;
 type Counts = BTreeMap<String, u64>;
 type Flags = BTreeSet<&'static str>;
 
@@ -206,7 +208,7 @@ pub fn reference_version(mut current: Design, submitted: &Design) -> Result<u8> 
 fn plans(input: &Inputs) -> Result<Vec<Plan>> {
     input.split.validate()?;
     if input.command != "causes"
-        || input.workers != 1
+        || !(1..=MAX_WORKERS).contains(&input.workers)
         || !input.split.roles.dev.iter().copied().eq(10000..10050)
     {
         return Err("causes requires the complete C panel".into());

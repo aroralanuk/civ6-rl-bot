@@ -21,6 +21,7 @@ from . import reference, strike
 from .controls import check_terminals
 from .custody import BASE, Ledger, PIN
 from .gates import _validate_arm
+from .workers import WORKERS, worker_count
 
 ROOT = Path(__file__).resolve().parents[2]
 HISTORICAL_M_SHA = "e5fd489a7786e5d7a6b5061a247cb06567a3488c9a6a6cd9b14ffe09680a0747"
@@ -38,7 +39,7 @@ REFERENCE_EVENTS = set(GAPS) | {"first_log_difference", "notes_drift", "first_bo
                                 "verified_order", "teacher_fallback"}
 FEATURES = ["v2-lab", "civvis-domination/testing", "civvis-env/trace", "civvis/closed-experiments"]
 # Digest of the sorted nine RunSpec IDs from the d9e6289 C calibration.
-# That release dispatched six workers. The new M panel always uses one.
+# Only the reviewed historical reference may have six workers.
 PARALLEL_REFERENCE = "e83e2c26322930f7cd1d4f55122dfd29e52da4c42cab38b02d0b9441dd31de90"
 # Frozen Rust designs commit the exact ordered vocabulary, profile, caps,
 # controller settings and nine Task 26 variants, independent of build and run.
@@ -107,12 +108,16 @@ def lines(path):
             yield row
 
 
+def map_keys(seed, *, fog_only=False):
+    for fog in ([True] if fog_only else [False, True]):
+        for seat in (0, 1):
+            yield dict(seed=seed, study="C", seat=seat, fog_honest=fog, opp="Basic",
+                       free_cities="Basic", max_turns=250, replicate=0, opponent_seed_salt=0)
+
+
 def keys(*, fog_only=False):
     for seed in PANEL:
-        for fog in ([True] if fog_only else [False, True]):
-            for seat in (0, 1):
-                yield dict(seed=seed, study="C", seat=seat, fog_honest=fog, opp="Basic",
-                           free_cities="Basic", max_turns=250, replicate=0, opponent_seed_salt=0)
+        yield from map_keys(seed, fog_only=fog_only)
 
 
 def mode(key):
@@ -459,7 +464,7 @@ def run_spec(path, run, variant, split, *, inputs=None, protocol=None):
     require(digest(dict(d, settings=settings)) == DESIGNS[variant], "unregistered design")
     workers = spec["workers"]
     require(spec["schema"] == "av2.run/1" and type(workers) is int
-            and (workers == 1 or (variant != "M" and workers == 6)) and spec["seeds"] == PANEL
+            and workers in (WORKERS if variant == "M" else (1, 6)) and spec["seeds"] == PANEL
             and spec["command"] == ("causes" if variant == "M" else "reference")
             and spec["split_sha256"] == split and spec["inputs_sha256"] == (inputs or {})
             and (protocol is None or spec["protocol_sha256"] == protocol)
@@ -1547,25 +1552,80 @@ def inspect_m(row, events, *, legacy=False):
                 native_order_prefix=prefix, native_first=next((location(x) for x in events if x["status"].startswith("native_")), None))
 
 
-def shards(directory):
+def check_maps(directory):
     require(not list(directory.glob("*.partial")), "partial M shards")
     require({p.name for p in directory.iterdir() if p.is_dir()} == set(map(str, PANEL)), "M map set")
-    expected = list(keys())
-    for i, seed in enumerate(PANEL):
-        path = directory / str(seed)
-        names = ("outcomes.jsonl", "uses.jsonl", "events.jsonl", "samples.jsonl")
-        require(read(path / "sha256.json") == {n:sha(path / n) for n in names}
-                and not (path / "samples.jsonl").stat().st_size, "changed shard or learner sample")
-        rows = list(lines(path / "outcomes.jsonl"))
-        check_keys(rows, expected[i*4:i*4+4])
-        require(same(list(lines(path / "uses.jsonl")), [r["key"] for r in rows]), "use order")
-        yield from groups(lines(path / "events.jsonl"), rows)
+
+
+def map_shard(directory, seed):
+    path = directory / str(seed)
+    names = ("outcomes.jsonl", "uses.jsonl", "events.jsonl", "samples.jsonl")
+    require(read(path / "sha256.json") == {n:sha(path / n) for n in names}
+            and not (path / "samples.jsonl").stat().st_size, "changed shard or learner sample")
+    rows = list(lines(path / "outcomes.jsonl"))
+    check_keys(rows, map_keys(seed))
+    require(same(list(lines(path / "uses.jsonl")), [r["key"] for r in rows]), "use order")
+    yield from groups(lines(path / "events.jsonl"), rows)
+
+
+def shards(directory):
+    check_maps(directory)
+    for seed in PANEL:
+        yield from map_shard(directory, seed)
 
 
 def schedule():
     for key in keys():
         for stage in ("N", "M", "M-toggle"):
             yield dict(seed=key["seed"], role="dev", stage=stage, seat=key["seat"], fog=key["fog_honest"])
+
+
+def by_map(starts):
+    maps = defaultdict(list)
+    for start in starts:
+        maps[start["seed"]].append(start)
+    return maps
+
+
+def parse_starts(raw, *, standalone=False):
+    markers = []
+    for line in raw.decode().splitlines():
+        tags = re.findall(r"av2_\w+\s+start\b", line)
+        if tags:
+            match = re.search(r"av2_controls start (\d+) (\S+) seat=([01]) fog=(true|false)$", line)
+            require(len(tags) == 1 and match and (not standalone or match.start() == 0),
+                    "invalid physical start marker")
+            seed, stage, seat, fog = match.groups()
+            markers.append(dict(seed=int(seed), stage=stage, seat=int(seat), fog=fog == "true", role="dev"))
+    return markers
+
+
+def parallel_starts(directory, stderr):
+    """Check each raw log before joining in map order. No cross-map time order is implied."""
+    require({p.name for p in directory.glob("*.stderr")} == {f"{s}.stderr" for s in PANEL},
+            "wrong set of map logs")
+    expected = by_map(schedule())
+    markers, hashes = [], {}
+    with stderr.open("rb") as merged:
+        for seed in PANEL:
+            path = directory / f"{seed}.stderr"
+            require(path.is_file() and not path.is_symlink(), "missing local worker log")
+            data = path.read_bytes()
+            actual = parse_starts(data, standalone=True)
+            require(data.endswith(b"\n") and same(actual, expected[seed]), f"wrong physical starts for map {seed}")
+            require(merged.read(len(data)) == data, "dispatcher and worker logs differ")
+            hashes[path.name] = hashlib.sha256(data).hexdigest()
+            markers.extend(actual)
+        require(not merged.read(1), "extra dispatcher log bytes")
+    return markers, hashes
+
+
+def check_stdout(directory, stdout):
+    with stdout.open("rb") as f:
+        for seed in PANEL:
+            payload = (directory / str(seed) / "outcomes.jsonl").read_bytes()
+            require(payload and f.read(len(payload)) == payload, "dispatcher and shards differ")
+        require(not f.read(1), "extra dispatcher output")
 
 
 def constructor_receipt(root, directory, build):
@@ -1576,11 +1636,16 @@ def constructor_receipt(root, directory, build):
     """
     dev = root.parent / "dev"
     planned, observed = read(dev / "plan.json"), read(dev / "observed.json")
+    manifest = directory / "run.json"
+    spec = read(manifest)
+    workers = spec["workers"]
+    require(type(workers) is int and workers in WORKERS and same(spec["build"], build),
+            "wrong constructor manifest")
     starts = list(schedule())
     source, argv = planned["source"], planned["argv"]
     require(len(starts) == 600 and same(planned["plan"], starts) and same(observed["starts"], starts)
             and same(observed["exit"], 0) and len(argv) == 6 and Path(argv[0]).name == "v2lab"
-            and argv[1:3] == ["causes", "--root"] and argv[4:] == ["--workers", "1"]
+            and argv[1:3] == ["causes", "--root"] and argv[4:] == ["--workers", str(workers)]
             and Path(argv[3]).name == root.name and directory.parent == root / "causes"
             and planned["binary_sha256"] == build["binary_sha256"]
             and planned["build_log"] == sha(root.parent / "build-lab.log")
@@ -1592,34 +1657,38 @@ def constructor_receipt(root, directory, build):
     # this exact run, including its prefix digest, not just an empty outstanding set.
     raw = (root / "ledger.jsonl").read_bytes()
     rows = raw.splitlines(keepends=True)
-    require(len(rows) == 5 and hashlib.sha256(b"".join(rows[:3])).hexdigest() == planned["ledger"],
+    require(hashlib.sha256(b"".join(rows[:3])).hexdigest() == planned["ledger"],
             "wrong pre-dispatch ledger")
     engineering = [dict(role="engineering", seed=100123, kind="game", row=None, episode=None)] * 4
     uses = [dict(role="dev", seed=s["seed"], kind="game", row=None, episode=None) for s in starts]
-    for i, record in enumerate(rows[1:]):
-        actual = decode(record)
-        expected = engineering if i < 2 else uses
-        require(actual["id"] == "task27/" + expected[0]["role"] and actual["event"] == ("plan","actual")[i % 2]
-                and same(actual["uses"], expected), "unrelated ledger or constructor count")
     require(all(observed[name] == sha(dev / (name+".log")) for name in ("stdout", "stderr")),
             "changed dispatcher output")
-    markers = []
-    for line in (dev / "stderr.log").read_text().splitlines():
-        tags = re.findall(r"av2_\w+\s+start\b", line)
-        if tags:
-            match = re.search(r"av2_controls start (\d+) (\S+) seat=([01]) fog=(true|false)$", line)
-            require(len(tags) == 1 and match, "invalid physical start marker")
-            seed, stage, seat, fog = match.groups()
-            markers.append(dict(seed=int(seed), stage=stage, seat=int(seat), fog=fog == "true", role="dev"))
+    if workers == 1:
+        reservations = [("task27/dev", uses)]
+        markers = parse_starts((dev / "stderr.log").read_bytes())
+        extra = {}
+    else:
+        require(build.get("profile") == "release" and same(read(root / "protocol.json")["initializer"], build),
+                "parallel evidence requires the initializing release")
+        require(planned.get("marker_order") == "map" and planned.get("run_sha256") == directory.name == sha(manifest),
+                "parallel plan differs from the run")
+        reservations = [(f"task27/dev/{directory.name}/{s}", group) for s, group in by_map(uses).items()]
+        markers, hashes = parallel_starts(directory, dev / "stderr.log")
+        require(observed.get("map_stderr") == hashes, "changed map logs")
+        extra = dict(workers=workers, marker_order="map", map_stderr=hashes)
+    events = ("plan", "actual")
+    records = [(event, "task27/engineering", engineering) for event in events]
+    records.extend((event, key, group) for event in events for key, group in reservations)
+    require(len(rows) == 1 + len(records), "wrong ledger length")
+    for record, (event, key, group) in zip(rows[1:], records, strict=True):
+        actual = decode(record)
+        require(actual["id"] == key and actual["event"] == event and same(actual["uses"], group),
+                "unrelated ledger or constructor count")
     require(same(markers, starts), "raw markers differ from recorded starts")
-    with (dev / "stdout.log").open("rb") as f:
-        for seed in PANEL:
-            payload = (directory / str(seed) / "outcomes.jsonl").read_bytes()
-            require(payload and f.read(len(payload)) == payload, "dispatcher and shards differ")
-        require(not f.read(1), "extra dispatcher output")
+    check_stdout(directory, dev / "stdout.log")
     return dict(starts=len(markers), run_sha256=directory.name, ledger_sha256=hashlib.sha256(raw).hexdigest(),
                 plan_sha256=sha(dev / "plan.json"), observed_sha256=sha(dev / "observed.json"),
-                stdout_sha256=observed["stdout"], stderr_sha256=observed["stderr"])
+                stdout_sha256=observed["stdout"], stderr_sha256=observed["stderr"], **extra)
 
 
 def bind(root):
@@ -1647,12 +1716,14 @@ def bound_run(root, path, run, binding):
     return spec
 
 
-def check_plan(root, path, binary):
+def check_plan(root, path, binary, *, workers=None):
     """Read a Rust preview. No reservation, simulated game or release clearance."""
+    workers = worker_count(workers)
     binding = fresh_inputs(root)
     inputs = {**binding, BINDING: sha(root / BINDING)}
     run = sha(path)
     spec = bound_run(root, path, run, inputs)
+    require(spec["workers"] == workers, "preview worker count mismatch")
     require(spec["build"]["binary_sha256"] == sha(binary), "preview belongs to another executable")
     return run
 
@@ -1834,14 +1905,17 @@ def report(root, witness=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--workers", type=int, choices=WORKERS, help="expected --check-plan workers (AV2_WORKERS or 4)")
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--reference-check", action="store_true", help="list blockers before binding, without writes")
     actions.add_argument("--bind", action="store_true")
     actions.add_argument("--check-plan", nargs=2, type=Path, metavar=("RUN_JSON", "BINARY"),
                          help="check the exact v2lab check-causes --format json preview without dispatch")
     actions.add_argument("--witness", nargs=3, metavar=("SEED", "SEAT", "MODE"))
-    actions.add_argument("--schedule", action="store_true", help="project a fresh one-worker run only")
+    actions.add_argument("--schedule", action="store_true", help="project a fresh panel in map order")
     args = parser.parse_args()
+    if args.workers is not None and not args.check_plan:
+        parser.error("--workers is only valid with --check-plan")
     if args.reference_check:
         result = reference_check(_read_evidence(args.root)[2])
         print(compact(result, sort=True).decode())
@@ -1850,7 +1924,7 @@ def main():
     elif args.bind:
         print(bind(args.root))
     elif args.check_plan:
-        print(check_plan(args.root, *args.check_plan))
+        print(check_plan(args.root, *args.check_plan, workers=args.workers))
     elif args.schedule:
         fresh_inputs(args.root)
         for start in schedule():

@@ -134,6 +134,7 @@ def test_workers_are_bound_to_the_reviewed_reference_set_only(monkeypatch):
 @pytest.mark.parametrize("change", ["none", "binary", "rules", "protocol", "inputs", "receipt",
                                     "started", "extra_worker", "vocabulary", "bytes"])
 def test_preview_is_the_exact_report_manifest_before_reservation(tmp_path, monkeypatch, change):
+    monkeypatch.delenv("AV2_WORKERS", raising=False)
     root = tmp_path / "campaign"
     root.mkdir()
     lab = tmp_path / "lab"
@@ -173,10 +174,23 @@ def test_preview_is_the_exact_report_manifest_before_reservation(tmp_path, monke
     path = tmp_path / "preview.json"
     path.write_bytes(c.compact(spec) + (b"\n" if change == "bytes" else b""))
     if change == "none":
-        assert c.check_plan(root, path, lab) == c.digest(spec)
+        assert c.check_plan(root, path, lab, workers=1) == c.digest(spec)
+        with pytest.raises(ValueError, match="worker"):
+            c.check_plan(root, path, lab)
+        for n in (2, 3, 4):
+            parallel = dict(spec, workers=n)
+            path.write_bytes(c.compact(parallel))
+            assert c.check_plan(root, path, lab, workers=n) == c.digest(parallel)
+            with pytest.raises(ValueError, match="worker"):
+                c.check_plan(root, path, lab, workers=1)
+        assert c.check_plan(root, path, lab) == c.digest(parallel)
+        monkeypatch.setenv("AV2_WORKERS", "2")
+        with pytest.raises(ValueError, match="worker"):
+            c.check_plan(root, path, lab)
+        assert c.check_plan(root, path, lab, workers=4) == c.digest(parallel)
     else:
         with pytest.raises(ValueError):
-            c.check_plan(root, path, lab)
+            c.check_plan(root, path, lab, workers=1)
     assert (root / "causes").exists() == (change == "started")
     assert not (root / "ledger.jsonl").exists()
 
@@ -220,9 +234,11 @@ def test_only_the_version_marker_may_change_a_frozen_design(tmp_path, monkeypatc
     with pytest.raises(ValueError):
         validate(1)
     d["settings"]["attribution_diagnostics"] = 2
-    validate(1)
-    with pytest.raises(ValueError):
-        validate(6)
+    for workers in (1, 2, 3, 4):
+        validate(workers)
+    for workers in (0, True, 4.0, 5, 6):
+        with pytest.raises(ValueError):
+            validate(workers)
 
 
 def test_reference_reader_checks_each_omission_class_before_accounting():
@@ -306,6 +322,8 @@ def test_schedule_is_three_real_resets_per_key_with_no_extra_controls():
 
 def receipt_fixture(root, directory, build):
     """Fabricate the coordinator's public receipts without a simulator."""
+    if not (directory / "run.json").exists():
+        (directory / "run.json").write_bytes(c.compact(dict(workers=1, build=build)))
     dev = root.parent / "dev"
     dev.mkdir()
     starts = list(c.schedule())
@@ -338,6 +356,85 @@ def receipt_fixture(root, directory, build):
     actual = dict(starts=starts,exit=0,stdout=c.sha(dev/"stdout.log"),stderr=c.sha(dev/"stderr.log"))
     (dev/"observed.json").write_bytes(c.compact(actual))
     return dev
+
+
+def parallel_fixture(tmp_path):
+    root = tmp_path / "attempt"
+    build = dict(repo_commit="1"*40, binary_sha256="2"*64, cargo_lock_sha256="3"*64,
+                 civvis_lock_sha256="4"*64, profile="release")
+    spec = dict(build=build, workers=4)
+    run = root / "causes" / c.digest(spec)
+    run.mkdir(parents=True)
+    (root / "protocol.json").write_bytes(c.compact(dict(initializer=build)))
+    (run / "run.json").write_bytes(c.compact(spec))
+    dev = receipt_fixture(root, run, build)
+    plan = c.read(dev / "plan.json")
+    plan["argv"][-1] = "4"
+    plan.update(run_sha256=run.name, marker_order="map")
+    (dev / "plan.json").write_bytes(c.compact(plan))
+    lines = (dev / "stderr.log").read_bytes().splitlines(keepends=True)
+    logs = {}
+    for i in reversed(range(len(c.PANEL))):  # Workers finish out of order.
+        path = run / f"{c.PANEL[i]}.stderr"
+        path.write_bytes(b"".join(lines[12*i:12*i+12]))
+        logs[path.name] = c.sha(path)
+    observed = c.read(dev / "observed.json")
+    (dev / "observed.json").write_bytes(c.compact(dict(observed, map_stderr=logs)))
+    rows = list(c.lines(root / "ledger.jsonl"))
+    ledger = rows[:3]
+    for row in rows[3:]:
+        for i, seed in enumerate(c.PANEL):
+            ledger.append(dict(row, id=f"task27/dev/{run.name}/{seed}", uses=row["uses"][12*i:12*i+12]))
+    (root / "ledger.jsonl").write_bytes(b"".join(c.compact(row) + b"\n" for row in ledger))
+    return root, run, build, dev
+
+
+@pytest.mark.parametrize("change", ["missing", "extra", "swapped", "order", "duplicate", "ledger",
+                                    "plan", "run", "hash", "merged", "prefix", "init"])
+def test_parallel_receipt_checks_each_physical_map_and_reservation(tmp_path, change):
+    root, run, build, dev = parallel_fixture(tmp_path)
+    receipt = c.constructor_receipt(root, run, build)
+    assert receipt["workers"] == 4 and receipt["starts"] == 600
+    raw = run / "10000.stderr"
+    plan, observed = c.read(dev / "plan.json"), c.read(dev / "observed.json")
+    if change == "missing":
+        raw.unlink()
+    elif change == "extra":
+        (run / "10050.stderr").write_bytes(b"")
+    elif change == "swapped":
+        # The merged bytes still match if we split one map across two logs.
+        other = run / "10001.stderr"
+        first, rest = other.read_bytes().split(b"\n", 1)
+        raw.write_bytes(raw.read_bytes() + first + b"\n")
+        other.write_bytes(rest)
+    elif change in ("order", "duplicate", "prefix"):
+        lines = raw.read_bytes().splitlines(keepends=True)
+        if change == "prefix":
+            lines[0] = b"quoted " + lines[0]
+        else:
+            lines[:2] = lines[1::-1] if change == "order" else lines[:1]*2
+        raw.write_bytes(b"".join(lines))
+        (dev / "stderr.log").write_bytes(b"".join((run / f"{s}.stderr").read_bytes() for s in c.PANEL))
+    elif change == "init":
+        (root / "protocol.json").write_bytes(c.compact(dict(initializer=dict(build, profile="debug"))))
+    elif change == "ledger":
+        ledger = root / "ledger.jsonl"
+        ledger.write_bytes(ledger.read_bytes().replace(b"/10000\"", b"/10001\"", 1))
+    elif change == "plan":
+        plan["argv"][-1] = "2"
+    elif change == "run":
+        plan["run_sha256"] = "f"*64
+    elif change == "merged":
+        (dev / "stderr.log").write_bytes(b"unbound\n" + (dev / "stderr.log").read_bytes())
+    elif change == "hash":
+        observed["map_stderr"][raw.name] = "0"*64
+    if change != "hash":
+        observed["map_stderr"] = {p.name:c.sha(p) for p in run.glob("*.stderr")}
+    observed["stderr"] = c.sha(dev / "stderr.log")
+    (dev / "observed.json").write_bytes(c.compact(observed))
+    (dev / "plan.json").write_bytes(c.compact(plan))
+    with pytest.raises(ValueError):
+        c.constructor_receipt(root, run, build)
 
 
 @pytest.mark.parametrize("change", ["empty", "short", "reuse", "log", "stdout", "binary", "exit", "stale"])

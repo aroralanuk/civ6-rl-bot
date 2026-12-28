@@ -24,6 +24,7 @@ from pathlib import Path
 import numpy as np
 
 from . import custody, gates
+from .workers import worker_count
 
 HERE = Path(__file__).resolve().parent
 RL = HERE.parents[1]
@@ -458,7 +459,7 @@ def build(base, out, env, spec):
     src.mkdir()
     files = [HERE / f"baseline_{name}.rs" for name in ("control", "factors", "menu")]
     files.extend([base / "crates/domination/src/menu/order.rs", Path(__file__).resolve(),
-                  HERE / "custody.py", HERE / "legacy_seeds.py", HERE / "allocations.json",
+                  HERE / "workers.py", HERE / "custody.py", HERE / "legacy_seeds.py", HERE / "allocations.json",
                   HERE / "gates.py", HERE / "gates.json", HERE.parent / "ttm_stats.py"])
     for path in files:
         write(src / path.name, path.read_bytes())
@@ -621,9 +622,9 @@ def main():
     parser.add_argument("--archive", type=Path, help="optional unpacked diagnosis directory beside its ZIP")
     args = parser.parse_args()
     start = clock()
-    workers = int(os.environ.get("AV2_WORKERS", "1"))
+    workers = worker_count()
     jobs = int(os.environ.get("CARGO_BUILD_JOBS", "1"))
-    if not (1 <= workers <= 4 and 1 <= jobs <= 3):
+    if not 1 <= jobs <= 3:
         raise ValueError("Task 24 booking permits 1–4 workers and 1–3 Cargo jobs")
     if any(k.startswith(("CIVVIS_", "CARGO_PROFILE_", "CARGO_TARGET_", "CARGO_BUILD_RUST"))
            or k in ("RUSTC", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "RUSTFLAGS",

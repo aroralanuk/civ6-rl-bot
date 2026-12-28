@@ -7,6 +7,7 @@ archives=${AV2_ARTIFACTS:-"$PWD/../artifacts/action_v2"}
 lab=${1:-"${CARGO_TARGET_DIR:-$PWD/target}/debug/v2lab"}
 test -x "$lab" || { echo "expected a built v2lab at $lab" >&2; exit 1; }
 export PYTHONDONTWRITEBYTECODE=1
+unset AV2_WORKERS
 controls="$archives/34e139886c4f7ac6385ae4a269bc42e0f0ef9154c37c04bc27928899058521ef"
 panel="$archives/6530ca21e623638bd36abc85be6cae883f3b6c2fb056d0829160b0c01ebdc5c1"
 proof="$archives/457ab36d6c7362715bdc5cbf5b8ba08b358c967075db8a1c5afd5e15adb05bac"
@@ -46,10 +47,23 @@ test "$(wc -l < "$tmp/run")" -eq 1
 grep -Ex '^[a-f0-9]{64}$' "$tmp/run"
 # Check the actual run.json bytes through the reporting reader before any
 # reservation. In particular this binds the M vocabulary, design and binary.
-"$lab" check-causes --root "$root" --workers 1 --format json > "$tmp/preview.json"
+AV2_WORKERS=2 "$lab" check-causes --root "$root" --workers 1 --format json > "$tmp/preview.json"
 printf '%s  %s\n' "$(cat "$tmp/run")" "$tmp/preview.json" | shasum -a 256 -c -
-python -O -m scripts.av2.causes --root "$root" --check-plan "$tmp/preview.json" "$lab" > "$tmp/checked"
+python -O -m scripts.av2.causes --root "$root" --workers 1 --check-plan "$tmp/preview.json" "$lab" > "$tmp/checked"
 cmp "$tmp/run" "$tmp/checked"
+"$lab" check-causes --root "$root" --format json > "$tmp/parallel.json"
+python -O -m scripts.av2.causes --root "$root" --check-plan "$tmp/parallel.json" "$lab" > "$tmp/parallel"
+printf '%s  %s\n' "$(cat "$tmp/parallel")" "$tmp/parallel.json" | shasum -a 256 -c -
+AV2_WORKERS=2 "$lab" check-causes --root "$root" --format json > "$tmp/half.json"
+AV2_WORKERS=2 python -O -m scripts.av2.causes --root "$root" --check-plan "$tmp/half.json" "$lab" > "$tmp/half"
+printf '%s  %s\n' "$(cat "$tmp/half")" "$tmp/half.json" | shasum -a 256 -c -
+python - "$tmp/preview.json" "$tmp/parallel.json" "$tmp/half.json" <<'PY'
+import json, sys
+one, four, two = (json.load(open(path)) for path in sys.argv[1:])
+if one["workers"] != 1 or dict(one, workers=4) != four or dict(one, workers=2) != two:
+    raise SystemExit("parallel preview changed the registered experiment")
+PY
+test ! -e "$root/causes"
 check_rejection() {
     local rc=0
     check_plan > "$tmp/out" 2> "$tmp/err" || rc=$?
