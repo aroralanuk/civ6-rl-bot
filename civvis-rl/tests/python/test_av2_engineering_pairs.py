@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from scripts.av2 import boundary, causes, engineering_pairs, interventions, replay_receipts
+from scripts.av2 import boundary, causes, engineering_pairs, interventions, replay_receipts, screen_cadence
 import test_av2_screen_receipts as wire
 
 
@@ -67,6 +67,24 @@ def _path(record):
     return sha256(causes.compact([record["native"], stable, record["events"]], sort=True)).hexdigest()
 
 
+def _add_clocks(panel):
+    # Each invented batch or indexed EndTurn in the base panel closes one seat.
+    for records in panel:
+        for record in records:
+            for event in record["events"]:
+                if event["status"] in ("terminal", "teacher_turn"):
+                    continue
+                turn, seat = event["turn"], event["seat"]
+                event["resources"].append(dict(field="seat_clock", before=wire._clock(turn, seat),
+                                               after=wire._clock(turn + seat, 1 - seat)))
+
+
+@pytest.fixture
+def clocked(panel):
+    _add_clocks(panel)
+    return panel
+
+
 def test_complete_engineering_join_returns_only_counts_and_sorted_commitments(panel):
     before = causes.compact(panel)
     result = engineering_pairs.verify(*panel)
@@ -75,6 +93,130 @@ def test_complete_engineering_join_returns_only_counts_and_sorted_commitments(pa
         controls=6, pairs=22, native_paths=sorted(_path(record) for record in panel[2]),
         menu=dict(cases=12, events=204, decisions=36, replans=0),
         replay=dict(cases=10, events=140, decisions=30, replans=0))
+
+
+def test_clocked_panel_preserves_engineering_evidence_and_commits_to_the_clocks(panel):
+    archived = engineering_pairs.verify(*panel)
+    with pytest.raises(ValueError, match="clock"):
+        engineering_pairs.verify(*panel, clocked=True)
+    _add_clocks(panel)
+    before = causes.compact(panel)
+    with pytest.raises(ValueError, match="clock"):
+        engineering_pairs.verify(*panel)
+    current = engineering_pairs.verify(*panel, clocked=True)
+    assert causes.compact(panel) == before
+    expected = sorted(_path(record) for record in panel[2])
+    assert set(expected).isdisjoint(archived["native_paths"])
+    assert current == dict(archived, native_paths=expected)
+
+
+@pytest.mark.parametrize("value", [None, 0, 1, "false"])
+def test_clock_mode_requires_an_explicit_boolean(panel, value):
+    if value:
+        _add_clocks(panel)
+    with pytest.raises(ValueError):
+        engineering_pairs.verify(*panel, clocked=value)
+
+
+@pytest.mark.parametrize("use_clocks", [False, True])
+def test_cannot_mix_one_complete_random_stream_into_the_other_format(panel, use_clocks):
+    menus, replays, controls = panel
+    _add_clocks((menus, replays[:-1], controls[:-1]) if use_clocks else (replays[-1:], controls[-1:]))
+    with pytest.raises(ValueError, match="clock"):
+        engineering_pairs.verify(*panel, clocked=use_clocks)
+
+
+@pytest.mark.parametrize("stream,index", [(0, 5), (0, 7), (0, -3), (1, 0), (1, 7), (1, -2), (2, 5)])
+def test_every_playing_event_requires_a_clock(clocked, stream, index):
+    removed = clocked[stream][-1]["events"][index]["resources"].pop()
+    assert removed["field"] == "seat_clock"
+    with pytest.raises(ValueError):
+        engineering_pairs.verify(*clocked, clocked=True)
+
+
+@pytest.mark.parametrize("stream,index", [(0, 6), (0, 9), (0, -2), (0, -1), (1, -1), (2, -1)])
+def test_reports_and_finalizers_never_carry_clocks(clocked, stream, index):
+    event = clocked[stream][0]["events"][index]
+    assert event["status"] in ("terminal", "teacher_turn")
+    event["resources"].append(wire._stay(event))
+    with pytest.raises(ValueError):
+        engineering_pairs.verify(*clocked, clocked=True)
+
+
+@pytest.mark.parametrize("stream", [0, 1], ids=["menu", "filtered_replay"])
+@pytest.mark.parametrize("damage", ["duplicate", "position", "type", "detached", "terminal", "survival", "snapshot"])
+def test_clocks_bind_to_the_played_path_and_carried_outcome(clocked, stream, damage):
+    case = clocked[stream][1]
+    events, detail = case["events"], case["row"]["ttm_detail"]
+    resources = events[7]["resources"]
+    if damage == "duplicate":
+        resources.append(deepcopy(resources[-1]))
+    elif damage == "position":
+        resources.reverse()
+    elif damage == "type":
+        resources[-1]["before"]["seat"] = False
+    elif damage == "detached":
+        events[8]["resources"][-1]["before"]["alive"][2] = True
+    elif damage == "terminal":
+        events[-2 if stream else -3]["resources"][-1]["after"]["finished"] = True
+    elif damage == "survival":
+        detail["alive"][1] = False
+        for snap in detail["snapshots"]:
+            snap["alive"][1] = False
+    else:
+        detail["snapshots"][-1]["alive"][1] = False
+    with pytest.raises(ValueError):
+        engineering_pairs.verify(*clocked, clocked=True)
+
+
+def _change_first_clock(events):
+    # The next AI may settle the status of Free Cities within its batch.
+    events[0]["resources"][-1]["after"]["alive"][2] = events[1]["resources"][-1]["before"]["alive"][2] = True
+
+
+def test_native_commitment_detects_a_clock_only_change(clocked):
+    _change_first_clock(clocked[0][0]["events"])
+    with pytest.raises(ValueError, match="native"):
+        engineering_pairs.verify(*clocked, clocked=True)
+
+
+def test_unrestricted_replay_cannot_change_only_the_clock(clocked):
+    _change_first_clock(clocked[1][0]["events"][7:])
+    with pytest.raises(ValueError, match="unrestricted"):
+        engineering_pairs.verify(*clocked, clocked=True)
+
+
+def test_random_salt_cannot_change_the_clock_before_the_first_opponent_order(clocked):
+    _, replays, controls = clocked
+    paired = replays[4]["events"]
+    for events in (controls[3]["events"], paired[:7], paired[7:]):
+        _change_first_clock(events)
+    with pytest.raises(ValueError, match="Random"):
+        engineering_pairs.verify(*clocked, clocked=True)
+
+
+@pytest.mark.parametrize("change", [
+    dict(study="dev"), dict(seed=100139), dict(max_turns=4), dict(fog_honest=1), dict(extra=0),
+    dict(free_cities="Random"), dict(seat=True), dict(opp="Basic"), dict(replicate=True), dict(opponent_seed_salt=0),
+])
+def test_shared_reader_does_not_accept_other_engineering_clock_keys(clocked, change):
+    record = clocked[2][-1]
+    record["key"].update(change)
+    for event in record["events"]:
+        event["key"].update(change)
+    with pytest.raises(ValueError, match="clock|invalid seat"):
+        screen_cadence.check(record["key"], "N", record["events"])
+
+
+def test_clock_cannot_replace_the_second_major_in_the_engineering_schedule(clocked):
+    record = clocked[2][0]
+    screen_cadence.check(record["key"], "N", record["events"])
+    first, second = record["events"][:2]
+    second["seat"] = 2
+    for state in (first["resources"][-1]["after"], second["resources"][-1]["before"]):
+        state.update(seat=2, alive=[True, False, True])
+    with pytest.raises(ValueError, match="seat"):
+        screen_cadence.check(record["key"], "N", record["events"])
 
 
 @pytest.mark.parametrize("stream", [0, 1, 2], ids=["menus", "replays", "controls"])
@@ -258,7 +400,40 @@ def test_menu_path_reports_and_costs_are_bound_to_actual_orders(panel, damage):
         engineering_pairs.verify(*panel)
 
 
-def test_menu_rehashes_sorted_automatic_orders_in_declaration_order(panel):
+def test_indexed_refusal_requires_an_unchanged_clock(clocked):
+    case = clocked[0][0]
+    row, events = case["row"], case["events"]
+    step, report = events[7], events[9]["resources"][0]["after"]
+    refused = deepcopy(step)
+    action = refused["resources"][0]["before"][1]
+    refused.update(action=action, index=1, full_rank=1, refused=True, error="blocked", status="refused",
+                   after=refused["before"])
+    refused["resources"][-1] = wire._stay(refused)
+    for event in events[7:]:
+        event["sequence"] += 1
+        event["decision"] += 1
+    events.insert(7, refused)
+    selection = report["attempts"][0]["selection"]
+    step["parent"] = step["order_offset"] = selection["offset"] = report["ledger"][0]["offset"] = 1
+    report["attempts"].insert(0, dict(selection=dict(selection, offset=0, index=1), action=action, refused=True))
+    report["ledger"].insert(0, dict(plan=1, offset=0, action=action, status="refused"))
+    report["original_requests"] += 1
+    row["ttm_detail"]["counters"]["original_requests"] += 1
+    row["ttm_detail"]["counters"]["labels_checked"] += 1
+    row["ttm_detail"]["branching"] = [[2, 4]]
+    row["coverage"]["requested"]["fortify"] = 1
+    row["coverage"].update(decisions=4, refusals=[[1, action]])
+    assert engineering_pairs.verify(*clocked, clocked=True)["menu"]["decisions"] == 37
+
+    refused["resources"][-1]["after"]["alive"][2] = step["resources"][-1]["before"]["alive"][2] = True
+    with pytest.raises(ValueError, match="refusal changed seat clock"):
+        engineering_pairs.verify(*clocked, clocked=True)
+
+
+@pytest.mark.parametrize("use_clocks", [False, True])
+def test_menu_rehashes_sorted_automatic_orders_in_declaration_order(panel, use_clocks):
+    if use_clocks:
+        _add_clocks(panel)
     case = panel[0][0]
     events, key = case["events"], case["row"]["key"]
     step, opponent = events[7:9]
@@ -269,20 +444,22 @@ def test_menu_rehashes_sorted_automatic_orders_in_declaration_order(panel):
     after = dict(before, log=boundary.log_after(before["log"], [[0, action]]))
     automatic = wire._event(key, "L", 0, before, after, "applied", source="automatic",
                             action=wire_action, refused=False)
+    if use_clocks:
+        automatic["resources"].append(wire._stay(automatic))
     for event in events[7:]:
         event["sequence"] += 1
     events.insert(7, automatic)
     step["before"] = after
     step["after"]["log"] = opponent["before"]["log"] = boundary.log_after(after["log"], [[0, wire.END]])
     saved = causes.compact(panel)
-    assert engineering_pairs.verify(*panel)["menu"]["events"] == 205
+    assert engineering_pairs.verify(*panel, clocked=use_clocks)["menu"]["events"] == 205
     assert causes.compact(panel) == saved
 
     # Keep every edge connected but forge the chain using sorted JSON.
     after["log"] = automatic["after"]["log"] = boundary.log_after(before["log"], [[0, wire_action]])
     step["after"]["log"] = opponent["before"]["log"] = boundary.log_after(after["log"], [[0, wire.END]])
     with pytest.raises(ValueError, match="log"):
-        engineering_pairs.verify(*panel)
+        engineering_pairs.verify(*panel, clocked=use_clocks)
 
 
 @pytest.mark.parametrize("damage", ["opening", "attempt", "coverage", "spend", "terminal", "untreated"])
