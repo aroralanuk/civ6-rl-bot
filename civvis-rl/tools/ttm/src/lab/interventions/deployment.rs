@@ -67,7 +67,6 @@ impl Plan {
                 unit,
                 to: self.target,
             },
-            None if offers.contains(&self.buy) => self.buy.clone(),
             None => Action::EndTurn,
         };
         let mut exact = offers.iter().filter(|a| **a == choice);

@@ -100,7 +100,7 @@ def _arrival(paid, after, comparison, expected):
             "arrival differs from earlier deployment")
 
 
-def _compare(trial, row, branch):
+def _compare(trial, row, branch, failures):
     _fields(trial, "before stock restored inputs target buy quote cells")
     w = row["evidence"]["witness"]
     expected = w[branch]
@@ -130,10 +130,11 @@ def _compare(trial, row, branch):
     proposed = dict(expected["deploy"], unit=1 << 20)
     live = expected["deploy"]
     purchase = move = None
+    binding_results = {}
     observations = []
     require(type(trial["cells"]) is list, "expected ordered trials")
     for bits, cell in zip(effects.SETTINGS, trial["cells"], strict=True):
-        _fields(cell, "bits proposed paid request retry attempts after")
+        _fields(cell, "bits proposed paid request retry attempts after binding_error retry_error")
         require(cell["bits"] == bits and same(cell["proposed"], proposed), "changed assignment or proposal")
         bought, bind, retry = (bit == "1" for bit in bits)
         expected_attempts = []
@@ -149,11 +150,31 @@ def _compare(trial, row, branch):
             request = live if bind else proposed
         else:
             require(cell["paid"] is None, "payment without offer")
+        error = cell["binding_error"]
+        if error is not None:
+            require(bought and bind and error in (
+                "ambiguous_buy", "roster_changed", "city_changed", "unbound_unit", "missing_unit",
+                "unit_changed", "wrong_unit_owner", "economy_or_relations_changed",
+                "purchase did not bind a Warrior", "deployment prefix, seat, turn or city changed"),
+                "unexpected binding failure")
+            request = None
+        require(binding_results.setdefault(bits[:2], error) == error, "binding differs before retry")
         require(same(cell["request"], request), "wrong initial movement choice")
         selected = bought and request in purchase["menu"]
         replacement = None
-        if retry and not selected:
+        replanned = retry and not selected
+        if cell["retry_error"] is not None:
+            require(replanned and cell["retry_error"] in (
+                "deployment choice missing or ambiguous in exposed menu",
+                "deployment prefix, seat, turn or city changed",
+                "center or gold changed without an owned birth", "missing gold quote",
+                "expected one mobile Warrior at the center and the quoted debit"),
+                "unexpected retry failure")
+        elif replanned:
             replacement = live if bought else END
+        if error is not None or cell["retry_error"] is not None:
+            failures.append(dict(seed=row["seed"], seat=row["seat"], branch=branch, bits=bits,
+                                 binding=error, retry=cell["retry_error"]))
         require(same(cell["retry"], replacement), "wrong fresh proposal or retry charge")
         arrived = selected or replacement == live
         if arrived:
@@ -165,11 +186,11 @@ def _compare(trial, row, branch):
         require(same(cell["attempts"], expected_attempts) and same(current, cell["after"]),
                 "changed selection, extra effect or submitted fallback")
         observations.append(dict(purchased=bought, binding_attempted=bought and bind, arrived=arrived,
-                                 replanned=replacement is not None, decisions=len(expected_attempts)))
+                                 replanned=replanned, decisions=len(expected_attempts)))
     witness = dict(seed=row["seed"], seat=row["seat"], branch=branch, before=before["game"],
                    inputs=inputs, quote=w["quote"], projected=proposed["unit"], live=live["unit"],
                    stock=len(stock), deploy_index=expected["deploy_index"], target=trial["target"],
-                   paid=purchase["state"]["game"], after=move["game"])
+                   paid=purchase["state"]["game"], after=move["game"] if move else None)
     return observations, witness
 
 
@@ -186,7 +207,7 @@ def _read(text):
     lines = _stream(text)
     for (seed, seat), arm in product(KEYS, ("M", "one")):
         require(next(lines, None) == f"av2_narrow start {seed} seat={seat} arm={arm}", "wrong narrow reset")
-    rows, witnesses = [], []
+    rows, witnesses, failures = [], [], []
     for key, anchor in zip(KEYS, anchors(), strict=True):
         line = next(lines, "")
         require(line.startswith("av2_deployment case "), "expected deployment case")
@@ -205,30 +226,36 @@ def _read(text):
                 and (not eligible or same(prefix, anchor["evidence"]["prefix"])), "opening changed")
         require(type(raw["branches"]) is list, "expected ordered branches")
         for branch, item in zip(("blocked", "open"), raw["branches"], strict=True):
-            _fields(item, "branch trial")
+            _fields(item, "branch setup trial")
             require(item["branch"] == branch, "wrong clearance control")
             trial = item["trial"]
             if eligible:
-                observations, witness = _compare(trial, anchor, branch)
+                w = anchor["evidence"]["witness"]
+                setup = ([[w["setup_indices"][0], w["other"]], [w["blocked_clear_index"], w["leave"]]]
+                         if branch == "blocked" else [[w["setup_indices"][1], w["leave"]]])
+                require(same(item["setup"], setup), "wrong setup order or index")
+                observations, witness = _compare(trial, anchor, branch, failures)
                 witnesses.append(witness)
                 state = [trial[name] for name in ("before", "stock", "target", "buy")]
             else:
-                require(trial is None and anchor["evidence"]["result"] == "terrain", "unexpected excluded case")
+                require(trial is None and item["setup"] == [] and anchor["evidence"]["result"] == "terrain",
+                        "unexpected excluded case")
                 observations = [dict.fromkeys(effects.MEASURES)] * 8
                 state = anchor["evidence"]
-            origin = hashlib.sha256(compact([*key, branch, prefix, state], sort=True)).hexdigest()
+            origin = hashlib.sha256(compact([*key, branch, prefix, item["setup"], state], sort=True)).hexdigest()
             for bits, obs in zip(effects.SETTINGS, observations, strict=True):
                 rows.append(dict(seed=key[0], seat=key[1], branch=branch, bits=bits,
                                  origin=origin, eligible=eligible, reason=None if eligible else "terrain", **obs))
     require(next(lines, None) is None, "unexpected trailing record")
-    return rows, witnesses
+    return rows, witnesses, failures
 
 
 def verify(text):
     """Validate all matched paths before reducing. No archive or simulator access."""
     require(type(text) is str, "expected a test transcript")
-    rows, witnesses = _read(text)
+    rows, witnesses, failures = _read(text)
     result = effects.summarize(rows)
     totals = {k: sum(c[k] for c in result["cells"].values()) for k in FORECAST}
-    return dict(result, totals=totals, forecast_met=totals == FORECAST, witnesses=witnesses,
+    return dict(result, totals=totals, forecast_met=totals == FORECAST and not failures,
+                witnesses=witnesses, failures=failures,
                 opening_sha256=COMMITMENT)
