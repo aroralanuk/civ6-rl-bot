@@ -36,6 +36,15 @@ def _executors(markers):
         yield causes.decode(line.removeprefix(PREFIX))
 
 
+def _write_shard(path, cases):
+    for name, records in (("uses", (k for k, _, _ in cases)),
+                          ("outcomes", (r for _, r, _ in cases)),
+                          ("events", (e for _, _, events in cases for e in events))):
+        (path / f"{name}.jsonl").write_bytes(b"".join(causes.compact(r) + b"\n" for r in records))
+    (path / "samples.jsonl").touch()
+    _seal(path)
+
+
 @pytest.fixture
 def closed(directory, specs, markers):
     # Derive the shard records from the Rust-committed marker order, independently
@@ -43,12 +52,7 @@ def closed(directory, specs, markers):
     for (run, seed), group in groupby(_executors(markers), lambda m: (m["run_sha256"], m["key"]["seed"])):
         path = directory / run / str(seed)
         cases = [_case(m["key"], run, specs[run]["design"], reset=False) for m in group]
-        for name, records in (("uses", (k for k, _, _ in cases)),
-                              ("outcomes", (r for _, r, _ in cases)),
-                              ("events", (e for _, _, events in cases for e in events))):
-            (path / f"{name}.jsonl").write_bytes(b"".join(causes.compact(r) + b"\n" for r in records))
-        (path / "samples.jsonl").touch()
-        _seal(path)
+        _write_shard(path, cases)
     return directory
 
 

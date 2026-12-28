@@ -6,12 +6,12 @@ from weakref import ref
 import pytest
 
 from scripts.av2 import causes, interventions, replay_receipts, screen_evidence, screen_panel, screen_shards
-from test_av2_screen_evidence import _executors, bindings, directory, unopened
+from test_av2_screen_evidence import _executors, _write_shard, bindings, directory, unopened
 from test_av2_screen_receipts import DRAFT, END, _case
 from test_av2_screen_starts import SEEDS, markers, specs
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def design(monkeypatch):
     # Use the registered synthetic wire fixture without consulting any archives.
     monkeypatch.setattr(interventions, "contrast_plan", lambda: DRAFT)
@@ -128,6 +128,33 @@ def _refused_end(row, events):
     row["ttm_detail"]["counters"].update(ai_fallbacks=1, replay_applied=0, replay_refusals=1)
 
 
+def test_disk_receipts_through_paired_reduction(directory, bindings, markers, controls):
+    """Use the tracked design and action inventory through all readers, without mocks."""
+    assert interventions.contrast_plan() == DRAFT
+    groups = groupby(_executors(markers), lambda m: (m["run_sha256"], m["key"]["seed"]))
+    for (run, seed), group in groups:
+        cases = []
+        for marker in group:
+            key, name = marker["key"], marker["variant"]
+            _, _, _, row, trace = _case(name, key["seat"], key["opp"])
+            row.update(key=key, run_sha256=run)
+            events = [dict(e, key=key) for e in trace]
+            if name == "U-site":
+                _refused_end(row, events)
+            cases.append((key, row, events))
+        _write_shard(directory / run / str(seed), cases)
+
+    result = screen_panel.verify(directory, assignments=reversed(controls), **bindings)
+    assert result["outcomes"] == 4032 and result["promotion"] == "HOLD"
+    for opp, count in (("Basic", 24), ("Random", 48)):
+        panel = result["panels"][opp]
+        assert panel["pairs"] == panel["unrestricted"]["matched"] == count
+        assert panel["variants"].keys() == DRAFT["variants"].keys()
+        assert panel["variants"]["U-site"]["execution"]["refusals"] == count
+        assert panel["variants"]["U"]["execution"]["refusals"] == 0
+
+
+@pytest.mark.usefixtures("design")
 @pytest.mark.parametrize("failure", [None, "final_receipt", "final_checksum"])
 def test_serial_sweep_only_reduces_after_exhaustion(
         directory, bindings, markers, controls, monkeypatch, failure):
