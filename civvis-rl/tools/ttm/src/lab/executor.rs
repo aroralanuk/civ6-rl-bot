@@ -842,7 +842,15 @@ impl<T: Table> Turn<'_, T> {
         let mut unassigned = Vec::new();
         for (offset, r) in frame.requests.iter().enumerate() {
             self.requested(&r.action);
-            if broken || !self.active() || reserve_only.is_some() && reserve_only != r.target {
+            // Survival authorizes a specific backup only while its support
+            // still matches. An approach can change it before the next order.
+            if broken
+                || !self.active()
+                || reserve_only.is_some()
+                    && (reserve_only != r.target
+                        || !same_player(&projection, self.view())?
+                        || !ids.same_owned_economy(&projection, self.view())?)
+            {
                 self.report.cancelled += 1;
                 self.report.record(
                     offset,
@@ -901,7 +909,7 @@ impl<T: Table> Turn<'_, T> {
                 broken = true;
                 continue;
             }
-            let result = self.execute(&action, offset)?;
+            let result = self.execute(&action, offset, reserve_only.is_some())?;
             let mut reason = result.reason;
             if let Some(after) = result.after {
                 // Verify against the plan only AFTER the real order. The two
@@ -1029,7 +1037,7 @@ impl<T: Table> Turn<'_, T> {
         Ok((complete, commit))
     }
 
-    fn execute(&mut self, action: &Action, offset: usize) -> Result<Execution> {
+    fn execute(&mut self, action: &Action, offset: usize, reserve: bool) -> Result<Execution> {
         if self.blocked(action) {
             self.report.prevented += 1;
             return Ok(Execution::stop("prevented"));
@@ -1123,10 +1131,14 @@ impl<T: Table> Turn<'_, T> {
             }
             let mut expected = before.game().clone();
             let ids = Bindings::new(&before);
-            if expected.apply(before.seat, &step).is_err()
-                || ids.check(&expected, &after).is_err()
-                || self.active() && ids.check(&expected, self.view()).is_err()
-            {
+            let applied = expected.apply(before.seat, &step).is_ok();
+            let diverged = |view: &View| -> Result<bool> {
+                Ok(ids.check(&expected, view).is_err()
+                    || reserve
+                        && (!same_player(&expected, view)?
+                            || !ids.same_owned_economy(&expected, view)?))
+            };
+            if !applied || diverged(&after)? || self.active() && diverged(self.view())? {
                 reason = "step_changed";
                 break;
             }
