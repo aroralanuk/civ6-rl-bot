@@ -54,6 +54,7 @@ def _witnesses(chain):
     first = dict.fromkeys(("log", "request", "consequential", "sampled_uncovered_buy", "sampled_uncovered_produce",
                            "attack_turn", "missed_attack_turn"))
     toggle = None
+    purchases = []
     for e in chain["events"]:
         status, turn = e["status"], e["turn"]
         if status == "native_first_log":
@@ -76,8 +77,14 @@ def _witnesses(chain):
             if r["kind"] == "attack":
                 if first["attack_turn"] is None:
                     first["attack_turn"] = turn
-                if not r["legacy_covered"] and first["missed_attack_turn"] is None:
-                    first["missed_attack_turn"] = turn
+                if not r["legacy_covered"]:
+                    if first["missed_attack_turn"] is None:
+                        first["missed_attack_turn"] = turn
+                    # Every melee request is retained. The second operand is
+                    # the live actor's origin, which can be a different birth.
+                    source = causes.fields(e, "units")["birth_source"][0]
+                    if source is not None and source.get("kind") == "buy":
+                        purchases.append((turn, r["step"]))
             if r["kind"] in ("buy", "produce") and not r["legacy_covered"]:
                 name = "sampled_uncovered_" + r["kind"]
                 if first[name] is None:
@@ -86,7 +93,7 @@ def _witnesses(chain):
                     if r["kind"] == "produce" and r["primary"] != "advanced":
                         probe = data["production"][1]
                         first[name].update({k: probe[k] for k in ("family", "real", "view")})
-    return dict(first=first, toggle=toggle)
+    return dict(first=first, toggle=toggle, purchases=purchases)
 
 
 def _arm(row, arm):
@@ -104,8 +111,16 @@ def _case(row, evidence):
     key = row["key"]
     snapshot = {k: next((h for h, n, m in zip(trajectories.HORIZONS, native[k], menu[k]) if n != m), None)
                 for k in _METRICS}
+    counts = _counts([row])
+    causes.require(len(evidence["purchases"]) == counts["missed_melee_by_birth"].get("buy", 0),
+                   "incomplete purchase-linked melee timing")
+    end = native["turn"]
+    timing = [dict(turn=turn, step=step, relative_to_native_end=(
+        "before" if turn < end else "after" if turn > end else "same_turn"))
+        for turn, step in evidence["purchases"]]
     return dict(seed=key["seed"], seat=key["seat"], melee=_melee(row), N=native, M=menu,
-                first=dict(evidence["first"], snapshot=snapshot), toggle=evidence["toggle"], **_counts([row]))
+                first=dict(evidence["first"], snapshot=snapshot), toggle=evidence["toggle"],
+                missed_purchase_attacks=timing, **counts)
 
 
 def _group(rows):
@@ -200,6 +215,8 @@ class Audit:
                 "Teacher values in horizon order. Group N and M are means including terminal carries. "
                 "M_lower and M_higher count pairs. Risk includes the finishing turn. The separate terminal flag "
                 "identifies a final state. First snapshot means first sampled gap.",
+                "Missed purchase attacks compare M request turns to the paired N terminal turn. "
+                "The two games can follow different histories. This ordering cannot establish causation.",
                 "Growth is owned population. Spend combines purchase debits in thousandths of gold and faith. "
                 "Only terminal counters separate currencies. They have different strategic values.",
                 "Coverage is M [requested, legacy covered] over the entire game. Strikes here include only "

@@ -60,9 +60,11 @@ def fixture(key, *, native=2, menu=2, attacks=0, covered=0, lead=False):
             production=(None, dict(family="district", view="site_absent", real="exact"))),
     ]
     for i in range(attacks):
-        events.append(event("request", 26+i, dict(type="attack"), request=(None, dict(
+        strike = event("request", 26+i, dict(type="attack"), request=(None, dict(
             kind="attack", step=40+i, primary="exact" if i < covered else "missing",
-            legacy_covered=i < covered))))
+            legacy_covered=i < covered)))
+        strike["units"] = [dict(field="birth_source", before=dict(kind="buy"), after=None)]
+        events.append(strike)
     events.append(event("counterfactual", 5, change, summary=(row["ttm"], dict(row["ttm"], score=[12, 4]))))
     chain = dict(key=key, run_sha256=row["run_sha256"], arm="M", events=events,
                  comparison=dict(first=3, consequential=9, native_order_prefix=17, gate="family",
@@ -244,3 +246,36 @@ def test_historical_arms_must_match_outside_the_selected_cohort_too(fault):
         index[arm, 10049, 1]["ttm"]["score"][0] += 1
     with pytest.raises(ValueError):
         audit.historical(index)
+
+
+def test_timing_uses_native_finish_and_only_missed_projected_buys():
+    items = list(panel())
+    row, chain = items[2]
+    attacks = [e for e in chain["events"] if e["status"] == "request" and e["action"]["type"] == "attack"]
+    for i, attack in enumerate(attacks):
+        attack["turn"] = row["native"]["turn"] + i - 1
+    case = reduce_panel(items)["cases"][2]
+    assert case["missed_purchase_attacks"] == [
+        dict(turn=75, step=41, relative_to_native_end="same_turn"),
+        dict(turn=76, step=42, relative_to_native_end="after"),
+    ]
+    attacks[1]["turn"] = 74
+    attacks[2]["units"][0].update(before=dict(kind="move"), after=dict(kind="buy"))
+    row["ttm_detail"]["counters"].update({"attack.miss_birth.buy": 1, "attack.miss_birth.move": 1})
+    assert reduce_panel(items)["cases"][2]["missed_purchase_attacks"] == [
+        dict(turn=74, step=41, relative_to_native_end="before")]
+
+
+@pytest.mark.parametrize("error", ["origin", "omitted", "covered_only"])
+def test_timing_requires_every_missed_purchase_attacker(error):
+    items = list(panel())
+    row, chain = items[2]
+    last = next(e for e in reversed(chain["events"]) if e["status"] == "request")
+    if error == "origin":
+        last["units"][0]["before"] = None
+    elif error == "omitted":
+        chain["events"].remove(last)
+    else:
+        last["resources"][0]["after"]["legacy_covered"] = True
+    with pytest.raises(ValueError, match="purchase-linked melee"):
+        reduce_panel(items)
