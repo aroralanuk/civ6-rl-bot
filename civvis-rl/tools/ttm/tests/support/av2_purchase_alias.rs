@@ -56,6 +56,40 @@ fn tensors(row: &BatchBuffers) -> Vec<u8> {
     bytes
 }
 
+// Check the seven public inputs at the exact purchase boundary. Erasing
+// just the appended candidate must recover even the original padding.
+pub(super) fn appended_inputs(stock: &Env, expanded: &Env) -> [String; 2] {
+    let read = |env: &Env| {
+        let ctx = env.decision().unwrap();
+        let public = ctx.view.unwrap();
+        encode(
+            &DecisionCtx {
+                game: public,
+                ..ctx
+            },
+            env.candidates(),
+        )
+    };
+    let original = read(stock);
+    let mut row = read(expanded);
+    let hashes = [sha256(&tensors(&original)), sha256(&tensors(&row))];
+    let n = stock.candidates().len();
+    assert!(!original.cand_mask[n] && row.cand_mask[n]);
+    row.cand_mask[n] = original.cand_mask[n];
+    row.cand_kind[n] = original.cand_kind[n];
+    row.cand_id[n] = original.cand_id[n];
+    let k = row.cand_mask.len();
+    let features = row.cand_feats.len() / k;
+    let tiles = row.cand_tiles.len() / k;
+    let f = n * features..(n + 1) * features;
+    let t = n * tiles..(n + 1) * tiles;
+    row.cand_feats[f.clone()].copy_from_slice(&original.cand_feats[f]);
+    row.cand_tiles[t.clone()].copy_from_slice(&original.cand_tiles[t]);
+    assert_eq!(sha256(&tensors(&row)), hashes[0]);
+    assert_ne!(hashes[0], hashes[1]);
+    hashes
+}
+
 // The authoritative clone is consulted only after both menus were encoded.
 fn verify_effect(game: &Game, seat: usize, order: &Action, price: f64) {
     let Action::Buy { city, unit, .. } = order else {

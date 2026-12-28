@@ -42,10 +42,12 @@ fn one_appended_offer_closes_the_scripted_gap() {
         let result = discover_from_reset(&mut one.fork(), seat, &mut prefix);
         for (index, action) in &prefix {
             matched(&stock, &one);
+            assert_eq!(stock.candidates(), one.candidates());
             assert_eq!(order(&mut stock, action), *index);
             assert_eq!(order(&mut one, action), *index);
         }
         matched(&stock, &one);
+        assert_eq!(stock.candidates(), one.candidates());
         let mut comparisons = vec![];
         let mut trials = vec![];
         if result["result"] == "deployed" {
@@ -54,6 +56,7 @@ fn one_appended_offer_closes_the_scripted_gap() {
                 let (mut original, mut expanded) = (stock.fork(), one.fork());
                 if branch == "blocked" {
                     shared(&mut original, &mut expanded, &w["other"]);
+                    assert_eq!(original.candidates(), expanded.candidates());
                 }
                 let occupied = original.game().clone();
                 shared(&mut original, &mut expanded, &w["leave"]);
