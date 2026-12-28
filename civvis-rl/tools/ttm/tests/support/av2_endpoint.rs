@@ -12,6 +12,7 @@ use civvis_ttm::lab::{
     executor::{Feedback, Offer, Report, Selection, Settings, Table, Teacher},
     native::Fingerprint,
     observed::{self, View},
+    protocol::digest,
     supplements::Offers,
     Result,
 };
@@ -96,8 +97,65 @@ impl Table for Opening<'_> {
     }
 }
 
-fn play<'a>(start: &Game, cfg: &'a EnvConfig, endpoints: bool, extra: u8) -> (Opening<'a>, Report) {
+enum Treatment {
+    Raw,
+    Endpoints,
+    Translate,
+}
+
+// This narrow control lives entirely in the test. Decide from V's public
+// input and its original instructions, before any real move. Do not query
+// the authority or the endpoint menu for a destination or a legality check.
+fn adjacent_step(view: &View, frame: &observed::Frame) -> Option<(usize, Action)> {
+    let seat = view.seat();
+    let mut path = view.game().clone();
+    for (offset, order) in frame.requests.iter().enumerate() {
+        if order.target.is_some() {
+            return None;
+        }
+        match order.action {
+            Action::Research { .. } | Action::Civic { .. } => {
+                path.apply(seat, &order.action).ok()?
+            }
+            Action::MoveTo { unit, to } => {
+                let actor = path.units.get(&unit)?;
+                if actor.owner != seat
+                    || actor.kind.as_str() != "settler"
+                    || actor.linked_to.is_some()
+                    || path.wdist(actor.pos, to) != 1
+                    || !path.player_visibility(seat).contains(&to)
+                    || path.units.values().any(|u| u.pos == to)
+                {
+                    return None;
+                }
+                let action = Action::Move { unit, to };
+                let mut step = path.clone();
+                step.apply(seat, &action).ok()?;
+                path.apply(seat, &order.action).ok()?;
+                // CIVVIS excludes the successful order log from the save.
+                // Check arrival separately in case both operations stop short.
+                return (step.units.get(&unit)?.pos == to
+                    && step.current == seat
+                    && step.turn == view.game().turn
+                    && !step.is_finished()
+                    && digest(&step).ok()? == digest(&path).ok()?)
+                .then_some((offset, action));
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+fn play<'a>(
+    start: &Game,
+    cfg: &'a EnvConfig,
+    treatment: Treatment,
+    extra: u8,
+) -> (Opening<'a>, Report) {
     let seat = start.current;
+    let endpoints = matches!(treatment, Treatment::Endpoints);
+    let translate = matches!(treatment, Treatment::Translate);
     let mut table = Opening {
         board: start.clone(),
         endpoints,
@@ -113,10 +171,28 @@ fn play<'a>(start: &Game, cfg: &'a EnvConfig, endpoints: bool, extra: u8) -> (Op
     };
     table.refresh();
     let mut teacher = Teacher::new(seat, true, Settings::observed(extra)).unwrap();
-    let report = teacher.observed_turn(&mut table, observed::plan).unwrap();
+    let mut first = true;
+    let report = teacher
+        .observed_turn(&mut table, |ai, view| {
+            let mut frame = observed::plan(ai, view);
+            if translate && first {
+                let (offset, step) = adjacent_step(view, &frame).expect("no matched step");
+                assert_eq!(offset, 2);
+                // The proposal is still conditional on no live target.
+                // A finishing line must never be treated as an ordinary move.
+                let mut conditional =
+                    observed::Frame::ordinary([frame.requests[offset].action.clone()]);
+                conditional.requests[0].target = Some(42);
+                assert!(adjacent_step(view, &conditional).is_none());
+                frame.requests[offset].action = step;
+            }
+            first = false;
+            frame
+        })
+        .unwrap();
     assert_eq!(table.turn.orders as usize, report.attempts.len());
-    assert_eq!(report.arrivals, 1);
-    assert_eq!(report.expansions, u64::from(!endpoints));
+    assert_eq!(report.arrivals, u64::from(!translate));
+    assert_eq!(report.expansions, u64::from(!endpoints && !translate));
     assert_eq!(report.partial, 0);
     assert!(matches!(
         report.attempts.last().unwrap().action,
@@ -135,8 +211,9 @@ pub fn check(game: &Game, cfg: &EnvConfig) {
         }
         assert_eq!((start.current, start.turn), (seat, 1));
         for extra in [0, 2] {
-            let (f, expanded) = play(&start, cfg, false, extra);
-            let (plus, direct) = play(&start, cfg, true, extra);
+            let (f, expanded) = play(&start, cfg, Treatment::Raw, extra);
+            let (plus, direct) = play(&start, cfg, Treatment::Endpoints, extra);
+            let (plain, translated) = play(&start, cfg, Treatment::Translate, extra);
             assert_eq!(f.prefixes[..4], plus.prefixes[..4]);
             for i in 0..2 {
                 let left = &expanded.attempts[i];
@@ -171,6 +248,41 @@ pub fn check(game: &Game, cfg: &EnvConfig) {
             assert_eq!(direct.ledger[3].status, "exact");
             assert_eq!(direct.ledger[3].plan, 1);
             assert_eq!(direct.attempts[3].action, direct.ledger[3].action);
+            // Same submitted F prefix through the real one-step movement.
+            // Thereafter compare all decisions with the endpoint treatment,
+            // independently retaining the original MoveTo in its ledger.
+            assert_eq!(plain.states[..4], f.states[..4]);
+            assert_eq!(plain.prefixes, plus.prefixes);
+            assert_eq!(translated.plans, direct.plans);
+            assert_eq!(translated.recovered, direct.recovered);
+            assert_eq!(translated.commits, direct.commits);
+            assert_eq!(translated.rollbacks, direct.rollbacks);
+            assert_eq!(translated.ledger.len(), direct.ledger.len());
+            for (i, (a, b)) in translated.ledger.iter().zip(&direct.ledger).enumerate() {
+                assert_eq!((a.plan, a.offset, a.status), (b.plan, b.offset, b.status));
+                if i == 2 {
+                    assert_eq!(a.action, Action::Move { unit, to });
+                } else {
+                    assert_eq!(a.action, b.action);
+                }
+            }
+            assert_eq!(translated.attempts.len(), direct.attempts.len());
+            for (i, a) in translated.attempts.iter().enumerate() {
+                let other = if i < 3 { &expanded } else { &direct };
+                let b = &other.attempts[i];
+                assert_eq!(a.action, b.action);
+                assert_eq!(a.selection.index, b.selection.index);
+                assert_eq!(a.selection.prefix_len, plain.prefixes[i].len());
+                assert!(!a.refused && !a.selection.expansion);
+            }
+            assert_eq!(plain.states.len(), plus.states.len());
+            for ((a, v), (b, w)) in plain.states.iter().zip(&plus.states).skip(3) {
+                assert_eq!(v, w);
+                assert_ne!(a.log, b.log);
+                let mut aligned = a.clone();
+                aligned.log = b.log;
+                assert_eq!(&aligned, b);
+            }
             if seat == 1 && extra == 2 {
                 // Both plans recover the same actual city and production.
                 // Compare at the end of our turn, before Basic gets to act.
