@@ -73,6 +73,13 @@ def _clock(t, seat, *, finished=False):
     return dict(turn=t, seat=seat, alive=[True, True, False], finished=finished)
 
 
+def _add_clock(event, before, after):
+    # The base replay submits only EndTurn. Upkeep may change the flags on exit.
+    if event["status"] == "replay_batch":
+        event["resources"][0]["after"]["end_turn_alive"] = before["alive"].copy()
+    event["resources"].append(dict(field="seat_clock", before=before, after=after))
+
+
 def _stay(event):
     here = _clock(event["turn"], event["seat"])
     return dict(field="seat_clock", before=here, after=deepcopy(here))
@@ -123,9 +130,8 @@ def _case(name="M", seat=0, opp="Random", *, capped=False, reset=False, wrap=Fal
             decisions += 1
         if key["study"] == "screen1":
             for event in (native[-1], treatment[-1]):
-                event["resources"].append(dict(
-                    field="seat_clock", before=_clock(turn, issuer),
-                    after=_clock(turn+issuer, 1-issuer, finished=i == n-1 and not capped)))
+                _add_clock(event, _clock(turn, issuer),
+                           _clock(turn+issuer, 1-issuer, finished=i == n-1 and not capped))
         previous = after
     final = dict(previous, game="fnv1a64:"+"f"*16) if capped else previous
     native.append(_event(key, "N", n, previous, final, "terminal", turn=summary["turn"], end_cause=cause))
@@ -301,6 +307,54 @@ def test_replay_fallback_is_outside_the_proposal_and_counts_as_a_success():
         screen_receipts.verify(*case)
     counts["successful_orders"] -= 1
     b["after"]["log"] = step["after"]["log"] = end["before"]["log"] = end["after"]["log"] = EMPTY
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+
+
+@pytest.mark.parametrize("value", [
+    pytest.param(..., id="missing"), None, True, "110", (True, True, False), [True, True],
+    [True, True, False, False], [1, True, False], [True, True, 0], [True, True, None],
+])
+def test_clocked_replay_end_requires_three_absolute_booleans(value):
+    case = _case("U-site", 1)
+    batch = case[-1][-2]["resources"][0]["after"]
+    if value is ...:
+        del batch["end_turn_alive"]
+    else:
+        batch["end_turn_alive"] = value
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+
+
+def test_clocked_replay_rejects_extra_batch_fields():
+    case = _case("U", 0)
+    batch = case[-1][3]["resources"][0]["after"]
+    batch["extra"] = batch["end_turn_alive"].copy()
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+
+
+def test_clocked_replay_terminal_without_end_requires_an_explicit_null():
+    case = _case("U-site", 1)
+    row, events = case[-2:]
+    step, end = events[-2:]
+    batch = step["resources"][0]["after"]
+    attack = dict(type="attack", unit=3, target=[2, 1])
+    request = batch["requests"][0]
+    request["requested"] = request["attempts"][0]["action"] = attack
+    log = boundary.log_after(step["before"]["log"], [[1, attack]])
+    for edge in ("after", "after_ai", "proposal"):
+        batch[edge]["log"] = log
+    step["after"]["log"] = end["before"]["log"] = end["after"]["log"] = log
+    step["resources"][-1]["after"] = _clock(1, 1, finished=True)
+    row["ttm_detail"]["turns"] = row["ttm"]["turn"] = end["turn"] = 1
+    row["coverage"].update(requested=dict(attack=1), covered=dict(attack=1))
+    batch["end_turn_alive"] = None
+    screen_receipts.verify(*case)
+    batch["end_turn_alive"] = [True, True, False]
+    with pytest.raises(ValueError):
+        screen_receipts.verify(*case)
+    del batch["end_turn_alive"]
     with pytest.raises(ValueError):
         screen_receipts.verify(*case)
 
@@ -643,6 +697,8 @@ def test_screen_verification_requires_both_observed_clocks(name):
     screen_receipts.verify(*pair)
     events = pair[-1]
     for e in events:
+        if e["status"] == "replay_batch":
+            del e["resources"][0]["after"]["end_turn_alive"]
         e["resources"] = [r for r in e["resources"] if r["field"] != "seat_clock"]
     with pytest.raises(ValueError, match="clock"):
         screen_receipts.verify(*pair)
@@ -692,12 +748,15 @@ def test_lone_end_turn_cannot_skip_a_live_free_city_on_wrap(name):
     first, last = [e["resources"][-1] for e in case[-1] if e["arm"] != "N"
                    and e["status"] not in ("teacher_turn", "terminal")][-2:]
     first["after"]["alive"][2] = last["before"]["alive"][2] = True
+    if name == "U-site":
+        case[-1][-2]["resources"][0]["after"]["end_turn_alive"][2] = True
     with pytest.raises(ValueError):
         screen_receipts.verify(*case)
 
 
+@pytest.mark.parametrize("fallback", [False, True], ids=["explicit", "fallback"])
 @pytest.mark.parametrize("capture", [False, True])
-def test_replay_needs_a_possible_city_loss_to_skip_then_reactivate_free_cities(capture):
+def test_replay_needs_a_possible_city_loss_to_skip_then_reactivate_free_cities(capture, fallback):
     case = _case("U-site", 1)
     row, events = case[-2:]
     for first, last in ((events[0], events[1]), (events[3], events[4])):
@@ -707,23 +766,43 @@ def test_replay_needs_a_possible_city_loss_to_skip_then_reactivate_free_cities(c
     batch = step["resources"][0]["after"]
     # Recompute the complete replay suffix. Both cases have more than one
     # successful order and identical survival flags on both boundaries.
-    orders = ([dict(type="attack", unit=3, target=[2, 1]), dict(type="keep_city", city=9)]
+    prefix = ([dict(type="attack", unit=3, target=[2, 1]), dict(type="keep_city", city=9)]
               if capture else [dict(type="fortify", unit=3)])
-    batch["requests"][:0] = [dict(requested=a, attempts=[dict(action=a, error=None)],
-                                 reason="exact", movement=None) for a in orders]
-    orders.append(END)
-    total = 1 + len(orders)
+    closed = prefix + [END]
+    orders = prefix if fallback else closed
+    batch["requests"] = [dict(requested=a, attempts=[dict(action=a, error=None)],
+                              reason="exact", movement=None) for a in orders]
+    batch["fallback"] = fallback
     batch["history"]["orders"] = len(orders)
-    log = boundary.log_after(step["before"]["log"], [[1, a] for a in orders])
-    for edge in ("after", "after_ai", "proposal"):
-        batch[edge].update(log_len=total, log=log)
+    for edge, actions in (("after_ai", orders), ("proposal", orders), ("after", closed)):
+        log = boundary.log_after(step["before"]["log"], [[1, a] for a in actions])
+        batch[edge].update(log_len=1 + len(actions), log=log)
+    log = batch["after"]["log"]
     step["after"]["log"] = end["before"]["log"] = end["after"]["log"] = log
     kinds = {a["type"]: 1 for a in orders}
     row["coverage"].update(requested=kinds, covered=kinds.copy(), decisions=len(orders))
-    row["ttm_detail"]["counters"].update(successful_orders=total, replay_applied=len(orders),
-                                         replay_requested=len(orders))
+    row["ttm_detail"]["counters"].update(successful_orders=1 + len(closed), ai_fallbacks=int(fallback),
+                                         replay_applied=len(orders), replay_requested=len(orders))
+    batch["end_turn_alive"] = [True, True, False]
     if capture:
         screen_receipts.verify(*case)
     else:
-        with pytest.raises(ValueError, match="skipped a live seat"):
+        # Fortify cannot put Free Cities to sleep before the close.
+        with pytest.raises(ValueError):
+            screen_receipts.verify(*case)
+
+    # Even a successful KeepCity cannot excuse skipping a still-live seat.
+    batch["end_turn_alive"][2] = True
+    with pytest.raises(ValueError, match="skipped a live seat"):
+        screen_receipts.verify(*case)
+
+    if not capture:
+        # The same Fortify is valid if seat two was already dormant and
+        # wakes only on entry to seat zero.
+        for first, last in ((events[0], events[1]), (events[3], events[4])):
+            first["resources"][-1]["after"]["alive"][2] = last["resources"][-1]["before"]["alive"][2] = False
+        batch["end_turn_alive"][2] = False
+        screen_receipts.verify(*case)
+        batch["end_turn_alive"][1] = False
+        with pytest.raises(ValueError):
             screen_receipts.verify(*case)

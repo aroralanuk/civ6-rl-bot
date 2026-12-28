@@ -76,8 +76,7 @@ def _add_clocks(panel):
                 if event["status"] in ("terminal", "teacher_turn"):
                     continue
                 turn, seat = event["turn"], event["seat"]
-                event["resources"].append(dict(field="seat_clock", before=wire._clock(turn, seat),
-                                               after=wire._clock(turn + seat, 1 - seat)))
+                wire._add_clock(event, wire._clock(turn, seat), wire._clock(turn + seat, 1 - seat))
 
 
 @pytest.fixture
@@ -109,6 +108,31 @@ def test_clocked_panel_preserves_engineering_evidence_and_commits_to_the_clocks(
     expected = sorted(_path(record) for record in panel[2])
     assert set(expected).isdisjoint(archived["native_paths"])
     assert current == dict(archived, native_paths=expected)
+
+
+@pytest.mark.parametrize("index", [0, 6, 9], ids=["unrestricted", "filtered", "random"])
+def test_clocked_engineering_requires_end_turn_alive_on_the_middle_replay(clocked, index):
+    events = clocked[1][index]["events"]
+    middle = next(e for e in events if e["status"] == "replay_batch" and e["turn"] == 2)
+    del middle["resources"][0]["after"]["end_turn_alive"]
+    with pytest.raises(ValueError):
+        engineering_pairs.verify(*clocked, clocked=True)
+
+
+@pytest.mark.parametrize("value", [None, [True, True, 0], [True, True, True]])
+def test_clocked_engineering_checks_end_turn_eligibility_even_on_wrap(clocked, value):
+    step = clocked[1][6]["events"][-2]
+    assert step["status"] == "replay_batch" and step["seat"] == 1
+    step["resources"][0]["after"]["end_turn_alive"] = value
+    with pytest.raises(ValueError):
+        engineering_pairs.verify(*clocked, clocked=True)
+
+
+def test_unclocked_engineering_rejects_end_turn_alive(panel):
+    step = panel[1][6]["events"][-2]
+    step["resources"][0]["after"]["end_turn_alive"] = [True, True, False]
+    with pytest.raises(ValueError):
+        engineering_pairs.verify(*panel)
 
 
 @pytest.mark.parametrize("value", [None, 0, 1, "false"])
