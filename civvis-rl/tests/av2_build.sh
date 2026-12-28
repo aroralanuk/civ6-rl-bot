@@ -37,7 +37,7 @@ v2-lab=[]
 [dependencies]
 civvis={path="../../../third_party/CIVVIS"}
 EOF
-for name in protocol causes executor native_paths; do
+for name in protocol causes executor native_paths faith_attack screen_controls refresh menu_trials replay_pairs; do
     echo '#[test] fn check() { civvis::check() }' >"tools/ttm/tests/av2_$name.rs"
 done
 echo 'fn main() { println!("lab") }' >tools/ttm/src/bin/v2lab.rs
@@ -86,6 +86,24 @@ reject build HEAD "$scratch/floating"
 reject build "$rev" "$one"
 reject build "$rev" "$scratch/narrow" --test av2_causes
 reject build "$rev" "$scratch/invalid" --slot ..
+reject build "$rev" "$scratch/invalid-profile" --debug --with-interventions
+reject build "$rev" "$scratch/narrow-extra" --with-interventions --test av2_protocol
+extended="$scratch/extended"
+run_build build "$rev" "$extended" --with-interventions
+test "$(grep -c 'Executable tests/' "$extended/build-tests.log")" = 9
+run_build verify "$rev" "$extended"
+python3 - "$extended/build.json" <<'PYTHON'
+import json, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+meta = json.loads(path.read_text())
+assert len(meta["tests"]) == 9
+assert set(meta["tests"][4:]) == {"av2_faith_attack", "av2_screen_controls", "av2_refresh", "av2_menu_trials", "av2_replay_pairs"}
+meta["tests"].pop()
+path.write_text(json.dumps(meta))
+PYTHON
+reject verify "$rev" "$extended"
+run_build verify "$rev" "$one"
 
 # Advancing the author branch cannot change a running guard's source.
 echo 'next' >version

@@ -14,6 +14,8 @@ import tempfile
 SIM = Path("third_party/CIVVIS")
 PIN = Path("manifests/civvis_pin.txt")
 TESTS = ("av2_protocol", "av2_causes", "av2_executor", "av2_native_paths")
+INTERVENTIONS = TESTS + ("av2_faith_attack", "av2_screen_controls", "av2_refresh",
+                         "av2_menu_trials", "av2_replay_pairs")
 PROBE = "av2_causes_probe"
 
 
@@ -165,6 +167,8 @@ def main():
         if name == "build":
             cmd.add_argument("--slot", default="integration",
                              help="stable cache name shared across worktrees (default: integration)")
+            cmd.add_argument("--with-interventions", action="store_true",
+                             help="include all five guarded diagnostic targets in the release build")
             cmd.add_argument("--debug", action="store_true", help="build fast test targets only")
             cmd.add_argument("--test", action="append", choices=TESTS, help="narrow a debug build")
         elif name == "run":
@@ -181,7 +185,8 @@ def main():
     building = args.action == "build"
     if building:
         require(not args.test or args.debug, "release checks cannot be narrowed")
-        tests = args.test or list(TESTS)
+        require(not (args.debug and args.with_interventions), "intervention bundle requires release")
+        tests = args.test or list(INTERVENTIONS if args.with_interventions else TESTS)
         require(len(set(tests)) == len(tests), "duplicate test target")
         slot = args.slot
         profile = "debug" if args.debug else "release"
@@ -189,8 +194,11 @@ def main():
         meta = json.loads((out / "build.json").read_text())
         require(meta["revision"] == rev and meta["pin"] == pin, "different candidate revision or pin")
         slot, profile, tests = meta["slot"], meta["profile"], meta["tests"]
-        require(tests and set(tests) <= set(TESTS) and (profile == "debug" or tests == list(TESTS)),
-                "invalid target selection")
+        if profile == "debug":
+            require(tests and len(tests) == len(set(tests)) and set(tests) <= set(TESTS),
+                    "invalid debug target selection")
+        else:
+            require(tests in (list(TESTS), list(INTERVENTIONS)), "invalid release target selection")
     require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", slot) and profile in ("release", "debug"),
             "invalid build slot or profile")
     cache = common / "av2-build" / pin / profile / slot
