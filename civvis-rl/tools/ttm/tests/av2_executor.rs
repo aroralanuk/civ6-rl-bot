@@ -2034,6 +2034,10 @@ fn surviving_target_releases_only_the_conditional_reserve() {
             [ordinary.clone()],
         )
     };
+    #[path = "support/av2_reserve.rs"]
+    mod av2_reserve;
+    av2_reserve::verify(&ready, target, &attack, &backup, &ordinary, volley);
+
     // The missing predicted kill is the first mismatch. A simultaneous
     // change in a city's defenses must still veto the conditional exception.
     ready.units.get_mut(&target).unwrap().hp = 1;
