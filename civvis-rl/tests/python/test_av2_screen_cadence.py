@@ -36,7 +36,7 @@ def _replay(turn, seat, before, after, i, fallback):
     return [dict(field="replay", before=None, after=batch)]
 
 
-def _case(name, seat, cycles=(2, 3, 2), timing="cap", *, fallback=None, automatic=None):
+def _case(name, seat, cycles=(2, 3, 2), timing="cap", *, fallback=None, automatic=None, seats=None):
     """One successful order per observed seat. Each cycle lists its actual width."""
     settings = VARIANTS[name]
     mode = settings.get("mode", "U")
@@ -67,7 +67,7 @@ def _case(name, seat, cycles=(2, 3, 2), timing="cap", *, fallback=None, automati
                              plan=1, resources=[dict(field="executor", before=None, after=receipt)]))
 
     for turn, width in enumerate(cycles, 1):
-        for issuer in range(width):
+        for issuer in (range(width) if seats is None else seats[turn-1]):
             i = len(native)
             after = dict(_stamp(i+1), log=boundary.log_after(before["log"], [[issuer, END]]))
             native.append(_event(key, "N", turn, issuer, before, after, "ai_batch", source="ai_log"))
@@ -330,3 +330,103 @@ def test_unobserved_extra_batch_cannot_be_disguised_as_next_turns_opponent():
     batches = [e["resources"][0]["after"] for e in played if e["source"] == "proposal"]
     with pytest.raises(ValueError, match="terminal outside"):
         replay_receipts.validate(row, VARIANTS["U-site"], batches)
+
+
+def _loyalty_turns(name, teacher, *, eliminated=1, restore=False):
+    """Use actual cursors on both sides of each complete batch.
+
+    Entry upkeep can eliminate the player just selected by EndTurn. Seat 2
+    remains active after restoration when another Free City is still present.
+    """
+    both = (True, True, False)
+    active = (True, True, True)
+    only = (eliminated != 0, eliminated != 1, True)
+    if eliminated == 1:
+        path = [(1, 0, both), (1, 1, only), (1, 2, only),
+                (2, 0, only), (2, 2, only), (3, 0, only)]
+        if restore:
+            path.extend([(3, 1, active), (3, 2, active), (4, 0, active)])
+        else:
+            path.extend([(3, 2, only), (4, 0, only)])
+        dead_turn = 1
+    else:
+        path = [(1, 0, both), (1, 1, active), (1, 2, active),
+                (2, 0, only), (2, 1, only), (2, 2, only),
+                (3, 1, only), (3, 2, only), (4, 1, only)]
+        dead_turn = 2
+    seats = [[s for t, s, _ in path if t == turn] for turn in (1, 2, 3)]
+    automatic = dead_turn if teacher == eliminated else None
+    row, native, played = _case(name, teacher, cycles=tuple(map(len, seats)), seats=seats, automatic=automatic)
+
+    def state(point):
+        turn, seat, alive = point
+        return dict(turn=turn, seat=seat, alive=list(alive), finished=False)
+
+    for stream, side in ((native, "native"), (played, "ttm")):
+        changes = [e for e in stream if e["status"] not in ("teacher_turn", "terminal")]
+        for event, previous, following in zip(changes, path[:-1], path[1:], strict=True):
+            event["resources"].append(dict(field="seat_clock", before=state(previous), after=state(following)))
+        row[side+"_detail"]["alive"] = [path[-1][2][i] for i in (teacher, 1-teacher)]
+    return row, native, played
+
+
+@pytest.mark.parametrize("name", ["U", "U-site", "M", "F-V-0-checkpoint", "M-R-0-checkpoint"])
+@pytest.mark.parametrize("seat", [0, 1])
+@pytest.mark.parametrize("lost", [0, 1])
+def test_upkeep_eliminates_selected_seat_then_subsequent_wrap_skips_it(name, seat, lost):
+    case = _loyalty_turns(name, seat, eliminated=lost)
+    saved = deepcopy(case)
+    _check(*case)
+    assert case == saved
+
+
+@pytest.mark.parametrize("name", ["U", "U-site", "M", "F-V-0-checkpoint", "M-R-0-checkpoint"])
+def test_revived_teacher_returns_at_turn_three_after_missing_turn_two(name):
+    row, native, played = _loyalty_turns(name, 1, restore=True)
+    _check(row, native, played)
+    if row["executor"] == "U":
+        # The second receipt must be for the third world turn.
+        batch = [e for e in played if e["status"] == "replay_batch"][-1]
+        batch["resources"][0]["after"]["history"]["turn"] = 2
+        with pytest.raises(ValueError):
+            _check(row, native, played)
+
+
+@pytest.mark.parametrize("name", ["U-site", "M", "F-V-0-checkpoint"])
+@pytest.mark.parametrize("fault", ["wrong_seat", "missing", "extra", "type", "dead_move", "detached",
+                                   "skip_live", "finished", "terminal", "wrong_end", "capital"])
+def test_clocks_cannot_excuse_an_unsupported_skip(name, fault):
+    row, native, played = _loyalty_turns(name, 0)
+    _check(row, native, played)
+    batches = [e for e in played if e["status"] not in ("teacher_turn", "terminal")]
+    clocks = [e["resources"][-1] for e in batches]
+    if fault == "wrong_seat":
+        clocks[3]["after"]["seat"] = 1
+    elif fault == "missing":
+        batches[2]["resources"].pop()
+    elif fault == "extra":
+        batches[3]["resources"].append(deepcopy(clocks[3]))
+    elif fault == "type":
+        clocks[0]["before"]["seat"] = False
+    elif fault == "dead_move":
+        clocks[4]["after"]["turn"] = 2
+        clocks[5]["before"]["turn"] = 2
+        batches[5]["turn"] = 2
+    elif fault == "detached":
+        clocks[4]["before"]["alive"][1] = True
+    elif fault == "skip_live":
+        for c in clocks:
+            for edge in ("before", "after"):
+                c[edge]["alive"][1] = True
+        row["ttm_detail"]["alive"] = [True, True]
+    elif fault == "finished":
+        clocks[3]["after"]["finished"] = True
+        clocks[4]["before"]["finished"] = True
+    elif fault == "terminal":
+        row["ttm_detail"]["alive"][1] = True
+    elif fault == "wrong_end":
+        clocks[-1]["after"]["finished"] = True
+    else:
+        clocks[3]["after"]["alive"][0] = 1
+    with pytest.raises(ValueError):
+        _check(row, native, played)
