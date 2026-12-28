@@ -29,7 +29,7 @@ APPLIED = CHECK | {"exact", "no_effect", "partial", "sighting", "projection_chan
 EXPANDED = {"arrival", "partial", "sighting", "step_changed", "prevented", "reversal"}
 
 
-def _production(item):
+def production_label(item):
     """The payload label ignores the site and preserves the formation tier."""
     if "formation" in item:
         return f"formation:{item['unit']}:{item['formation']}"
@@ -342,7 +342,7 @@ def _turn(r, events, menus, settings, coverage):
         steps[plan] += len(group)
         coverage["requested"][kind] += 1
         if kind == "produce":
-            coverage["produce"][_production(action["item"])] += 1
+            coverage["produce"][production_label(action["item"])] += 1
         if legacy:
             require(kind != "end_turn" or status in ("applied", "advanced"), "incorrect legacy end")
         else:

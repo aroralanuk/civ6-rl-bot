@@ -1,0 +1,265 @@
+"""Recompute Task 29 U denominators from ordered teacher fork receipts.
+
+The caller authenticates the treatment, event stream, constructors and episode.
+These checks bind claims to the reported orders, not to an independent engine.
+In particular, the receipts cannot prove what a menu would have offered.
+"""
+from collections import Counter
+import csv
+from functools import lru_cache
+
+from . import causes, execution, faith, interventions, turn_receipts
+from .causes import require, same, uint
+
+# The native observer supplies these separately. All remaining counters must
+# agree exactly with ReplayTeacher::Totals, including explicitly recorded zeros.
+OBSERVER = {"ai_turns", "judge_batches", "ai_fallbacks", "successful_orders",
+            "teacher_gold_milli", "opponent_gold_milli", "teacher_faith_milli", "opponent_faith_milli"}
+STOPS = {"missing_unit", "wrong_owner", "out_of_moves", "mandatory", "no_closer_move"}
+
+
+@lru_cache(maxsize=1)
+def _tags():
+    with interventions.INVENTORY.open(newline="") as f:
+        return frozenset(r["tag"] for r in csv.DictReader(f))
+
+
+@lru_cache(maxsize=1)
+def _registered():
+    return {k: causes.compact(v, sort=True) for k, v in interventions.contrast_plan()["variants"].items()
+            if v["profile"] == "U"}
+
+
+def _distance(start, end):
+    q, r = end[0] - start[0], end[1] - start[1]
+    return min(max(abs(d), abs(r), abs(d+r)) for d in (q, q-faith.WIDTH, q+faith.WIDTH))
+
+
+def _movement(action, movement, attempts, reason, counts, cov):
+    """Use actual endpoints for progress. A logged direct order can stop short."""
+    require(set(action) == {"type", "unit", "to"} and uint(action["unit"]), "invalid MoveTo request")
+    source, target, final = movement["from"], action["to"], movement["to"]
+    faith._tiles([p for p in (source, final) if p is not None] + [target])
+    moved = source is not None and final is not None and source != final
+    advanced = moved and _distance(final, target) < _distance(source, target)
+    require(same(movement, {"from": source, "to": final, "moved": moved,
+                            "advanced": advanced, "arrived": final == target}), "invalid movement effect")
+    cov["move_to_progress"] += int(advanced)
+    if not attempts or (len(attempts) == 1 and attempts[0]["error"] is not None):
+        require(source == final, "movement without a successful order")
+    if not attempts:
+        if reason == "already_there":
+            require(source == target, "missing arrival")
+        if reason == "missing_unit":
+            require(source is None, "missing actor still present")
+        return False
+    if reason == "exact":
+        success = attempts[0]["error"] is None
+        if success and final != target:
+            counts["direct_short"] += 1
+        return success
+    require(source is not None and reason in STOPS | {"arrived", "advanced", "refused",
+            "no_progress", "unexpected_step"}, "unknown expansion stop")
+    position = source
+    for i, attempt in enumerate(attempts):
+        step = attempt["action"]
+        to = step["to"]
+        faith._tiles([to])
+        require(same(step, dict(type="move", unit=action["unit"], to=to))
+                and _distance(position, to) == 1 and _distance(to, target) < _distance(position, target),
+                "expanded step did not approach the goal")
+        if attempt["error"] is not None:
+            require(i == len(attempts)-1, "continued after refusal")
+        else:
+            position = to
+    failed = attempts[-1]["error"] is not None
+    require(failed == (reason == "refused") and (reason == "arrived") == (final == target),
+            "expansion result disagrees with stop")
+    if reason in {"no_progress", "unexpected_step"}:
+        prev = attempts[-2]["action"]["to"] if len(attempts) > 1 else source
+        require(final is not None and final != position
+                and (_distance(final, target) >= _distance(prev, target)) == (reason == "no_progress"),
+                "unexplained step discrepancy")
+    elif reason == "missing_unit":
+        require(final is None, "lost actor still present")
+    elif reason not in {"advanced", "wrong_owner"}:
+        require(position == final, "disconnected expansion endpoint")
+    counts["expanded_requests"] += 1
+    counts["expanded_steps"] += len(attempts)
+    counts["expansion." + reason] += 1
+    counts["expanded_arrivals"] += int(reason == "arrived")
+    return reason == "arrived"
+
+
+def _item(action):
+    item = action["item"]
+    require(set(action) == {"type", "city", "item"} and uint(action["city"])
+            and isinstance(item, dict), "invalid production request")
+    label = turn_receipts.production_label(item)
+    tag = label.split(":")[0]
+    if tag == "formation":
+        require(set(item) == {"unit", "formation"} and uint(item["formation"])
+                and item["formation"] in (1, 2), "invalid formation")
+        tag = "unit"
+    elif tag in {"district", "wonder", "repair"}:
+        require(set(item) == {tag, "pos"}, "site missing")
+        faith._tiles([item["pos"]])
+    else:
+        require(set(item) == {tag}, "invalid production item")
+    require(isinstance(item[tag], str) and item[tag].strip(), "empty item name")
+    return label
+
+
+def _production_stops(action, settings, produced):
+    mode = settings["membership"]
+    allowed = set()
+    if settings["queue"] or mode != "unrestricted":
+        allowed.update(("missing_city", "wrong_owner"))
+    if settings["queue"]:
+        allowed.add("same_front")
+        if action["city"] in produced:
+            return allowed | {"repeat_city"}
+    if mode != "unrestricted":
+        allowed.add("item_absent")
+        if mode != "item" and "pos" in action["item"]:
+            if mode == "first_offered_same_item" and "repair" not in action["item"]:
+                allowed.add("substitute_same_front")
+            else:
+                allowed.add("site_absent")
+    return allowed
+
+
+def _request(r, settings, produced, counts, cov, advanced):
+    require(set(r) == {"requested", "attempts", "reason", "movement"}, "invalid request fields")
+    a, attempts, reason = r["requested"], r["attempts"], r["reason"]
+    k = a["type"]
+    require(k in _tags() and isinstance(attempts, list) and isinstance(reason, str), "invalid request")
+    require((k == "move_to") == (r["movement"] is not None), "missing or extraneous movement")
+    if k == "end_turn":
+        require(a == {"type": k}, "invalid end order")
+    if k == "produce":
+        cov["produce"][_item(a)] += 1
+    cov["requested"][k] += 1
+    counts["replay_requested"] += 1
+    for x in attempts:
+        require(set(x) == {"action", "error"} and isinstance(x["action"], dict)
+                and (x["error"] is None or isinstance(x["error"], str) and x["error"].strip()),
+                "invalid attempt")
+
+    deleted = k in settings["skip"]
+    expand = k == "move_to" and settings["move_to"] == "offered_steps"
+    stops = _production_stops(a, settings, produced) if k == "produce" else set()
+    if not attempts:
+        allowed = {"family"} if deleted else (STOPS | {"already_there"} if expand else stops)
+        require(reason in allowed | {"advanced"}, "unexpected replay omission")
+        counts["skip." + reason] += 1
+        counts["replay_skips"] += 1
+    elif reason == "exact":
+        require(not deleted and not expand and "repeat_city" not in stops
+                and len(attempts) == 1 and same(attempts[0]["action"], a), "changed exact attempt")
+    elif reason == "first_offered_same_item":
+        require(len(attempts) == 1 and "substitute_same_front" in stops, "unauthorized site substitution")
+        placed = attempts[0]["action"]
+        require(_item(placed) == _item(a) and placed["type"] == k and placed["city"] == a["city"]
+                and placed["item"]["pos"] != a["item"]["pos"], "substitution changed the item or city")
+        counts["substitutions"] += 1
+        counts["applied_substitutions"] += int(attempts[0]["error"] is None)
+    else:
+        require(expand, "unexpected replay treatment")
+    require(not advanced or not attempts and reason == "advanced", "attempt after seat advanced")
+    if k == "move_to":
+        covered = _movement(a, r["movement"], attempts, reason, counts, cov)
+    else:
+        covered = reason == "exact" and attempts[0]["error"] is None
+    if covered:
+        cov["covered"][k] += 1
+
+
+def _batch(b, settings, seat, turn, counts, cov):
+    require(set(b) == {"before", "after_ai", "proposal", "after", "history", "requests", "fallback"}
+            and isinstance(b["requests"], list) and type(b["fallback"]) is bool, "invalid batch fields")
+    before, plan, replay, after = (b[k] for k in ("before", "proposal", "after_ai", "after"))
+    for state in (before, plan, replay, after):
+        causes.validate_state(state)
+    requests, applied, refused, produced = [], [], [], []
+    advanced = False
+    for r in b["requests"]:
+        require(not requests or requests[-1]["type"] != "end_turn", "proposal continues past EndTurn")
+        _request(r, settings, produced, counts, cov, advanced)
+        requests.append(r["requested"])
+        for x in r["attempts"]:
+            action = x["action"]
+            if x["error"] is None:
+                applied.append(action)
+                if action["type"] == "produce":
+                    produced.append(action["city"])
+            else:
+                refused.append(action)
+                cov["refusals"].append([turn, action])
+        if r["reason"] == "advanced":
+            require(applied, "advanced before any successful action")
+            advanced = True
+    n = len(applied) + len(refused)
+    require(same(b["history"], dict(turn=turn, seat=seat, orders=n, produced=produced, refused=refused)),
+            "inconsistent replay turn history")
+    require(plan["log_len"] - before["log_len"] == len(requests)
+            and replay["log_len"] - before["log_len"] == len(applied)
+            and (plan["log"] == replay["log"]) == same(requests, applied)
+            and (before["log"] == plan["log"]) == (not requests)
+            and (before["log"] == replay["log"]) == (not applied), "inconsistent successful log suffix")
+    if not applied:
+        require(same(before, replay), "state change without a successful attempt")
+    ended = applied and applied[-1]["type"] == "end_turn"
+    if b["fallback"]:
+        require(not ended and not advanced and after["log_len"] == replay["log_len"] + 1
+                and after["log"] != replay["log"], "invalid automatic end")
+    else:
+        require(same(replay, after), "unlogged end change")
+    cov["decisions"] += n
+    cov["turns"] += 1
+    counts["replay_applied"] += len(applied)
+    counts["replay_refusals"] += len(refused)
+    counts["replay_skips"] += 0
+    counts["replay_requested"] += 0
+    return bool(ended or b["fallback"])
+
+
+def validate(row, settings, batches):
+    """Check all attempted and skipped U orders against Totals::record, once in order."""
+    try:
+        arm, key = row["ttm_detail"], row["key"]
+        require(_registered()[row["variant"]] == causes.compact(settings, sort=True)
+                and arm["id"] == row["executor"] == settings["profile"] == "U"
+                and settings["retain_tail"] is True and key["fog_honest"] is True
+                and uint(key["seat"]) and key["seat"] < 2 and uint(key["max_turns"]), "wrong replay profile")
+        cov = dict(requested=Counter(), covered=Counter(), produce=Counter(), decisions=0,
+                   capture_fallbacks=0, move_to_progress=0, turns=0, refusals=[])
+        counts = Counter(teacher_uses_player_observation=1)
+        counters = arm["counters"]
+        previous, closed, fallbacks = None, True, 0
+        for turn, batch in enumerate(batches, 1):
+            require(closed and turn <= key["max_turns"], "continued past terminal batch")
+            closed = _batch(batch, settings, key["seat"], turn, counts, cov)
+            start = batch["before"]["log_len"]
+            require(start > previous if previous is not None else (start > 0) == bool(key["seat"]),
+                    "wrong seat or missing intervening opponent")
+            previous = batch["after"]["log_len"]
+            fallbacks += int(batch["fallback"])
+        require(same(row["coverage"], cov), "replay requests, refusals or coverage disagree")
+        require(OBSERVER <= counters.keys() and all(uint(n) for n in counters.values())
+                and same({k: v for k, v in counters.items() if k not in OBSERVER}, counts),
+                "replay counters disagree")
+        teachers = cov["turns"]
+        opponents = counters["ai_turns"] - teachers
+        require(counters["ai_turns"] == counters["judge_batches"] > 0
+                and opponents in (teachers, teachers + (1 if key["seat"] else -1))
+                and 0 <= counters["ai_fallbacks"] - fallbacks <= opponents
+                and counters["successful_orders"] >= (previous or 0)
+                and (closed or arm["end_cause"] == "finished"), "invalid enclosing episode")
+        if arm["end_cause"] == "turn_cap":
+            require(teachers == opponents == key["max_turns"], "turn cap without all seats")
+        if row["variant"] == "U":
+            require(cov["requested"] == cov["covered"] and not cov["refusals"], "unrestricted replay diverged")
+        execution.summarize([row], settings)
+    except (KeyError, TypeError, IndexError, AttributeError) as error:
+        raise ValueError("malformed replay receipt") from error

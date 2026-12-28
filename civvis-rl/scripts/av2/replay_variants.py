@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import re
 
-from . import causes, interventions as iv, menu_trials
+from . import causes, interventions as iv, menu_trials, replay_receipts
 from .causes import require, same
 
 TEST = "filters_retain_the_original_first_changed_proposal"
@@ -92,6 +92,7 @@ def analyze(rows):
                 and same(row["key"], menu_trials.engineering_key(seat))
                 and row["plan_sha256"] == plan["design_sha256"], "unexpected replay treatment")
         _check_boundaries(row, seat)
+        replay_receipts.validate(row, plan["variants"][name], row["batches"])
         base = rows[index-j]
         if j == 0:
             check_native(row, paths[100123, seat])
