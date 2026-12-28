@@ -178,12 +178,6 @@ fn play<'a>(
             if translate && first {
                 let (offset, step) = adjacent_step(view, &frame).expect("no matched step");
                 assert_eq!(offset, 2);
-                // The proposal is still conditional on no live target.
-                // A finishing line must never be treated as an ordinary move.
-                let mut conditional =
-                    observed::Frame::ordinary([frame.requests[offset].action.clone()]);
-                conditional.requests[0].target = Some(42);
-                assert!(adjacent_step(view, &conditional).is_none());
                 frame.requests[offset].action = step;
             }
             first = false;
@@ -241,6 +235,44 @@ pub fn check(game: &Game, cfg: &EnvConfig) {
             let Action::MoveTo { unit, to } = direct.attempts[2].action else {
                 panic!("V did not select the offered endpoint");
             };
+            if extra == 0 {
+                // Verify the narrow eligibility rule separately from the
+                // completed histories, on copies of this opening only.
+                let view = View::observe(&start, seat);
+                let proposal = observed::Frame::ordinary(first(&direct));
+                assert_eq!(
+                    adjacent_step(&view, &proposal),
+                    Some((2, Action::Move { unit, to }))
+                );
+                let mut conditional = observed::Frame::ordinary(first(&direct));
+                conditional.requests[2].target = Some(42);
+                assert!(adjacent_step(&view, &conditional).is_none());
+                let mut distant = observed::Frame::ordinary(first(&direct));
+                let far = *view
+                    .game()
+                    .map
+                    .tiles
+                    .keys()
+                    .find(|&&p| view.game().wdist(p, view.game().units[&unit].pos) > 1)
+                    .unwrap();
+                distant.requests[2].action = Action::MoveTo { unit, to: far };
+                assert!(adjacent_step(&view, &distant).is_none());
+                let escort = start
+                    .player_unit_ids(seat)
+                    .into_iter()
+                    .find(|&id| id != unit)
+                    .unwrap();
+                let mut linked = start.clone();
+                linked.units.get_mut(&unit).unwrap().linked_to = Some(escort);
+                linked.units.get_mut(&escort).unwrap().linked_to = Some(unit);
+                assert!(adjacent_step(&View::observe(&linked, seat), &proposal).is_none());
+                let mut occupied = start.clone();
+                occupied.units.get_mut(&escort).unwrap().pos = to;
+                assert!(adjacent_step(&View::observe(&occupied, seat), &proposal).is_none());
+                let mut exhausted = start.clone();
+                exhausted.units.get_mut(&unit).unwrap().moves_left = 0.;
+                assert!(adjacent_step(&View::observe(&exhausted, seat), &proposal).is_none());
+            }
             assert_eq!(expanded.attempts[2].action, Action::Move { unit, to });
             assert_eq!(expanded.ledger[2].status, "arrival");
             assert_eq!(expanded.ledger[3].status, "cancelled");
