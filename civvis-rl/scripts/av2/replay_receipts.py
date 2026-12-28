@@ -321,6 +321,10 @@ def _trace(row, events, arm, side, batches):
             for edge in ("before", "after"):
                 require(same(event[edge], {k: b[edge][k] for k in ("game", "visible", "log")}),
                         "batch receipt does not match observed boundary")
+            # The physical clock has already checked successor eligibility.
+            # Keep the teacher-only receipt strict and leave the wire data intact.
+            if screen_cadence.clock(event) is not None:
+                b = {k: v for k, v in b.items() if k != "end_turn_alive"}
             batches.append(b)
             positions.append((i, event["turn"]))
         else:

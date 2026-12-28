@@ -41,6 +41,29 @@ def supports_clock(key, arm):
             and any(same(key, expected) for expected in _control_keys()))
 
 
+def _replay_end(event, cursor):
+    """Check the live seats at successor selection, before incoming upkeep."""
+    replay, _ = event["resources"]
+    require(replay["field"] == "replay", "missing replay before seat clock")
+    batch = replay["after"]
+    successful = [a["action"] for r in batch["requests"] for a in r["attempts"] if a["error"] is None]
+    if batch["fallback"]:
+        successful.append({"type": "end_turn"})
+    require("end_turn_alive" in batch, "missing replay EndTurn eligibility")
+    eligible = batch["end_turn_alive"]
+    if not successful or successful[-1] != {"type": "end_turn"}:
+        require(eligible is None, "eligibility without a successful EndTurn")
+        return None
+    require(isinstance(eligible, list) and len(eligible) == 3 and all(type(x) is bool for x in eligible),
+            "invalid replay EndTurn eligibility")
+    # EndTurn on its own and prior Fortify orders leave eligibility intact.
+    # A move can take the last Settler from a cityless player. City decisions
+    # alone cannot tell us whether Free Cities should play before a wrap.
+    if all(order["type"] == "fortify" for order in successful[:-1]):
+        require(eligible == cursor["alive"], "replay changed eligibility without an intervening effect")
+    return eligible
+
+
 def _advance(event, cursor, arm, teacher):
     """An individual EndTurn selects its successor before incoming upkeep.
 
@@ -65,25 +88,14 @@ def _advance(event, cursor, arm, teacher):
     # For single orders and replay the successful suffix is public. A
     # fallback EndTurn also closes the seat and does not appear in requests.
     ended = None
-    lone_end = False
+    eligible = None
     if individual:
-        ended = lone_end = event["action"] == {"type": "end_turn"}
+        ended = event["action"] == {"type": "end_turn"}
+        if ended:
+            eligible = cursor["alive"]
     elif arm == "U" and seat == teacher:
-        replay, _ = event["resources"]
-        require(replay["field"] == "replay", "missing replay before seat clock")
-        batch = replay["after"]
-        successful = [a["action"] for r in batch["requests"] for a in r["attempts"] if a["error"] is None]
-        if batch["fallback"]:
-            successful.append({"type": "end_turn"})
-        ended = bool(successful) and successful[-1] == {"type": "end_turn"}
-        lone_end = ended and len(successful) == 1
-        if ended and seat == 1 and cursor["alive"][2]:
-            # In Micro-Duel a conquest leaves elimination pending until
-            # the captor resolves the city's fate (CIVVIS city_capture.rs).
-            # Free Cities cannot cede a city by treaty. A skipped or refused
-            # choice cannot establish this exception to seat 2 playing.
-            resolved = any(order["type"] in CAPTURE_CHOICES for order in successful[:-1])
-            require(after["seat"] == 2 or resolved, "replay skipped a live seat without a city decision")
+        eligible = _replay_end(event, cursor)
+        ended = eligible is not None
 
     stationary = (seat, turn) == (after["seat"], after["turn"])
     if stationary:
@@ -93,9 +105,8 @@ def _advance(event, cursor, arm, teacher):
         require(ended is not False and successor != seat and after["turn"] == turn + int(successor < seat),
                 "impossible seat clock wrap")
         other = (seat + 1) % 3
-        if lone_end:
-            # One observed EndTurn cannot change eligibility before selection.
-            require(cursor["alive"][successor] and (other == successor or not cursor["alive"][other]),
+        if eligible is not None:
+            require(eligible[successor] and (other == successor or not eligible[other]),
                     "end skipped a live seat")
         elif other != successor and other != 2:
             # A major cannot be eliminated and liberated by incoming upkeep.
