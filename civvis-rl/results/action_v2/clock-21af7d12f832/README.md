@@ -6,7 +6,7 @@
 
 ## What was measured
 
-The engineering fixtures on map 100123 ran both teacher seats. The menu pairs use Basic. Replay and separate native controls include Basic and independently salted Random opponents. Each pair starts its own native game. Separate controls establish the fixed comparison paths.
+The engineering fixtures on map 100123 ran both teacher seats. The menu pairs use Basic. Replay and separate native controls include Basic and independently salted Random opponents. Each pair starts its own native game. The archived paths were committed before the rehearsal. The six separate controls ran after the paired fixtures and provided a second check. Screen1 still needs its own independent controls committed before treatments.
 
 | Stream | Cases | Events | Observed turns or orders | Pre-selection records |
 |---|---:|---:|---:|---:|
@@ -29,6 +29,7 @@ The [replay producer](../../../tools/ttm/src/lab/interventions/batch.rs) records
 
 - Release `21af7d12f832` supplied six independent control starts. Three clock tests and six native precondition tests used zero starts. Both releases use CIVVIS `0e087d42e7e21ccba2bf941a528bf305fc9da50f`.
 - At `1963cd9e8a0f`, the locally signed engineering selection for accepted Tasks 20–26 and Task 29 passed 41 targets, comprising 2,526 Python and 67 Rust tests. All 188 starts reconciled in order, 159 on 100123 and 29 on 100139. Including the six separate controls gives **194 engineering starts**. The 44 starts for the paired histories are included in the 188. The local test signature gives no authority for a study.
+- The complete signed run took **1,207.73 seconds**. This exceeds the five-minute warm target. The run included compilation and shared the host with a separate release build. A warm, exclusive timing measurement remains outstanding.
 - The standalone offline suite passed 3,099 tests at that revision. Subsequent synthetic checks exposed 24 accepted contradictions. Rejecting those earlier in verification changed the expected diagnostic in three prior tests. Direct checks still exercise the later native-path and Random comparisons. The final reader at `9e15cd32e353` passed **3,126 tests in 35 modules** and rechecked the original release records. The signed result applies to the earlier revision. Test totals overlap.
 - The [offline verifier](verify.py) rejects eight changes to copies of the release evidence, including false final Free Cities flags in each stream. The [draft checker](diagnosis/check.py) expands all 56 treatments, checks the 69 registered comparisons, reconciles six request-count examples and checks the sources for 22 witnesses. It checks structure and counts. The proposed mechanisms still need paired experiments.
 - All results concern development or engineering. The live handler remains pending. The 72 independent controls and 8,064 paired starts in the registered Screen1 design are prospective. No study roster, training result, performance comparison or promotion follows from this rehearsal.
