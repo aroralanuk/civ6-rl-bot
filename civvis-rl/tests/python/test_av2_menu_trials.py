@@ -1,10 +1,124 @@
 """Three-turn engineering histories for the first newly opened production choice."""
+from copy import deepcopy
 import gzip
 from pathlib import Path
 
 import pytest
 
 from scripts.av2 import causes, interventions as iv, menu_trials, turn_receipts
+import test_av2_engineering_pairs as pairs
+
+
+def _legacy(seat):
+    case = pairs._case("M", seat)
+    case["row"].update(variant=iv.LEGACY, run_sha256="a"*64)
+    return case
+
+
+def _menu_log(cases):
+    starts = [f"av2_controls start 100123 {arm} seat={seat} fog=true"
+              for seat in range(2) for arm in ("N", "L", "N", "L", "N", "V", "N", "V", "N", "R", "N", "R")]
+    starts[0] = f"test {menu_trials.TEST} ... " + starts[0]
+    rows = ["av2_menu_trials case " + causes.compact(case).decode() for case in cases]
+    return "\n".join(["running 1 test", *starts, *rows, "ok",
+                      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.0s"])
+
+
+@pytest.fixture
+def menus():
+    cases = [pairs._case(name, seat) for seat in range(2) for name in menu_trials.LABELS]
+    reference = {(iv.LEGACY, 100123, seat): _legacy(seat) for seat in range(2)}
+    return cases, reference
+
+
+def test_clocked_menu_log_reconciles_with_the_same_unclocked_release(menus):
+    cases, reference = menus
+    old = menu_trials.analyze(_menu_log(cases), reference)
+    pairs._add_clocks([cases])
+    before = deepcopy((cases, reference))
+    text = _menu_log(cases)
+    with pytest.raises(ValueError):
+        menu_trials.analyze(text, reference)
+    current = menu_trials.analyze(text, reference, clocked=True)
+    assert (current["scope"], current["promotion"], current["starts"]) == ("engineering", "HOLD", 24)
+    assert len(current["comparisons"]) == 4
+    assert current["receipts"] != old["receipts"]
+    assert current == dict(old, receipts=[dict(r, evidence=iv.fingerprint(case))
+                                         for r, case in zip(old["receipts"], cases, strict=True)])
+    choices, _ = menu_trials._trial(cases[0], 0, "M", reference[iv.LEGACY, 100123, 0], clocked=True)
+    assert all(d["resources"][-1]["field"] == "seat_clock" for d in choices)
+    assert (cases, reference) == before
+
+
+@pytest.mark.parametrize("value", [None, 0, 1, "false"])
+def test_menu_clock_mode_requires_a_boolean(menus, value):
+    cases, reference = menus
+    if value:
+        pairs._add_clocks([cases])
+    with pytest.raises(ValueError):
+        menu_trials.analyze(_menu_log(cases), reference, clocked=value)
+
+
+def test_clocked_menu_log_cannot_mix_in_an_unclocked_planner_control(menus):
+    cases, reference = menus
+    pairs._add_clocks([cases[:-1]])
+    with pytest.raises(ValueError, match="clock"):
+        menu_trials.analyze(_menu_log(cases), reference, clocked=True)
+
+
+def test_clock_only_native_difference_still_breaks_continuation_pairing(menus):
+    cases, reference = menus
+    pairs._add_clocks([cases])
+    pairs._change_first_clock(cases[2]["events"])
+    with pytest.raises(ValueError, match="native path changed between treatments"):
+        menu_trials.analyze(_menu_log(cases), reference, clocked=True)
+
+
+@pytest.mark.parametrize("damage", [
+    "native_arm", "menu_arm", "native_batch", "ai_batch", "decision", "report", "native_end", "menu_end",
+    "duplicate", "position", "detached", "native_survival", "menu_snapshot", "split",
+])
+def test_menu_trial_validates_both_clocks_before_historical_comparison(damage):
+    case = pairs._case("F", 1)
+    pairs._add_clocks([[case]])
+    events = case["events"]
+    if damage in ("native_arm", "menu_arm"):
+        for event in events[:7] if damage == "native_arm" else events[7:]:
+            if event["status"] not in ("teacher_turn", "terminal"):
+                event["resources"].pop()
+    elif damage in ("native_batch", "ai_batch", "decision"):
+        events[{"native_batch": 4, "ai_batch": 7, "decision": 8}[damage]]["resources"].pop()
+    elif damage in ("report", "native_end", "menu_end", "duplicate"):
+        event = events[{"report": -1, "native_end": 6, "menu_end": -2, "duplicate": 8}[damage]]
+        event["resources"].append(deepcopy(events[8]["resources"][-1]))
+    elif damage == "position":
+        events[8]["resources"].reverse()
+    elif damage == "detached":
+        events[8]["resources"][-1]["before"]["alive"][2] = True
+    elif damage == "native_survival":
+        events[5]["resources"][-1]["after"]["alive"][0] = False
+    elif damage == "menu_snapshot":
+        case["row"]["ttm_detail"]["snapshots"][-1]["alive"][0] = False
+    else:
+        case["row"]["native_detail"]["counters"]["ai_turns"] -= 1
+    with pytest.raises(ValueError):
+        menu_trials._trial(case, 1, "F", _legacy(1), clocked=True)
+
+
+@pytest.mark.parametrize("damage", ["native_resource", "legacy_offer", "extra_field", "clocked_reference"])
+def test_menu_trial_excludes_only_the_appended_clock_from_release_comparison(damage):
+    case, reference = pairs._case("M", 0), _legacy(0)
+    pairs._add_clocks([[case]])
+    if damage == "native_resource":
+        case["events"][2]["resources"].insert(0, dict(field="extra", before=None, after=1))
+    elif damage == "legacy_offer":
+        case["events"][7]["resources"][0]["before"][1]["unit"] += 1
+    elif damage == "extra_field":
+        case["extra"] = True
+    else:
+        pairs._add_clocks([[reference]])
+    with pytest.raises(ValueError):
+        menu_trials._trial(case, 0, "M", reference, clocked=True)
 
 
 @pytest.mark.parametrize("damage", [
