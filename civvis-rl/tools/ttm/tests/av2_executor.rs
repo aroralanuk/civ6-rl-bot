@@ -1265,6 +1265,69 @@ fn check_tile_sightings(mut g: Game, unit: u32) {
         assert!(!known.game().player_can_see(0, site));
         assert_eq!(known.game().map.tiles[&site].improvement.as_deref(), kind);
         let digest = known.digest();
+        if kind == Some("goody_hut") {
+            // A forested hill was tall enough to see over the ridge. The
+            // forest and prize are now gone. Recomputing sight on memory
+            // falsely says the site is still visible before the climb.
+            let mut cleared = charted.clone();
+            let actual = cleared.map.tiles.get_mut(&site).unwrap();
+            actual.hills = true;
+            actual.road = 1;
+            let remembered = civvis::world::RememberedTile {
+                tile: civvis::world::Tile {
+                    feature: Some(Name::new("forest")),
+                    improvement: tile.improvement,
+                    ..*actual
+                },
+                owner: None,
+                seen_turn: cleared.turn,
+            };
+            cleared.players[0]
+                .remembered_tiles
+                .remember(site, remembered, cleared.turn);
+            assert!(!cleared.player_can_see(0, site));
+            let known = View::observe(&cleared, 0);
+            assert!(known.game().player_can_see(0, site));
+            for first in [climb.clone(), Action::MoveTo { unit, to: site }] {
+                let mut s = script(cleared.clone());
+                let r = teacher(1)
+                    .observed_turn(&mut s, |_, v| {
+                        if v.game().units[&unit].pos == from {
+                            return Frame::ordinary([first.clone(), collect.clone()]);
+                        }
+                        assert!(v.game().can_move(unit, site));
+                        Frame::ordinary([fortify.clone()])
+                    })
+                    .unwrap();
+                assert_eq!(r.ledger[0].status, "sighting", "{first:?}");
+                assert_eq!(r.ledger[1].status, "cancelled");
+                assert_eq!(s.taken, [climb.clone(), fortify.clone(), Action::EndTurn]);
+            }
+
+            // A direct endpoint can consume a remembered village before
+            // the first feedback. A real collection has its own evidence.
+            let endpoint = Action::MoveTo { unit, to: site };
+            for present in [true, false] {
+                let mut trial = charted.clone();
+                if present {
+                    *trial.map.tiles.get_mut(&site).unwrap() = tile;
+                }
+                let mut s = Script::new(trial, vec![vec![endpoint.clone()], vec![Action::EndTurn]]);
+                let r = teacher(0)
+                    .observed_turn(&mut s, |_, _| Frame::ordinary([endpoint.clone()]))
+                    .unwrap();
+                assert_eq!(s.game.units[&unit].pos, site);
+                assert_eq!(
+                    s.game.players[0]
+                        .counters
+                        .get("goody_huts_claimed")
+                        .copied()
+                        .unwrap_or_default(),
+                    i64::from(present)
+                );
+                assert_eq!(r.ledger[0].status == "sighting", !present);
+            }
+        }
         for gone in [false, true] {
             if gone && kind.is_none() {
                 continue;
@@ -1272,6 +1335,9 @@ fn check_tile_sightings(mut g: Game, unit: u32) {
             let mut trial = charted.clone();
             if !gone {
                 *trial.map.tiles.get_mut(&site).unwrap() = tile;
+                if kind == Some("barbarian_camp") {
+                    trial.barb_camps.insert(site, 0);
+                }
             }
             let mut s = script(trial);
             assert_eq!(s.offer().unwrap().view.digest(), digest);
