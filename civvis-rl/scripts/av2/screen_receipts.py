@@ -3,7 +3,7 @@ from hashlib import sha256
 from math import isfinite, modf
 from sys import float_info
 
-from . import boundary, causes, continuations, execution, interventions, replay_receipts, screen_shards, trajectories, turn_receipts
+from . import boundary, causes, continuations, execution, interventions, replay_receipts, screen_cadence, screen_shards, trajectories, turn_receipts
 from .causes import require, same
 
 
@@ -165,7 +165,7 @@ def _menu(row, events, played, settings):
         if event["status"] in ("teacher_turn", "terminal"):
             require(not any(event[k] for k in ("units", "queues", "captures")), "change on a reporting boundary")
             continue
-        allowed = {"gold_faith_0", "gold_faith_1"}
+        allowed = {"gold_faith_0", "gold_faith_1", "seat_clock"}
         if event["index"] is not None:
             allowed.update(("offered_prefix", "ambiguous_label"))
             require(not settings["auto_single"] or event["prefix_len"] > 1, "indexed automatic singleton")
@@ -226,6 +226,10 @@ def _menu_capitals(events, facts):
 
 
 def _terminal(row, side, arm, events):
+    # The generic replay reader also handles pre-clock engineering archives.
+    # A Screen1 receipt must never fall back to their two-major cadence.
+    if row["key"]["study"] == "screen1":
+        require(screen_cadence.clock(events[0]) is not None, "missing Screen1 seat clock")
     end = events[-2] if events[-1]["status"] == "teacher_turn" else events[-1]
     result = continuations._outcome(row, side, arm, end)
     capped = result["end_cause"] == "turn_cap"

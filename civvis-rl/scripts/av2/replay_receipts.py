@@ -255,9 +255,10 @@ def _validate(row, settings, batches, positions):
             # Without a complete trace the only supported cadence is 0, 1.
             screen_cadence.check_end(arm["end_cause"], row["ttm"]["turn"], key["max_turns"],
                                      (total + 1) // 2, can_wrap=total % 2 == 0)
-            positions = range(key["seat"], total, 2)
+            positions = [(i, i // 2 + 1) for i in range(key["seat"], total, 2)]
         previous, next_index, closed, fallbacks = 0, 0, True, 0
-        for turn, (index, batch) in enumerate(zip(positions, batches, strict=True), 1):
+        turn = 0
+        for (index, turn), batch in zip(positions, batches, strict=True):
             require(closed and turn <= key["max_turns"], "continued past terminal batch")
             closed = _batch(batch, settings, key["seat"], turn, counts, cov)
             _opponent_orders(previous, batch["before"]["log_len"], index - next_index)
@@ -272,7 +273,7 @@ def _validate(row, settings, batches, positions):
         _opponent_orders(previous, counters["successful_orders"], total - next_index)
         require(0 <= counters["ai_fallbacks"] - fallbacks <= total - teachers, "invalid AI fallback count")
         require(closed or (next_index == total and arm["end_cause"] == "finished"
-                           and same(row["ttm"]["turn"], teachers)), "continued past terminal batch")
+                           and same(row["ttm"]["turn"], turn)), "continued past terminal batch")
         if row["variant"] == "U":
             require(cov["requested"] == cov["covered"] and not cov["refusals"], "unrestricted replay diverged")
         execution.summarize([row], settings)
@@ -283,7 +284,7 @@ def _validate(row, settings, batches, positions):
 def _trace(row, events, arm, side, batches):
     """Check all judge boundaries, including the finalizer after the last seat."""
     key, detail = row["key"], row[side + "_detail"]
-    screen_cadence.check(key, arm, events)
+    screen_cadence.check(key, arm, events, detail=detail)
     counters = detail["counters"]
     n = len(events) - 1
     require(n > 0 and detail["id"] == arm and detail["end_cause"] in ("turn_cap", "finished")
@@ -309,8 +310,11 @@ def _trace(row, events, arm, side, batches):
             require(event["after"]["log"] == event["before"]["log"], "finalizer appended orders")
         else:
             require(event["before"]["log"] != event["after"]["log"], "batch without log progress")
+        attachments = event["resources"]
+        if screen_cadence.clock(event) is not None:
+            attachments = attachments[:-1]
         if proposed:
-            [item] = event["resources"]
+            [item] = attachments
             require(set(item) == {"field", "before", "after"} and item["field"] == "replay"
                     and item["before"] is None, "invalid replay attachment")
             b = item["after"]
@@ -318,9 +322,9 @@ def _trace(row, events, arm, side, batches):
                 require(same(event[edge], {k: b[edge][k] for k in ("game", "visible", "log")}),
                         "batch receipt does not match observed boundary")
             batches.append(b)
-            positions.append(i)
+            positions.append((i, event["turn"]))
         else:
-            require(event["resources"] == [], "unexpected receipt outside a replay batch")
+            require(attachments == [], "unexpected receipt outside a replay batch")
     return positions
 
 
@@ -344,6 +348,7 @@ def validate_pair(row, settings, events):
             for n, u in zip(native, replay):
                 # Native AI notes can change the raw diagnostic view.
                 require((n["turn"], n["seat"]) == (u["turn"], u["seat"])
+                        and same(screen_cadence.clock(n), screen_cadence.clock(u))
                         and all(same(n["after"][k], u["after"][k]) for k in ("game", "log")),
                         "unrestricted batch changed gameplay or log")
             left, right = row["native_detail"], row["ttm_detail"]

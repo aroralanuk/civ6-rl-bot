@@ -543,7 +543,7 @@ def _automatic_only(case):
     assert report["status"] == "teacher_turn"
     attempt, terminal = events[-2:]
     attempt.update(source="automatic", index=None, prefix_len=0, full_rank=None,
-                   plan=None, frame=None, parent=None, resources=[])
+                   plan=None, frame=None, parent=None, resources=attempt["resources"][-1:])
     terminal["decision"] = 0
     row["coverage"].update(decisions=0, turns=0, covered={}, requested={})
     row["ttm_detail"].update(branching=[], counters={})
@@ -585,6 +585,8 @@ def test_refused_unindexed_action_cannot_fabricate_a_control_divergence():
                 index=None, prefix_len=0, full_rank=None, plan=None, frame=None, parent=None, resources=[])
     for event in events[4:]:
         event["sequence"] += 1
+    mark = step["resources"][-1]["before"]
+    fake["resources"].append(dict(field="seat_clock", before=mark, after=mark))
     events.insert(4, fake)
     with pytest.raises(ValueError, match="automatic"):
         screen_receipts.verify(run, spec, key, item["row"], events)

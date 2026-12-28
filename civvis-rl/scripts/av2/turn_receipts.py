@@ -46,7 +46,9 @@ def _automatic(event, settings, detail, cursor):
     # can produce a different singleton. Env aborts if a singleton is refused.
     end = action == {"type": "end_turn"}
     single = settings["auto_single"] and (end or action["type"] in CAPTURES)
-    dead = end and event["order_offset"] == 0 and cursor == 0 and detail["alive"][0] is False
+    stamp = screen_cadence.clock(event)
+    alive = detail["alive"][0] if stamp is None else stamp["before"]["alive"][event["seat"]]
+    dead = end and event["order_offset"] == 0 and cursor == 0 and not alive
     require(not event["refused"] and (single or dead), "automatic order disabled or impossible")
     return len(_AUTOPILOT)
 
@@ -58,8 +60,8 @@ def _path(row, events, settings):
     require(uint(batches) and batches > 0 and arm in ("L", "R", "V"), "missing control or executor")
     split = batches + 1
     native, played = events[:split], events[split:]
-    screen_cadence.check(key, "N", native)
-    screen_cadence.check(key, arm, played, executor_report=bool(row["coverage"]["turns"]))
+    screen_cadence.check(key, "N", native, detail=row["native_detail"])
+    screen_cadence.check(key, arm, played, detail=row["ttm_detail"], executor_report=bool(row["coverage"]["turns"]))
     screen_cadence.check_opening(key, native, played)
     previous = native[0]["before"]
     choices = reports = orders = cursor = 0

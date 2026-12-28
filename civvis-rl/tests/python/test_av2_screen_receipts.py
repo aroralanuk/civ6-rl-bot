@@ -69,6 +69,15 @@ def _report(mode, turn):
     return [dict(field="executor", before=None, after=receipt)]
 
 
+def _clock(t, seat, *, finished=False):
+    return dict(turn=t, seat=seat, alive=[True, True, False], finished=finished)
+
+
+def _stay(event):
+    here = _clock(event["turn"], event["seat"])
+    return dict(field="seat_clock", before=here, after=deepcopy(here))
+
+
 def _case(name="M", seat=0, opp="Random", *, capped=False, reset=False, wrap=False):
     run, spec, key = _identity(name, seat, opp)
     mode = spec["design"]["executor"]
@@ -112,6 +121,11 @@ def _case(name="M", seat=0, opp="Random", *, capped=False, reset=False, wrap=Fal
                                     plan=1, frame=0, parent=0, index=0, prefix_len=2, full_rank=0,
                                     refused=False, resources=[offer]))
             decisions += 1
+        if key["study"] == "screen1":
+            for event in (native[-1], treatment[-1]):
+                event["resources"].append(dict(
+                    field="seat_clock", before=_clock(turn, issuer),
+                    after=_clock(turn+issuer, 1-issuer, finished=i == n-1 and not capped)))
         previous = after
     final = dict(previous, game="fnv1a64:"+"f"*16) if capped else previous
     native.append(_event(key, "N", n, previous, final, "terminal", turn=summary["turn"], end_cause=cause))
@@ -203,12 +217,13 @@ def test_executor_ai_deltas_and_automatic_orders_do_not_count_as_teacher_choices
     case = _case("M", 1)
     events = case[-1]
     opening, step, end, report = events[3:]
-    opening["resources"] = [dict(field="gold_faith_0", before=[0., 0.], after=[5., 0.])]
+    opening["resources"].insert(0, dict(field="gold_faith_0", before=[0., 0.], after=[5., 0.]))
     # Automatic government order precedes the only indexed choice.
     order = dict(type="government", government="oligarchy")
     after = dict(step["before"], log=boundary.log_after(step["before"]["log"], [[1, order]]))
     auto = _event(case[2], "L", 1, step["before"], after, "applied", action=order,
                   source="automatic", refused=False)
+    auto["resources"].append(_stay(auto))
     step["before"] = after
     log = boundary.log_after(after["log"], [[1, END]])
     step["after"]["log"] = end["before"]["log"] = end["after"]["log"] = log
@@ -576,13 +591,25 @@ def test_only_a_dead_seat_can_end_automatically_with_singletons_disabled(name):
     events.pop()
     attempt, terminal = events[-2:]
     attempt.update(source="automatic", index=None, prefix_len=0, full_rank=None,
-                   plan=None, frame=None, parent=None, resources=[])
+                   plan=None, frame=None, parent=None, resources=attempt["resources"][-1:])
     terminal["decision"] = 0
     row["coverage"].update(decisions=0, turns=0, covered={}, requested={})
     row["ttm_detail"].update(branching=[], counters={})
     with pytest.raises(ValueError, match="automatic"):
         turn_receipts.validate_path(row, events, settings)
     row["ttm_detail"]["alive"] = [False, True]
+    with pytest.raises(ValueError, match="survival"):
+        turn_receipts.validate_path(row, events, settings)
+    # A recorded elimination during the opening must agree in both arms.
+    for i in (0, 3):
+        end = events[i]["resources"][-1]["after"]
+        end["alive"][1] = False
+        for edge in ("before", "after"):
+            events[i+1]["resources"][-1][edge]["alive"][1] = False
+    row["native_detail"]["alive"] = [False, True]
+    for side in ("native_detail", "ttm_detail"):
+        for snap in row[side]["snapshots"]:
+            snap["alive"] = [False, True]
     turn_receipts.validate_path(row, events, settings)
 
 
@@ -597,6 +624,8 @@ def test_turn_entry_autopilot_is_an_ordered_subsequence_even_on_refusal(name):
                    action=order, refused=True, error="preview mismatch") for i, order in enumerate(orders)]
     for event in events[4:]:
         event["sequence"] += len(auto)
+    for event in auto:
+        event["resources"].append(_stay(event))
     events[4:4] = auto
     turn_receipts.validate_path(row, events, settings)
     for invalid in (orders[0], orders[2], dict(type="slot_policy", policy="survey")):
@@ -606,3 +635,28 @@ def test_turn_entry_autopilot_is_an_ordered_subsequence_even_on_refusal(name):
     auto[1]["action"] = orders[1]
     with pytest.raises(ValueError, match="automatic"):
         turn_receipts.validate_path(row, events, dict(settings, automation=False))
+
+
+@pytest.mark.parametrize("name", ["M", "F-V-1-checkpoint", "U", "U-site"])
+def test_screen_verification_requires_both_observed_clocks(name):
+    pair = _case(name, 1)
+    screen_receipts.verify(*pair)
+    events = pair[-1]
+    for e in events:
+        e["resources"] = [r for r in e["resources"] if r["field"] != "seat_clock"]
+    with pytest.raises(ValueError, match="clock"):
+        screen_receipts.verify(*pair)
+    row = pair[-2]
+    control = dict(key=row["key"], native=row["native"], native_detail=row["native_detail"], events=events[:3])
+    with pytest.raises(ValueError, match="clock"):
+        screen_receipts.native_control(control)
+
+
+def test_living_snapshot_agrees_with_screen_clock_at_wrap():
+    pair = _case("U", 1, capped=True)
+    screen_receipts.verify(*pair)
+    row = pair[-2]
+    for side in ("native_detail", "ttm_detail"):
+        row[side]["snapshots"][0]["alive"] = [True, False]
+    with pytest.raises(ValueError, match="survival"):
+        screen_receipts.verify(*pair)
