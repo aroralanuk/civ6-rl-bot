@@ -47,21 +47,41 @@ def _advance(event, cursor, arm, teacher):
                 and event["action"] == {"type": "end_turn"}, "missing automatic dead-seat end")
     if event["refused"]:
         require(individual and after == cursor, "refusal changed seat clock")
-    elif individual and event["action"] != {"type": "end_turn"}:
-        require((seat, turn) == (after["seat"], after["turn"]), "non-end advanced seat clock")
-    elif (seat, turn) == (after["seat"], after["turn"]):
-        require(after["finished"], "incomplete seat batch")
+        return after
+
+    # For single orders and replay the successful suffix is public. A
+    # fallback EndTurn also closes the seat and does not appear in requests.
+    ended = None
+    lone_end = False
+    if individual:
+        ended = lone_end = event["action"] == {"type": "end_turn"}
+    elif arm == "U" and seat == teacher:
+        replay, _ = event["resources"]
+        require(replay["field"] == "replay", "missing replay before seat clock")
+        batch = replay["after"]
+        successful = [a["action"] for r in batch["requests"] for a in r["attempts"] if a["error"] is None]
+        if batch["fallback"]:
+            successful.append({"type": "end_turn"})
+        ended = bool(successful) and successful[-1] == {"type": "end_turn"}
+        lone_end = ended and len(successful) == 1
+
+    stationary = (seat, turn) == (after["seat"], after["turn"])
+    if stationary:
+        require(ended is not True and (individual or after["finished"]), "incomplete or stationary seat end")
     else:
         successor = after["seat"]
-        require(successor != seat and after["turn"] == turn + int(successor < seat),
+        require(ended is not False and successor != seat and after["turn"] == turn + int(successor < seat),
                 "impossible seat clock wrap")
         other = (seat + 1) % 3
-        if individual:
+        if lone_end:
             # One observed EndTurn cannot change eligibility before selection.
             require(cursor["alive"][successor] and (other == successor or not cursor["alive"][other]),
                     "end skipped a live seat")
-        elif other != successor:
-            require(not (cursor["alive"][other] and after["alive"][other]), "batch skipped a live seat")
+        elif other != successor and other != 2:
+            # A major cannot be eliminated and liberated by incoming upkeep.
+            # Free Cities can lose its final city before EndTurn and regain
+            # one on the incoming loyalty tick, even with both flags true.
+            require(not (cursor["alive"][other] and after["alive"][other]), "batch skipped a live major")
     return after
 
 
