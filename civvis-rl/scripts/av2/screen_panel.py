@@ -1,0 +1,79 @@
+"""Offline Task 29 Screen1 reduction for a closed, immutable serial sweep (HOLD)."""
+from collections import deque
+from collections.abc import Iterable, Sequence
+from copy import deepcopy
+import json
+
+from . import gates, interventions, screen_evidence, screen_pairs, screen_receipts, screen_starts
+from .causes import compact, require, same
+
+
+def _slot(key):
+    require(isinstance(key, dict), "invalid Screen1 key")
+    return (*interventions._panel_key(key), key["opp"])
+
+
+def _controls(seeds, assignments):
+    remaining = {_slot(key): key for key in interventions.screen_keys(seeds)}
+    fixed = {}
+    require(isinstance(assignments, Iterable), "expected independent Screen1 controls")
+    for record in assignments:
+        require(isinstance(record, (tuple, list)) and len(record) == 4, "invalid Screen1 control")
+        key, origin, native, path = record
+        slot = _slot(key)
+        expected = remaining.pop(slot, None)
+        require(expected is not None and screen_pairs._matches_key(key, expected),
+                "duplicate or unexpected Screen1 control")
+        require(all(type(d) is str and screen_starts._hex(d) for d in (origin, path)),
+                "invalid Screen1 control digest")
+        gates._validate_arm(native, key["seat"], key["max_turns"], "Screen1 N")
+        fixed[slot] = expected, origin, deepcopy(native), path
+    require(not remaining, "missing Screen1 control")
+    return fixed
+
+
+def _observations(rows):
+    while rows:
+        design, treatment, origin, row = json.loads(rows.popleft())
+        # execution.summarize uses only the list length and unrestricted
+        # requires an empty list. The receipt already checked each refusal.
+        coverage = row["coverage"]
+        coverage["refusals"] = [None] * coverage["refusals"]
+        yield design, treatment, origin, row
+
+
+def verify(directory, seeds, stderr, assignments, *, build_sha256, protocol_sha256,
+           split_sha256, inputs_sha256):
+    """Return interventions.screen_panel for one fresh, one-worker interventions/ tree.
+
+    Supply one independently fixed (CaseKey, origin_sha256, native summary,
+    native_path_sha256) for each of the 72 keys, in any order. The digests
+    follow screen_receipts.verify. The caller establishes control provenance,
+    custody, freshness, and the ordered maps and commitments required by
+    screen_evidence.verify. This grants no authority or promotion.
+    """
+    require(isinstance(seeds, Sequence), "expected ordered Screen1 maps")
+    seeds = tuple(seeds)
+    fixed = _controls(seeds, assignments)
+    rows = deque()
+
+    def check_pair(run, spec, use, row, events):
+        receipt = screen_receipts.verify(run, spec, use, row, events)
+        _, origin, native, path = fixed[_slot(use)]
+        case = f"{run} {use}"
+        require(receipt["origin_sha256"] == origin, f"wrong Screen1 origin for {case}")
+        require(receipt["native_path_sha256"] == path, f"wrong Screen1 native path for {case}")
+        require(same(row["native"], native), f"wrong Screen1 native summary for {case}")
+        settings = spec["design"]["settings"]
+        # Detach the verified outcome before the reader resumes. Keep no
+        # events, offers, reports or refused actions across callbacks.
+        coverage = dict(row["coverage"], refusals=receipt["refusals"])
+        rows.append(compact([settings["contrast_sha256"], settings["treatment"],
+                             receipt["origin_sha256"], dict(row, coverage=coverage)]))
+
+    counts = screen_evidence.verify(
+        directory, seeds, stderr, build_sha256=build_sha256, protocol_sha256=protocol_sha256,
+        split_sha256=split_sha256, inputs_sha256=inputs_sha256, check_pair=check_pair)
+    require(same(counts, dict(runs=112, shards=1344, pairs=4032, starts=8064))
+            and len(rows) == counts["pairs"], "incomplete serial Screen1 sweep")
+    return interventions.screen_panel(seeds, (v[:3] for v in fixed.values()), _observations(rows))
