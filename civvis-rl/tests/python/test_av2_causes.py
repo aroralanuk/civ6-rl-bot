@@ -1541,13 +1541,17 @@ def test_failed_reconstruction_cannot_supply_a_later_actor_or_production_queue(s
     if stale == "partner_inputs":
         partner = dict(id=8, owner=0, birth=None, source=None)
         later["units"] = [dict(field=stale, before=None, after=partner)]
+    elif stale == "target":
+        target = dict(pos=[2, 1], city=None, units=[], visible=False,
+                      defense=None, targetable_units=[])
+        later["captures"] = [dict(field="target", before=target, after=deepcopy(target))]
     c.check_samples(row, events, counts)
     if stale == "partner_inputs":
         later["units"][0]["before"] = partner
     elif stale == "queue":
         later["queues"] = [dict(field="projected", before=[], after=[])]
     elif stale == "target":
-        later["captures"] = [dict(field="projected_target", before={}, after={})]
+        later["captures"].append(dict(field="projected_target", before={}, after={}))
     elif stale == "effect":
         later["resources"].append(dict(field="projected_effect", before={}, after={}))
     elif stale == "faith":

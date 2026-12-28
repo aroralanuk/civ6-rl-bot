@@ -860,6 +860,30 @@ def melee_witness(e, r, flags, sampled):
     return evidence["birth_source"], reason
 
 
+STRIKES = {"attack", "ranged", "air_strike", "city_strike", "encampment_strike",
+           "district_strike", "priority_target", "theological_attack"}
+
+
+def check_strike(e, request):
+    """Bind both target inventories to the requested hex at the immediate order boundary."""
+    action = e["action"]
+    pos = action.get("target")
+    require(action.get("type") == request["kind"] and isinstance(pos, list)
+            and len(pos) == 2 and all(type(x) is int for x in pos), "invalid strike target")
+    require(isinstance(e.get("captures"), list), "missing strike inventories")
+    records = fields(e, "captures")
+    expected = {"target", "projected_target"} if request["reconstructed"] else {"target"}
+    require(set(records) == expected, "wrong observed or projected strike inventories")
+    for pair in records.values():
+        for snapshot in pair:
+            require(isinstance(snapshot, dict) and same(snapshot.get("pos"), pos)
+                    and type(snapshot.get("visible")) is bool, "detached strike evidence")
+    # A skipped request cannot change the real board. The projected strike
+    # can still land and remove a unit or change a district's defenses.
+    if not request["choices"]:
+        require(same(*records["target"]), "skipped strike changed target")
+
+
 PARTNERS = {"link_units": "with", "combine_units": "with", "swap": "other", "condemn_heretic": "target_unit"}
 
 
@@ -975,6 +999,8 @@ def check_samples(row, events, counts):
         step, primary, flags, kind = r["step"], r["primary"], set(r["flags"]), r["kind"]
         difference, survived = survival(e, r, data, current)
         if current:
+            if kind in STRIKES:
+                check_strike(e, r)
             if "exact" in flags:
                 check_exact_effect(r, data)
             # One fork supplies the entire plan, including entries logged
