@@ -2089,7 +2089,7 @@ fn surviving_target_releases_only_the_conditional_reserve() {
 
     // Spending the attack token without a blow is insufficient.
     // Neither an apparent credit nor an untouched economy proves combat.
-    for change in [
+    let changes: [Option<Edit>; 2] = [
         None,
         Some(|game: &mut Game| {
             let attacker = game
@@ -2098,8 +2098,9 @@ fn surviving_target_releases_only_the_conditional_reserve() {
                 .find(|u| u.owner == 0 && u.attacks_left == 0 && u.kind.as_str() == "warrior")
                 .unwrap();
             attacker.damage_dealt += 1;
-        } as Edit),
-    ] {
+        }),
+    ];
+    for change in changes {
         let mut s = Script::new(
             g.clone(),
             vec![vec![attack.clone()], vec![backup.clone(), Action::EndTurn]],
