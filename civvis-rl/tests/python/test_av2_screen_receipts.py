@@ -694,3 +694,36 @@ def test_lone_end_turn_cannot_skip_a_live_free_city_on_wrap(name):
     first["after"]["alive"][2] = last["before"]["alive"][2] = True
     with pytest.raises(ValueError):
         screen_receipts.verify(*case)
+
+
+@pytest.mark.parametrize("capture", [False, True])
+def test_replay_needs_a_possible_city_loss_to_skip_then_reactivate_free_cities(capture):
+    case = _case("U-site", 1)
+    row, events = case[-2:]
+    for first, last in ((events[0], events[1]), (events[3], events[4])):
+        first["resources"][-1]["after"]["alive"][2] = last["resources"][-1]["before"]["alive"][2] = True
+        last["resources"][-1]["after"]["alive"][2] = True
+    step, end = events[-2:]
+    batch = step["resources"][0]["after"]
+    # Recompute the complete replay suffix. Both cases have more than one
+    # successful order and identical survival flags on both boundaries.
+    orders = ([dict(type="attack", unit=3, target=[2, 1]), dict(type="keep_city", city=9)]
+              if capture else [dict(type="fortify", unit=3)])
+    batch["requests"][:0] = [dict(requested=a, attempts=[dict(action=a, error=None)],
+                                 reason="exact", movement=None) for a in orders]
+    orders.append(END)
+    total = 1 + len(orders)
+    batch["history"]["orders"] = len(orders)
+    log = boundary.log_after(step["before"]["log"], [[1, a] for a in orders])
+    for edge in ("after", "after_ai", "proposal"):
+        batch[edge].update(log_len=total, log=log)
+    step["after"]["log"] = end["before"]["log"] = end["after"]["log"] = log
+    kinds = {a["type"]: 1 for a in orders}
+    row["coverage"].update(requested=kinds, covered=kinds.copy(), decisions=len(orders))
+    row["ttm_detail"]["counters"].update(successful_orders=total, replay_applied=len(orders),
+                                         replay_requested=len(orders))
+    if capture:
+        screen_receipts.verify(*case)
+    else:
+        with pytest.raises(ValueError, match="skipped a live seat"):
+            screen_receipts.verify(*case)
