@@ -3,18 +3,30 @@
 #![cfg(feature = "v2-lab")]
 
 use civvis_env::config::SeatKind::{self, Basic, Random};
-use civvis_ttm::lab::interventions::episode::paired_fixture;
+use civvis_ttm::lab::interventions::{episode::paired_fixture, paired};
 use civvis_ttm::lab::protocol::{CaseKey, DecisionSample, Event, OutcomeRow, Study, OUTCOME};
 use civvis_ttm::lab::runner::TraceSink;
-use civvis_ttm::lab::{contrasts, handler, Result};
+use civvis_ttm::lab::{contrasts, handler, Handler, Result};
 use serde_json::{json, Value};
 
 #[derive(Default)]
-struct Trace(Vec<Value>);
+struct Trace {
+    events: Vec<Value>,
+    starts: Vec<(CaseKey, String, usize)>,
+    allow_pair: bool,
+}
 
 impl TraceSink for Trace {
+    fn screen_start(&mut self, key: &CaseKey, arm: &str) -> Result<()> {
+        self.starts
+            .push((key.clone(), arm.into(), self.events.len()));
+        if !self.allow_pair || self.starts.len() > 2 {
+            return Err("denied replay start".into());
+        }
+        Ok(())
+    }
     fn event(&mut self, e: &Event) -> Result<()> {
-        self.0.push(json!(e));
+        self.events.push(json!(e));
         Ok(())
     }
     fn sample(&mut self, _: &DecisionSample) -> Result<()> {
@@ -53,6 +65,10 @@ fn pair_real_native_and_replay_on_each_opponent_stream() {
             .unwrap()
     };
     assert!(handler("interventions").unwrap().require().is_err());
+    assert!(matches!(
+        handler("interventions").unwrap(),
+        Handler::Pending(29)
+    ));
     let mut trace = Trace::default();
     let normal = key(Basic, 0, 0);
     for other in [
@@ -86,7 +102,18 @@ fn pair_real_native_and_replay_on_each_opponent_stream() {
     let mut edited = design(Basic, "U").clone();
     edited.settings.get_mut("treatment").unwrap()["queue"] = json!(true);
     assert!(paired_fixture(&normal, &edited, &mut trace).is_err());
-    assert!(trace.0.is_empty());
+    assert!(paired::engineering_fixture(
+        &key(Random, 0, 0),
+        design(Random, "U-without-Q"),
+        &mut trace,
+    )
+    .is_err());
+    assert!(trace.events.is_empty() && trace.starts.is_empty());
+
+    let err = paired::engineering_fixture(&normal, design(Basic, "U"), &mut trace).unwrap_err();
+    assert_eq!(err.to_string(), "denied replay start");
+    assert_eq!(trace.starts, [(normal, "N".to_owned(), 0)]);
+    assert!(trace.events.is_empty());
 
     let mut cases = vec![];
     for seat in 0..2 {
@@ -99,16 +126,28 @@ fn pair_real_native_and_replay_on_each_opponent_stream() {
         ] {
             let k = key(opp, rep, seat);
             let d = design(opp, label);
-            let mut trace = Trace::default();
-            let result = paired_fixture(&k, d, &mut trace);
-            cases.push((k, d, trace.0, result));
+            let mut trace = Trace {
+                allow_pair: true,
+                ..Trace::default()
+            };
+            let result = paired::engineering_fixture(&k, d, &mut trace);
+            cases.push((k, d, trace, result));
         }
     }
     let mut random_logs = std::collections::BTreeSet::new();
     let mut streams = std::collections::BTreeMap::new();
-    for (key, d, events, result) in cases {
+    assert_eq!(cases.len(), 10);
+    for (key, d, trace, result) in cases {
         let outcome = result.unwrap();
         outcome.validate(&key, d).unwrap();
+        assert_eq!(
+            trace.starts,
+            [
+                (key.clone(), "N".to_owned(), 0),
+                (key.clone(), "U".to_owned(), 7)
+            ]
+        );
+        let events = trace.events;
         assert_eq!(events.len(), 14);
         let (native, replay) = events.split_at(7);
         for (arm, log) in [("N", native), ("U", replay)] {

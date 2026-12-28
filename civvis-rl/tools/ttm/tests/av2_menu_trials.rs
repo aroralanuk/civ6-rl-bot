@@ -3,17 +3,30 @@
 #![cfg(feature = "v2-lab")]
 
 use civvis_env::config::SeatKind::Basic;
+use civvis_ttm::lab::interventions::paired;
 use civvis_ttm::lab::protocol::{CaseKey, DecisionSample, Event, OutcomeRow, Study, OUTCOME};
 use civvis_ttm::lab::runner::TraceSink;
-use civvis_ttm::lab::{contrasts, executor, handler, Result};
+use civvis_ttm::lab::{contrasts, executor, handler, Handler, Result};
 use serde_json::{json, Value};
 
 #[derive(Default)]
-struct Trace(Vec<Value>);
+struct Trace {
+    events: Vec<Value>,
+    starts: Vec<(CaseKey, String, usize)>,
+    allow_pair: bool,
+}
 
 impl TraceSink for Trace {
+    fn screen_start(&mut self, key: &CaseKey, arm: &str) -> Result<()> {
+        self.starts
+            .push((key.clone(), arm.into(), self.events.len()));
+        if !self.allow_pair || self.starts.len() > 2 {
+            return Err("denied menu start".into());
+        }
+        Ok(())
+    }
     fn event(&mut self, event: &Event) -> Result<()> {
-        self.0.push(json!(event));
+        self.events.push(json!(event));
         Ok(())
     }
     fn sample(&mut self, _: &DecisionSample) -> Result<()> {
@@ -25,6 +38,10 @@ impl TraceSink for Trace {
 fn both_seats_share_a_native_trace_across_legacy_full_and_observed_menus() {
     let designs = contrasts::templates(include_bytes!("fixtures/av2_screen1.json")).unwrap();
     assert!(handler("interventions").unwrap().require().is_err());
+    assert!(matches!(
+        handler("interventions").unwrap(),
+        Handler::Pending(29)
+    ));
     let mut cases = vec![];
     for seat in 0..2 {
         let key = CaseKey {
@@ -51,40 +68,61 @@ fn both_seats_share_a_native_trace_across_legacy_full_and_observed_menus() {
                 .iter()
                 .find(|d| d.variant == label && d.config.seats[1] == Basic)
                 .unwrap();
-            let mut events = Trace::default();
+            let mut trace = Trace::default();
             let mut changed = design.clone();
             changed.config.width += 1;
-            assert!(executor::menu_fixture(&key, &changed, &mut events).is_err());
+            assert!(executor::menu_fixture(&key, &changed, &mut trace).is_err());
             let wrong = CaseKey {
                 max_turns: 4,
                 ..key.clone()
             };
-            assert!(executor::menu_fixture(&wrong, design, &mut events).is_err());
-            assert!(events.0.is_empty());
-            let result = executor::menu_fixture(&key, design, &mut events);
-            cases.push((key.clone(), label, design, events, result));
+            assert!(executor::menu_fixture(&wrong, design, &mut trace).is_err());
+            let other = CaseKey {
+                seed: 100_139,
+                ..key.clone()
+            };
+            assert!(paired::engineering_fixture(&other, design, &mut trace).is_err());
+            assert!(trace.events.is_empty() && trace.starts.is_empty());
+            if cases.is_empty() {
+                let err = paired::engineering_fixture(&key, design, &mut trace).unwrap_err();
+                assert_eq!(err.to_string(), "denied menu start");
+                assert_eq!(trace.starts, [(key.clone(), "N".to_owned(), 0)]);
+                assert!(trace.events.is_empty());
+            }
+            let mut trace = Trace {
+                allow_pair: true,
+                ..Trace::default()
+            };
+            let result = paired::engineering_fixture(&key, design, &mut trace);
+            cases.push((key.clone(), label, design, trace, result));
         }
     }
     // Compare only after collecting the fixed schedule for both seats.
     let mut paths = [None, None];
     let mut observed = [None, None];
-    for (key, label, design, events, result) in cases {
+    assert_eq!(cases.len(), 12);
+    for (key, label, design, trace, result) in cases {
         let native = &mut paths[key.seat];
         let outcome = result.unwrap();
         outcome.validate(&key, design).unwrap();
-        let n: Vec<_> = events.0.iter().filter(|e| e["arm"] == "N").collect();
-        let player: Vec<_> = events
-            .0
-            .iter()
-            .filter(|e| e["arm"] == design.executor)
-            .collect();
-        assert_eq!(n.len() + player.len(), events.0.len());
+        assert_eq!(
+            trace.starts,
+            [
+                (key.clone(), "N".to_owned(), 0),
+                (key.clone(), design.executor.clone(), 7)
+            ]
+        );
+        let events = trace.events;
+        let (n, player) = events.split_at(7);
+        assert!(n[..6].iter().all(|e| e["status"] == "ai_batch"));
+        assert_eq!(n[6]["status"], "terminal");
+        assert_eq!(n[6]["end_cause"], "turn_cap");
         assert_eq!(n[0]["before"], player[0]["before"]);
-        for arm in [&n, &player] {
+        for (arm, id) in [(n, "N"), (player, design.executor.as_str())] {
             assert!(arm
                 .iter()
                 .enumerate()
-                .all(|(i, e)| e["sequence"] == i && e["key"] == json!(key)));
+                .all(|(i, e)| e["arm"] == id && e["sequence"] == i && e["key"] == json!(key)));
             assert_eq!(arm.iter().filter(|e| !e["end_cause"].is_null()).count(), 1);
         }
         let path = json!([outcome.native, n]);
@@ -154,7 +192,7 @@ fn both_seats_share_a_native_trace_across_legacy_full_and_observed_menus() {
         };
         eprintln!(
             "av2_menu_trials case {}",
-            json!({"row":row,"events":events.0})
+            json!({"row":row,"events":events})
         );
     }
 }
