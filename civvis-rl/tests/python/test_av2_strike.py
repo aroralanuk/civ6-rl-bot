@@ -263,7 +263,7 @@ def order(kind="attack", *, pos=(5, 4), owner=1, error=None, flags=("exact",)):
 
 def verify_order(event, request, data):
     from scripts.av2 import strike
-    strike.check_execution(check_strike(event, request), request, event["seat"], data)
+    strike.check_execution(check_strike(event, request), request, event, data)
 
 
 @pytest.mark.parametrize("side", ["before", "after"])
@@ -349,3 +349,82 @@ def test_hex_bounds_allow_negative_axial_columns(pos):
         check_strike(*order(pos=point)[:2])
     with pytest.raises(ValueError, match="strike"):
         check_strike(*order(pos=pos)[:2])
+
+
+@pytest.mark.parametrize("kind", ["air_strike", "ranged"])
+@pytest.mark.parametrize("aligned", [False, True])
+def test_off_tile_patrol_membership_is_material(kind, aligned):
+    event, request, data = order(kind, flags=("partial" if aligned else "exact",))
+    request["aligned_prefix"] = aligned
+    live, planned = event["captures"]
+    for pair in (live, planned):
+        for side in ("before", "after"):
+            pair[side].update(units=[], targetable_units=[89])
+    verify_order(event, request, data)
+    if aligned:
+        planned["before"]["targetable_units"] = [90]
+        request["links"]["target"] = dict(step=4)
+    else:
+        planned["after"].update(targetable_units=[], war={})
+    with pytest.raises(ValueError, match="strike"):
+        verify_order(event, request, data)
+
+
+@pytest.mark.parametrize("kind", ["ranged", "air_strike", *BOMBARD, "priority_target", "attack"])
+def test_projected_tail_success_requires_sight_for_distance_attacks_only(kind):
+    event, request, data = order(kind, flags=("advanced",))
+    request["choices"] = []
+    event["captures"][1]["before"].update(visible=False, targetable_units=[], war={})
+    if kind == "attack":
+        verify_order(event, request, data)
+    else:
+        with pytest.raises(ValueError, match="strike"):
+            verify_order(event, request, data)
+
+
+@pytest.mark.parametrize("kind", ["ranged", "attack", "theological_attack", "air_strike"])
+def test_success_cannot_hit_the_acting_unit(kind):
+    event, request, data = order(kind)
+    for pair in event["captures"]:
+        pair["before"].update(units=[[5, 1]], targetable_units=[5])
+    with pytest.raises(ValueError, match="strike"):
+        verify_order(event, request, data)
+
+
+def test_authority_can_refuse_a_stale_actor_whose_identifier_was_reused():
+    event, request, data = order(error="not your unit", flags=("refusal",))
+    for side in ("before", "after"):
+        event["captures"][0][side].update(units=[[5, 1]], targetable_units=[5])
+    request["links"]["target"] = None
+    verify_order(event, request, data)
+
+
+@pytest.mark.parametrize("field", ["gold", "faith", "trade_routes"])
+@pytest.mark.parametrize("refused", [False, True])
+def test_refused_or_missing_strike_freezes_the_actual_effect(field, refused):
+    event, request, data = order(error="no moves", flags=("refusal",))
+    if not refused:
+        request.update(choices=[], flags=["declined"])
+    for panel in data["actual_effect"]:
+        panel[field] = [] if field == "trade_routes" else 25
+    data["prerequisites"][1] = dict(data["actual_effect"][0])
+    verify_order(event, request, data)
+    data["actual_effect"][1][field] = [[42, 53, 7]] if field == "trade_routes" else 0
+    with pytest.raises(ValueError, match="strike"):
+        verify_order(event, request, data)
+
+
+@pytest.mark.parametrize("owner", [1, 2])
+def test_aligned_major_wars_and_implicit_free_city_hostility(owner):
+    event, request, data = order(owner=owner, error="not hostile", flags=("refusal", "missing_target"))
+    for side in ("before", "after"):
+        event["captures"][0][side].update(war={str(owner):False}, targetable_units=[], blocking_units=[10])
+    data["prerequisites"][1]["war"] = []
+    for panel in data["actual_effect"]:
+        panel["war"] = []
+    request["links"]["war"] = dict(step=4)
+    if owner == 1:
+        verify_order(event, request, data)
+        request["aligned_prefix"] = True
+    with pytest.raises(ValueError, match="strike"):
+        verify_order(event, request, data)

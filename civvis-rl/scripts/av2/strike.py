@@ -1,11 +1,13 @@
 """Offline checks for the physical inventory and decisions in a Task 27 strike."""
 
+import json
 from collections import Counter
 
 
 DIRECT = {"attack", "ranged", "air_strike"}
 BOMBARD = {"city_strike", "encampment_strike", "district_strike"}
 PATROLS = {"ranged", "air_strike"}
+REQUIRES_SIGHT = PATROLS | BOMBARD | {"priority_target"}
 
 
 def _require(ok, reason):
@@ -196,9 +198,11 @@ def check_claims(records, request, seat):
 
 
 def _physical(snapshot):
-    # Unit order, eligibility and fog memory aren't part of Rust's material
-    # comparison. Each physical unit id is already unique in check_snapshot.
-    return dict(snapshot["units"]), snapshot["city"], snapshot["defense"]
+    # A patrolling fighter can defend the tile while based elsewhere. The
+    # target list is the only place the witness records its presence.
+    units = dict(snapshot["units"])
+    remote = set(snapshot["targetable_units"]) - units.keys()
+    return units, snapshot["city"], snapshot["defense"], remote
 
 
 def _major_war(panel):
@@ -211,8 +215,14 @@ def _major_war(panel):
     return [0, 1] in wars
 
 
-def _possible(snapshot, kind, seat, at_war):
+def _possible(snapshot, action, seat, at_war):
     """Necessary conditions only. The capture omits unit classes and faiths."""
+    kind = action["type"]
+    if kind in REQUIRES_SIGHT and not snapshot["visible"]:
+        return False
+    actor = action.get("unit")
+    if actor in snapshot["targetable_units"] or dict(snapshot["units"]).get(actor, seat) != seat:
+        return False
     if snapshot["blocking_units"] or snapshot["blocked_by_defense"]:
         return False
 
@@ -233,14 +243,24 @@ def _possible(snapshot, kind, seat, at_war):
     return bool(enemies or (kind in PATROLS and snapshot["targetable_units"]))
 
 
-def check_execution(records, request, seat, data):
+def check_execution(records, request, event, data):
     """Join a sampled request to the immediate, pre-automation strike effects."""
     observed = records["target"]
-    kind, choices = request["kind"], request["choices"]
+    seat, choices = event["seat"], request["choices"]
     _require(seat in (0, 1) and len(choices) <= 1, "seat or attempt count")
     applied = bool(choices) and choices[0][2] is None
     if not applied:
         _require(observed[0] == observed[1], "skipped or refused order changed target")
+        panels = data.get("actual_effect")
+        _require(panels and len(panels) == 2 and
+                 json.dumps(panels[0], sort_keys=True, allow_nan=False) ==
+                 json.dumps(panels[1], sort_keys=True, allow_nan=False),
+                 "skipped or refused order changed resources")
+    # This panel fixes two majors, no city states and no barbarians. The
+    # remaining Free Cities seat is always hostile, even without a treaty row.
+    for pair in records.values():
+        for snapshot in pair:
+            _require(snapshot["war"].get("2", True), "peace with Free Cities")
     # A lost projection has no corresponding attack to check. The actual
     # attempt may still succeed and must have had a possible target.
     def check_board(field, pair, success, prerequisite=None):
@@ -253,7 +273,7 @@ def check_execution(records, request, seat, data):
             hostile = snapshot["war"].get(str(1 - seat))
             _require(hostile is None or hostile == _major_war(panel), "unsubstantiated major hostility")
         if success:
-            _require(_possible(pair[0], kind, seat, at_war), "success without a possible defender")
+            _require(_possible(pair[0], event["action"], seat, at_war), "success without a possible defender")
 
     if request["reconstructed"]:
         planned = records["projected_target"]
@@ -273,5 +293,8 @@ def check_execution(records, request, seat, data):
         _require(prerequisites and len(prerequisites) == 2, "missing prerequisites")
         check_board("projected_effect", planned, True, prerequisites[0])
         check_board("actual_effect", observed, applied, prerequisites[1])
+        if request["aligned_prefix"]:
+            _require(prerequisites[0]["war"] == prerequisites[1]["war"],
+                     "different war sets on an aligned prefix")
     elif choices:
         check_board("actual_effect", observed, applied)

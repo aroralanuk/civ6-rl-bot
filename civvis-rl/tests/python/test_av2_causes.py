@@ -1580,6 +1580,8 @@ def test_failed_reconstruction_cannot_supply_a_later_actor_or_production_queue(s
                       targetable_defense=False, blocked_by_defense=False,
                       targetable_units=[], blocking_units=[], war={})
         later["captures"] = [dict(field="target", before=target, after=deepcopy(target))]
+        # Even an advanced tail retains both readings of the frozen M state.
+        later["resources"].append(dict(field="actual_effect", before=dict(war=[]), after=dict(war=[])))
     c.check_samples(row, events, counts)
     if stale == "partner_inputs":
         later["units"][0]["before"] = partner

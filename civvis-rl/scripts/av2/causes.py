@@ -999,7 +999,7 @@ def check_samples(row, events, counts):
         if current:
             if kind in STRIKES:
                 records = check_strike(e, r)
-                strike.check_execution(records, r, e["seat"], data)
+                strike.check_execution(records, r, e, data)
             if "exact" in flags:
                 check_exact_effect(r, data)
             # One fork supplies the entire plan, including entries logged
