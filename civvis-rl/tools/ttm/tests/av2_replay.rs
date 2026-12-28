@@ -66,6 +66,7 @@ fn teacher_round_trip(initial: &Game, seat: usize) -> Value {
         assert_eq!(result.proposal, Fingerprint::of(&proposal, seat));
         assert_eq!(result.after_ai, Fingerprint::of(&expected, seat));
         assert_eq!(result.fallback, finish_seat(&mut expected, seat).unwrap());
+        assert_eq!(result.batch.end_turn_alive, Some([true, true, false]));
         assert!(result
             .batch
             .requests
@@ -123,6 +124,9 @@ fn teacher_round_trip(initial: &Game, seat: usize) -> Value {
                 after.log_len - turn.after_ai.log_len,
                 usize::from(turn.fallback)
             );
+            let receipt = turn.receipt(before, after);
+            assert!(receipt.get("end_turn_alive").is_none());
+            assert_eq!(receipt["history"], serde_json::json!(turn.batch.history));
             Ok(())
         },
     )
@@ -363,6 +367,33 @@ fn purchase_deployment(game: &Game, city: u32, buy: &Action) {
     assert!(!omitted.units.contains_key(&unit));
     assert_eq!(omitted.players[0].gold, funds);
     assert_eq!(omitted.log.len(), game.log.len() + 1);
+
+    // Put the last Free Cities settler on the deployment tile. Only the
+    // purchased warrior can take it. Both replays close the same proposal.
+    let mut stage = game.clone();
+    stage.players[2].alive = true;
+    let settler = stage
+        .units
+        .values_mut()
+        .find(|u| u.owner == 1 && u.kind == "settler")
+        .unwrap();
+    settler.owner = 2;
+    settler.pos = to;
+    let stage = stage.player_decision_view(0); // rebuild occupancy
+    assert!(stage.players[2].alive && stage.player_city_ids(2).is_empty());
+    let mut capture = Proposal::fork(&stage).unwrap();
+    for action in [&leave, buy, &deploy, &Action::EndTurn] {
+        capture.apply(0, action).unwrap();
+    }
+    assert!(!capture.board().players[2].alive);
+    for (variant, eligible) in [("U", false), ("U-without-P", true)] {
+        let mut replay = stage.clone();
+        let batch = control(variant)
+            .apply_batch(&mut replay, &capture, 0)
+            .unwrap();
+        assert_eq!(replay.log.last(), Some(&(0, Action::EndTurn)));
+        assert_eq!(batch.end_turn_alive, Some([true, true, eligible]));
+    }
     eprintln!(
         "av2_replay deployment {}",
         serde_json::json!({
@@ -439,6 +470,7 @@ fn batch_boundaries(game: &Game) {
         let filter = control(variant);
         let batch = filter.apply_batch(&mut actual, &plan, 0).unwrap();
         assert_eq!(actual.winner, Some(0));
+        assert_eq!(batch.end_turn_alive, None);
         let [request] = batch.requests.as_slice() else {
             panic!("expected one endpoint")
         };
@@ -659,6 +691,25 @@ fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
         .unwrap();
     assert_eq!(empty.history.orders, 0);
     assert!(empty.requests.is_empty());
+    assert_eq!(empty.end_turn_alive, None);
     assert!(finish_seat(&mut invalid, 0).unwrap());
     assert_eq!(invalid.log.len(), prefix + 1);
+
+    // Force a revolt on seat 0's next upkeep. Free Cities becomes active
+    // during the wrap, too late to take a turn in the closing round.
+    invalid.cities.get_mut(&city).unwrap().loyalty = -100.;
+    for fallback in [false, true] {
+        let mut replay = invalid.clone();
+        let mut proposal = Proposal::fork(&replay).unwrap();
+        if !fallback {
+            proposal.apply(1, &end).unwrap();
+        }
+        let mut batch = control("U").apply_batch(&mut replay, &proposal, 1).unwrap();
+        assert_eq!(batch.end_turn_alive.is_none(), fallback);
+        assert_eq!(batch.finish_seat(&mut replay).unwrap(), fallback);
+        assert_eq!(batch.end_turn_alive, Some([true, true, false]));
+        assert_eq!(batch.history.orders, u32::from(!fallback));
+        assert_eq!((replay.turn, replay.current), (2, 0));
+        assert!(replay.players[2].alive);
+    }
 }

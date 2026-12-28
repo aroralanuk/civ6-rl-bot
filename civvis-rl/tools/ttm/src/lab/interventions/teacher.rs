@@ -12,7 +12,7 @@ use civvis_domination::encoder::production_label;
 
 use super::batch::{Batch, Proposal};
 use super::replay::ReplayFilter;
-use crate::lab::native::{finish_seat, Fingerprint};
+use crate::lab::native::Fingerprint;
 use crate::lab::protocol::Coverage;
 use crate::lab::Result;
 
@@ -25,6 +25,12 @@ pub struct Played {
 }
 
 impl Played {
+    /// Includes a successful native fallback. A win without EndTurn has
+    /// no closing observation, nor do games outside the three-seat layout.
+    pub(super) fn end_turn_alive(&self) -> Option<[bool; 3]> {
+        self.batch.end_turn_alive
+    }
+
     /// Record the entire proposal and subsequent attempts on the actual
     /// board. Keep a possible EndTurn fallback outside the proposal and
     /// exclude elapsed time from deterministic evidence.
@@ -176,12 +182,12 @@ impl ReplayTeacher {
         plan.take_turn(fork.as_mut(), seat);
         let planning = started.elapsed();
         let proposal = pre.next(plan.board(), seat);
-        let batch = self.filter.apply_batch(game, &plan, seat)?;
+        let mut batch = self.filter.apply_batch(game, &plan, seat)?;
         // U intentionally keeps speculative planner memory even if its
         // orders were filtered. R and V remain separate executor treatments.
         self.planner = fork;
         let after_ai = pre.next(game, seat);
-        let fallback = finish_seat(game, seat)?;
+        let fallback = batch.finish_seat(game)?;
         self.totals.record(&batch);
         Ok(Played {
             batch,

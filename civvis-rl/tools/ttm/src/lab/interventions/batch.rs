@@ -35,6 +35,26 @@ pub struct Request {
 pub struct Batch {
     pub history: TurnState,
     pub requests: Vec<Request>,
+    /// Absolute seats on the actual board just before a successful EndTurn.
+    /// Kept separate from the order ledger, including for a native fallback.
+    pub end_turn_alive: Option<[bool; 3]>,
+}
+
+fn alive(game: &Game) -> Option<[bool; 3]> {
+    (game.players.len() == 3).then(|| [0, 1, 2].map(|seat| game.players[seat].alive))
+}
+
+impl Batch {
+    /// Finish the replayed seat once on the same board. Only a fallback
+    /// that actually ran supplies a new observation.
+    pub fn finish_seat(&mut self, game: &mut Game) -> Result<bool> {
+        let before = alive(game);
+        let fallback = native::finish_seat(game, self.history.seat)?;
+        if fallback {
+            self.end_turn_alive = before;
+        }
+        Ok(fallback)
+    }
 }
 
 /// A teacher fork and its *pre*-planning state. Only the fork can be
@@ -95,12 +115,15 @@ impl ReplayFilter {
             }
             ended = *request == Action::EndTurn;
         }
-        let mut history = TurnState {
-            seat,
-            turn: game.turn,
-            ..Default::default()
+        let mut batch = Batch {
+            history: TurnState {
+                seat,
+                turn: game.turn,
+                ..Default::default()
+            },
+            requests: Vec::with_capacity(proposal.log.len() - start),
+            end_turn_alive: None,
         };
-        let mut requests = Vec::with_capacity(proposal.log.len() - start);
         let strict = self.is_unrestricted();
         for (_, request) in proposal.log.since(start) {
             // Snapshot the actor on the actual board. A stale ID may be
@@ -112,9 +135,9 @@ impl ReplayFilter {
                 _ => None,
             };
             let mut attempts = Vec::new();
-            let mut selection = self.select(game, &history, request);
+            let mut selection = self.select(game, &batch.history, request);
             while let Some(action) = selection.action() {
-                let result = submit(game, &mut history, action, strict)?;
+                let result = submit(game, &mut batch, action, strict)?;
                 attempts.push(Attempt {
                     action: action.clone(),
                     error: result.clone().err(),
@@ -122,9 +145,9 @@ impl ReplayFilter {
                 let Selection::Step { next, .. } = selection else {
                     break;
                 };
-                selection = next.after(game, &history, &result);
+                selection = next.after(game, &batch.history, &result);
             }
-            requests.push(Request {
+            batch.requests.push(Request {
                 requested: request.clone(),
                 reason: selection.reason(),
                 attempts,
@@ -136,16 +159,17 @@ impl ReplayFilter {
         if strict {
             native::check_replay(game, proposal, start)?;
         }
-        Ok(Batch { history, requests })
+        Ok(batch)
     }
 }
 
 fn submit(
     game: &mut Game,
-    history: &mut TurnState,
+    batch: &mut Batch,
     action: &Action,
     strict: bool,
 ) -> Result<std::result::Result<(), String>> {
+    let history = &mut batch.history;
     let seat = history.seat;
     if (game.current, game.turn) != (seat, history.turn) || game.is_finished() {
         return Err("attempt outside the replay seat-turn".into());
@@ -158,6 +182,11 @@ fn submit(
     // On untreated U a refusal stops the entire case. For interventions,
     // verify C10 before permitting the next request to see this board.
     let before = (!strict).then(|| game.clone());
+    let end_turn_alive = if matches!(action, Action::EndTurn) {
+        alive(game)
+    } else {
+        None
+    };
     let result = game.apply(seat, action);
     if let Err(error) = &result {
         let Some(before) = before else {
@@ -176,8 +205,10 @@ fn submit(
         {
             return Err("successful replay action missing from the log".into());
         }
-        if let Action::Produce { city, .. } = action {
-            history.produced.push(*city);
+        match action {
+            Action::Produce { city, .. } => history.produced.push(*city),
+            Action::EndTurn => batch.end_turn_alive = end_turn_alive,
+            _ => {}
         }
     }
     Ok(result)
