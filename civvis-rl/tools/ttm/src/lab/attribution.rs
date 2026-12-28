@@ -614,8 +614,10 @@ impl Lineage {
             if new.is_some_and(|u| u.owner != piece.owner) {
                 self.change(&format!("owner.{id}"), step);
             }
-            if new.is_some_and(|u| movement_state(u) != movement_state(piece)) {
-                self.change(&format!("movement.{id}"), step);
+            if let Some(next) = new {
+                for field in movement_changes(piece, next) {
+                    self.change(&lifetime_key(field, *id, self.units.get(id)), step);
+                }
             }
             // A stop can block linking even with zero moves. Keep its
             // producer separate from later spending and prior occupants.
@@ -810,8 +812,21 @@ fn lifetime_key(field: &str, id: u32, birth: Option<&Birth>) -> String {
     )
 }
 
-fn movement_state(u: &civvis::game::Unit) -> (Pos, f64, Option<u32>, i32) {
-    (u.pos, u.moves_left, u.linked_to, u.attacks_left)
+// Keep location, link state and movement budgets independent. For example,
+// spending the last move on Fortify cannot explain a later failed link.
+fn movement_changes(
+    p: &civvis::game::Unit,
+    r: &civvis::game::Unit,
+) -> impl Iterator<Item = &'static str> {
+    [
+        ("position", p.pos != r.pos),
+        ("link", p.linked_to != r.linked_to),
+        ("moves", p.moves_left != r.moves_left),
+        ("mobile", (p.moves_left > 0.) != (r.moves_left > 0.)),
+        ("attacks", p.attacks_left != r.attacks_left),
+    ]
+    .into_iter()
+    .filter_map(|(name, differs)| differs.then_some(name))
 }
 
 fn strike(action: &Action) -> Option<Pos> {
@@ -3496,24 +3511,15 @@ pub fn partner_evidence(
     )))
 }
 
-fn operand_movement_changed(
-    action: &Action,
-    primary: bool,
-    p: &civvis::game::Unit,
-    r: &civvis::game::Unit,
-) -> bool {
-    let position_or_link = (p.pos, p.linked_to) != (r.pos, r.linked_to);
+fn uses_movement_field(action: &Action, primary: bool, field: &str) -> bool {
     match action {
-        // Both directions of a link have exactly the same preconditions.
-        Action::LinkUnits { .. } => position_or_link,
-        Action::CombineUnits { .. } => {
-            position_or_link || (p.moves_left > 0.) != (r.moves_left > 0.)
-        }
-        Action::Swap { .. } => position_or_link || p.moves_left != r.moves_left,
-        Action::CondemnHeretic { .. } if !primary => p.pos != r.pos,
-        // Fortify spends remaining movement regardless of attacks or escort.
-        Action::Fortify { .. } => p.pos != r.pos,
-        _ => movement_state(p) != movement_state(r),
+        Action::LinkUnits { .. } => matches!(field, "position" | "link"),
+        Action::CombineUnits { .. } => matches!(field, "position" | "link" | "mobile"),
+        Action::Swap { .. } => matches!(field, "position" | "link" | "moves"),
+        Action::CondemnHeretic { .. } if !primary => field == "position",
+        Action::Fortify { .. } => field == "position",
+        // The numeric budget already accounts for crossing zero.
+        _ => field != "mobile",
     }
 }
 
@@ -3648,8 +3654,10 @@ pub fn links(
             if (p.kind, p.formation) != (r.kind, r.formation) {
                 unit_link("replacement", source(&format!("replacement.{id}")));
             }
-            if operand_movement_changed(a, primary == Some(id), p, r) {
-                unit_link("movement", source(&format!("movement.{id}")));
+            for field in movement_changes(p, r) {
+                if uses_movement_field(a, primary == Some(id), field) {
+                    unit_link("movement", source(&lifetime_key(field, id, birth)));
+                }
             }
             // CIVVIS checks both swap steps, but only a noncombat stop
             // prevents linking. Isolate this operand on the projected board.
