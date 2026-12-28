@@ -12,6 +12,9 @@ use std::sync::Arc;
 #[path = "av2_purchase_alias.rs"]
 mod purchase_alias;
 
+#[path = "av2_deployment.rs"]
+mod deployment;
+
 #[test]
 fn one_appended_offer_closes_the_scripted_gap() {
     // Constructor order is fixed even if the opening is infeasible.
@@ -44,6 +47,7 @@ fn one_appended_offer_closes_the_scripted_gap() {
         }
         matched(&stock, &one);
         let mut comparisons = vec![];
+        let mut trials = vec![];
         if result["result"] == "deployed" {
             let w = &result["witness"];
             for branch in ["blocked", "open"] {
@@ -58,6 +62,18 @@ fn one_appended_offer_closes_the_scripted_gap() {
                 assert!(!original.candidates().contains(&buy));
                 assert_eq!(&expanded.candidates()[n..], std::slice::from_ref(&buy));
                 assert_eq!(w[branch]["buy_index"], n);
+                // Fix the first publicly visible hill before submitting a
+                // purchase. The observed continuation cannot choose the goal.
+                let target = serde_json::from_value(w["hills"][0].clone()).unwrap();
+                let trial = deployment::measure(&original, &expanded, &buy, target);
+                assert_eq!(trial["cells"].as_array().unwrap().len(), 8);
+                assert_eq!(
+                    trial["before"]["game"],
+                    format!("{:016x}", Fingerprint::of(original.game(), seat).game)
+                );
+                assert_eq!(trial["stock"], json!(original.candidates()));
+                assert_eq!(trial["restored"], json!(expanded.candidates()));
+                trials.push(json!({"branch":branch, "trial":trial}));
                 // The paid command would succeed at this same M boundary.
                 // This copy never supplies orders to either Env.
                 let mut copy = original.game().clone();
@@ -84,7 +100,17 @@ fn one_appended_offer_closes_the_scripted_gap() {
                     "before":format!("{:016x}",Fingerprint::of(original.game(),seat).game),
                     "after":format!("{:016x}",end.game)}));
             }
+        } else {
+            assert_eq!(result["result"], "terrain");
+            for branch in ["blocked", "open"] {
+                trials.push(json!({"branch":branch, "trial":null}));
+            }
         }
+        assert_eq!(trials.len(), 2);
+        eprintln!(
+            "av2_deployment case {}",
+            json!({"seed":seed, "seat":seat, "prefix":prefix, "branches":trials})
+        );
         eprintln!(
             "av2_narrow case {}",
             json!({"seed":seed,"seat":seat,"evidence":result,
