@@ -129,6 +129,35 @@ pub fn check(game: &Game, city: u32, unit: u32) {
     spent.clone().apply(0, &reversed).unwrap();
     assert!(links(&reversed, &bought, &spent, &planned, &other, 0).is_empty());
 
+    // Only one path walks away from the ram. Fortifying on both paths
+    // spends the remaining movement but does not undo that separation.
+    let mut apart = bought.clone();
+    let step = apart
+        .legal_actions(0)
+        .into_iter()
+        .find(|a| matches!(a, Action::Move { unit: id, .. } if *id == unit))
+        .unwrap();
+    apart.apply(0, &step).unwrap();
+    assert_ne!(apart.units[&unit].pos, bought.units[&unit].pos);
+    let mut moved = planned.clone();
+    moved.observe(&bought, &apart, 0, 14);
+    let fortify = |base: &Game, mut history: Lineage| {
+        let mut next = base.clone();
+        next.apply(0, &Action::Fortify { unit }).unwrap();
+        history.observe(base, &next, 0, 15);
+        (next, history)
+    };
+    let (joined, left) = fortify(&bought, planned.clone());
+    let (apart, right) = fortify(&apart, moved);
+    for action in [&link, &reversed] {
+        joined.clone().apply(0, action).unwrap();
+        assert!(apart.clone().apply(0, action).is_err());
+        assert_eq!(
+            links(action, &joined, &apart, &left, &right, 0),
+            BTreeMap::from([("movement", Some(14))])
+        );
+    }
+
     // The ram's ZOC stop blocks either direction. The escort's does not.
     let mut stopped = bought.clone();
     stopped.units.get_mut(&with).unwrap().zoc_stopped = true;
