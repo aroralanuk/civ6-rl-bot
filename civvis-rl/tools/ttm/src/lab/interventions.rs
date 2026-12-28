@@ -4,6 +4,7 @@ use civvis::game::Action;
 use serde::{Deserialize, Serialize};
 
 pub mod batch;
+pub mod controls;
 pub mod episode;
 pub mod menu;
 pub mod replay;

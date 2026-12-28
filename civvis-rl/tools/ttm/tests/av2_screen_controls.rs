@@ -98,6 +98,21 @@ fn malformed_allocations_are_rejected_before_visiting_any_key() {
 }
 
 #[test]
+fn stream_requires_campaign_admission_before_calling_the_gate() {
+    // A regular file can never contain split.json. No campaign is consulted.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let (mut markers, mut rows) = (Vec::new(), Vec::new());
+    assert!(controls::stream(
+        &root,
+        |_| panic!("gate reached without campaign admission"),
+        &mut markers,
+        &mut rows,
+    )
+    .is_err());
+    assert!(markers.is_empty() && rows.is_empty());
+}
+
+#[test]
 fn rehearsal_stops_at_the_first_failed_callback() {
     let mut count = 0;
     let err = controls::plan(&synthetic(), |key| {

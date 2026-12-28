@@ -776,6 +776,34 @@ pub fn native(case: &CaseKey) -> Result<Episode> {
 
 pub(super) fn env_episode(case: &CaseKey, cfg: EnvConfig) -> Result<Episode> {
     validate_config(case, &cfg)?;
+    traced_episode(case, cfg, |key| {
+        start(key, "N");
+        Ok(())
+    })
+}
+
+// Only the independent control producer can supply this single-use gate.
+// In particular, a valid Screen1 CaseKey alone cannot opt into a reset.
+pub(super) fn control_episode(
+    case: &CaseKey,
+    start: super::interventions::controls::Start<'_>,
+) -> Result<Episode> {
+    let cfg = match case.study {
+        Study::Screen1 if case.fog_honest => {
+            case.validate()?;
+            teacher_config(case)
+        }
+        Study::Engineering => config(case)?,
+        _ => return Err("invalid standalone control study or mode".into()),
+    };
+    traced_episode(case, cfg, |key| start.mark(key))
+}
+
+fn traced_episode(
+    case: &CaseKey,
+    cfg: EnvConfig,
+    before_reset: impl FnOnce(&CaseKey) -> Result<()>,
+) -> Result<Episode> {
     let started = Instant::now();
     // Mirror Task 16's explicit teacher check even when called standalone.
     // This probe cannot inspect Env's private controller. Label it separately.
@@ -788,7 +816,7 @@ pub(super) fn env_episode(case: &CaseKey, cfg: EnvConfig) -> Result<Episode> {
     let profile = domination_profile(Default::default(), Default::default());
     let mut env = Env::try_new(cfg, profile)?;
     env.set_trace(true);
-    start(case, "N");
+    before_reset(case)?;
     let status = env.try_reset(case.seed)?;
     let mut events = env.drain_trace().into_iter().peekable();
     if !status.terminated || status.truncated || status.seat.is_some() || status.refused {
