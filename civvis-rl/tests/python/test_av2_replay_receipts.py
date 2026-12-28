@@ -4,7 +4,7 @@ import gzip
 
 import pytest
 
-from scripts.av2 import interventions, replay_receipts as rr, replay_variants as rv
+from scripts.av2 import boundary, interventions, replay_receipts as rr, replay_variants as rv
 from scripts.av2.causes import ROOT
 
 
@@ -29,6 +29,50 @@ def test_every_archived_request_and_attempt(panels, variants):
     for row in panels.values():
         check(row, variants)
     assert panels == saved
+
+
+def _last_replay(order, *, fallback=False, refused=False):
+    # Seat zero passed. Seat one either wins in place or wraps at the turn cap.
+    end = dict(type="end_turn")
+
+    def state(*actions):
+        log = [[0, end]] + [[1, a] for a in actions]
+        n = len(log)
+        return dict(game=f"fnv1a64:{n:016x}", log_len=n, visible=f"{n:064x}",
+                    log=boundary.log_after("fnv1a64:0000000000000000", log),
+                    notes="1"*64, without_notes="2"*64, fog_memory="3"*64)
+
+    requests = [dict(requested=order, attempts=[dict(action=order, error=None)], reason="exact", movement=None)]
+    if refused:
+        requests.append(dict(requested=end, attempts=[dict(action=end, error="resolve city first")],
+                             reason="exact", movement=None))
+    history = dict(turn=1, seat=1, orders=len(requests), produced=[], refused=[end] if refused else [])
+    batch = dict(before=state(), proposal=state(*(r["requested"] for r in requests)), after_ai=state(order),
+                 after=state(order, end) if fallback else state(order), fallback=fallback,
+                 requests=requests, history=history)
+    cov = dict(requested={r["requested"]["type"]: 1 for r in requests}, covered={order["type"]: 1},
+               refusals=[[1, end]] if refused else [], decisions=len(requests), turns=1,
+               produce={}, move_to_progress=0, capture_fallbacks=0)
+    counts = dict.fromkeys(rr.OBSERVER, 0)
+    counts.update(ai_turns=2, judge_batches=2, successful_orders=2 + int(fallback), ai_fallbacks=int(fallback),
+                  teacher_uses_player_observation=1, replay_requested=len(requests), replay_applied=1,
+                  replay_refusals=int(refused), replay_skips=0)
+    detail = dict(id="U", end_cause="turn_cap" if fallback else "finished", turns=1, counters=counts,
+                  branching=[], caps=0, replans=0, overflows=0)
+    return dict(variant="U-site", executor="U", key=dict(seat=1, fog_honest=True, max_turns=1),
+                ttm=dict(turn=2 if fallback else 1), ttm_detail=detail, coverage=cov, batches=[batch])
+
+
+def test_replay_can_finish_without_an_explicit_end_turn(variants):
+    check(_last_replay(dict(type="attack", unit=3, target=[2, 1])), variants)
+    check(_last_replay(dict(type="fortify", unit=3), fallback=True), variants)
+
+
+@pytest.mark.parametrize("fallback", [False, True], ids=["terminal", "fallback"])
+def test_replay_cannot_finish_after_a_refused_end_turn(variants, fallback):
+    row = _last_replay(dict(type="fortify", unit=3), fallback=fallback, refused=True)
+    with pytest.raises(ValueError, match="refused EndTurn"):
+        check(row, variants)
 
 
 @pytest.mark.parametrize("key", ["decisions", "capture_fallbacks", "turns", "covered",
