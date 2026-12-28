@@ -9,6 +9,7 @@ use civvis::game::{Action, Game};
 use civvis::name::Name;
 use civvis_env::config::{EnvConfig, SeatKind};
 use civvis_env::hash;
+use civvis_ttm::lab::interventions::batch::Proposal;
 use civvis_ttm::lab::interventions::episode::on_fixture;
 use civvis_ttm::lab::interventions::replay::ReplayFilter;
 use civvis_ttm::lab::interventions::teacher::ReplayTeacher;
@@ -308,16 +309,16 @@ fn purchase_deployment(game: &Game, city: u32, buy: &Action) {
         matches!(a, Action::Move {unit, ..}
         if initial.units[unit].pos == center && initial.units[unit].kind == "warrior")
     });
-    let mut proposal = game.clone();
+    let mut proposal = Proposal::fork(game).unwrap();
     proposal.apply(0, &leave).unwrap();
-    let open = proposal.player_decision_view(0);
+    let open = proposal.board().player_decision_view(0);
     assert!(open.legal_actions(0).contains(buy));
     let cost = open.purchase_quote(0, buy).unwrap();
     assert!(cost > 0. && cost <= open.players[0].gold);
     slot_controls(game, city, buy, &leave, cost);
-    let funds = proposal.players[0].gold;
+    let funds = proposal.board().players[0].gold;
     proposal.apply(0, buy).unwrap();
-    let fresh = proposal.player_decision_view(0);
+    let fresh = proposal.board().player_decision_view(0);
     let ids: Vec<_> = fresh
         .player_unit_ids(0)
         .into_iter()
@@ -345,7 +346,10 @@ fn purchase_deployment(game: &Game, city: u32, buy: &Action) {
     assert_eq!(actual.units[&unit].owner, 0);
     assert_eq!(actual.units[&unit].pos, to);
     assert_eq!(actual.players[0].gold, funds - cost);
-    assert_eq!(Fingerprint::of(&actual, 0), Fingerprint::of(&proposal, 0));
+    assert_eq!(
+        Fingerprint::of(&actual, 0),
+        Fingerprint::of(proposal.board(), 0)
+    );
 
     let mut omitted = game.clone();
     let failed = control("U-without-P")
@@ -375,7 +379,7 @@ fn batch_boundaries(game: &Game) {
     let mut foreign = game.clone();
     foreign.seed = 100139;
     assert_ne!(game.seed, foreign.seed);
-    let mut proposal = foreign.clone();
+    let mut proposal = Proposal::fork(&foreign).unwrap();
     proposal.apply(0, &Action::EndTurn).unwrap();
     let refuses_foreign = ["U", "U-no-endpoints"].map(|variant| {
         let mut actual = game.clone();
@@ -384,6 +388,16 @@ fn batch_boundaries(game: &Game) {
             .is_err();
         rejected && Fingerprint::of(&actual, 0) == Fingerprint::of(game, 0)
     });
+
+    let mut other = game.clone();
+    other.players[0].gold += 1.;
+    let mut wrong_state = Proposal::fork(&other).unwrap();
+    wrong_state.apply(0, &Action::EndTurn).unwrap();
+    let mut actual = game.clone();
+    assert!(control("U")
+        .apply_batch(&mut actual, &wrong_state, 0)
+        .is_err());
+    assert_eq!(Fingerprint::of(&actual, 0), Fingerprint::of(game, 0));
 
     // Both paths start with a live warrior adjacent to the rival's last
     // settler. The winning step reaches its target before the game stops.
@@ -413,9 +427,9 @@ fn batch_boundaries(game: &Game) {
     assert!(start.unit_ids_at(to).contains(&settler));
     assert!(start.legal_actions(0).contains(&Action::Move { unit, to }));
     let endpoint = Action::MoveTo { unit, to };
-    let mut plan = start.clone();
+    let mut plan = Proposal::fork(&start).unwrap();
     plan.apply(0, &endpoint).unwrap();
-    assert_eq!(plan.winner, Some(0));
+    assert_eq!(plan.board().winner, Some(0));
     let mut stop = "";
     let mut arrivals = 0;
     for variant in ["U", "U-no-endpoints"] {
@@ -466,7 +480,7 @@ fn batch_boundaries(game: &Game) {
         .into_iter()
         .find(|&p| short.wdist(short.units[&unit].pos, p) == 2)
         .unwrap();
-    let mut plan = short.clone();
+    let mut plan = Proposal::fork(&short).unwrap();
     plan.apply(0, &Action::MoveTo { unit, to: far }).unwrap();
     let batch = control("U").apply_batch(&mut short, &plan, 0).unwrap();
     let effect = batch.requests[0].movement.as_ref().unwrap();
@@ -513,21 +527,22 @@ fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
     let Action::Move { unit, to } = select(&game, |a| matches!(a, Action::Move { .. })) else {
         unreachable!()
     };
-    let mut plan = game.clone();
+    let mut plan = Proposal::fork(&game).unwrap();
     let endpoint = Action::MoveTo { unit, to };
     plan.apply(0, &endpoint).unwrap();
-    assert_eq!(plan.units[&unit].pos, to);
+    assert_eq!(plan.board().units[&unit].pos, to);
     plan.apply(0, &buy).unwrap();
     let newborn = *plan
+        .board()
         .units
         .keys()
         .find(|id| !game.units.contains_key(id))
         .unwrap();
     let fortify = Action::Fortify { unit: newborn };
     plan.apply(0, &fortify).unwrap();
-    let first = select(&plan, |a| matches!(a, Action::Produce { .. }));
+    let first = select(plan.board(), |a| matches!(a, Action::Produce { .. }));
     plan.apply(0, &first).unwrap();
-    let second = select(&plan, |a| {
+    let second = select(plan.board(), |a| {
         matches!(a, Action::Produce { .. }) && *a != first
     });
     plan.apply(0, &second).unwrap();
@@ -538,7 +553,7 @@ fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
     // Unmodified U must retain the older independent replay down to the
     // log and full diagnostic fingerprints. Never count fallback as a request.
     let mut expected = game.clone();
-    replay_turn(&mut expected, &plan, 0).unwrap();
+    replay_turn(&mut expected, plan.board(), 0).unwrap();
     let mut actual = game.clone();
     let full = control("U").apply_batch(&mut actual, &plan, 0).unwrap();
     assert_eq!(Fingerprint::of(&actual, 0), Fingerprint::of(&expected, 0));
@@ -608,13 +623,26 @@ fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
     let mut invalid = game.clone();
     let before = Fingerprint::of(&invalid, 0);
     assert!(control("U").apply_batch(&mut invalid, &plan, 1).is_err());
-    assert!(control("U").apply_batch(&mut invalid, &omitted, 0).is_ok());
+    let mut unlogged = game.clone();
+    unlogged.players[0].gold += 1.;
+    let prior = Fingerprint::of(&unlogged, 0);
+    assert!(control("U").apply_batch(&mut unlogged, &plan, 0).is_err());
+    assert_eq!(Fingerprint::of(&unlogged, 0), prior);
+    let mut tail = Proposal::fork(&game).unwrap();
+    for (actor, order) in omitted.log.since(prefix) {
+        tail.apply(*actor, order).unwrap();
+    }
+    assert_eq!(
+        Fingerprint::of(tail.board(), 0),
+        Fingerprint::of(&omitted, 0)
+    );
+    assert!(control("U").apply_batch(&mut invalid, &tail, 0).is_ok());
     let after = Fingerprint::of(&invalid, 0);
     assert_ne!(after, before);
     assert!(control("U").apply_batch(&mut invalid, &plan, 0).is_err());
     assert_eq!(Fingerprint::of(&invalid, 0), after);
     let mut invalid = game.clone();
-    assert_eq!(plan.current, 1);
+    assert_eq!(plan.board().current, 1);
     plan.apply(1, &end).unwrap();
     assert!(control("U-without-P")
         .apply_batch(&mut invalid, &plan, 0)
@@ -623,7 +651,9 @@ fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
 
     // Empty teacher batches keep the outer driver's fallback and judge
     // boundary separate from every counted request and attempt.
-    let empty = control("U").apply_batch(&mut invalid, &game, 0).unwrap();
+    let empty = control("U")
+        .apply_batch(&mut invalid, &Proposal::fork(&game).unwrap(), 0)
+        .unwrap();
     assert_eq!(empty.history.orders, 0);
     assert!(empty.requests.is_empty());
     assert!(finish_seat(&mut invalid, 0).unwrap());

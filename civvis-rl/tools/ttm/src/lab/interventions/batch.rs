@@ -3,12 +3,14 @@
 //! omissions. The caller retains the teacher fork, runs finish_seat and
 //! observes the whole batch once. No opponent or fallback is replayed here.
 
+use civvis::ai::Ai;
 use civvis::game::{Action, Game};
 use civvis_env::plugin::TurnState;
 
 use super::replay::{ReplayFilter, Selection};
 use crate::lab::{
     native,
+    protocol::digest,
     reference::{movement_between, Movement},
     Result,
 };
@@ -35,14 +37,52 @@ pub struct Batch {
     pub requests: Vec<Request>,
 }
 
+/// A teacher fork and its *pre*-planning state. Only the fork can be
+/// advanced. An empty ActionLog has no node to identify its origin, and
+/// matching nonempty logs alone do not rule out unlogged board changes.
+pub struct Proposal {
+    prefix: usize,
+    origin: String,
+    plan: Game,
+}
+
+impl Proposal {
+    pub fn fork(game: &Game) -> Result<Self> {
+        Ok(Self {
+            prefix: game.log.len(),
+            // CIVVIS serializes the seed and board but not the action log.
+            // Check log ancestry separately without rescanning the history.
+            origin: digest(game)?,
+            plan: game.clone(),
+        })
+    }
+
+    pub fn board(&self) -> &Game {
+        &self.plan
+    }
+
+    pub fn apply(&mut self, seat: usize, order: &Action) -> std::result::Result<(), String> {
+        self.plan.apply(seat, order)
+    }
+
+    pub(super) fn take_turn(&mut self, planner: &mut dyn Ai, seat: usize) {
+        planner.take_turn(&mut self.plan, seat);
+    }
+}
+
 impl ReplayFilter {
     /// A protocol error invalidates the case. Never continue a failed batch.
-    pub fn apply_batch(&self, game: &mut Game, proposal: &Game, seat: usize) -> Result<Batch> {
+    pub fn apply_batch(&self, game: &mut Game, fork: &Proposal, seat: usize) -> Result<Batch> {
         let start = game.log.len();
+        let proposal = fork.board();
         if game.current != seat
             || game.is_finished()
             || game.turn > game.max_turns
+            || start != fork.prefix
+            || proposal.seed != game.seed
+            || !std::sync::Arc::ptr_eq(&proposal.rules, &game.rules)
             || !proposal.log.continues(&game.log)
+            || fork.origin != digest(game)?
         {
             return Err("replay requires a proposal from this active seat and prefix".into());
         }

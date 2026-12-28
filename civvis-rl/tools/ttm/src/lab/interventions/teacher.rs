@@ -10,7 +10,7 @@ use civvis::ai::{AdvancedAi, Ai};
 use civvis::game::{Action, Game};
 use civvis_domination::encoder::production_label;
 
-use super::batch::Batch;
+use super::batch::{Batch, Proposal};
 use super::replay::ReplayFilter;
 use crate::lab::native::{finish_seat, Fingerprint};
 use crate::lab::protocol::Coverage;
@@ -172,10 +172,10 @@ impl ReplayTeacher {
         if !fork.uses_player_observation() {
             return Err("U fork changed the observation mode".into());
         }
-        let mut plan = game.clone();
-        fork.take_turn(&mut plan, seat);
+        let mut plan = Proposal::fork(game)?;
+        plan.take_turn(fork.as_mut(), seat);
         let planning = started.elapsed();
-        let proposal = pre.next(&plan, seat);
+        let proposal = pre.next(plan.board(), seat);
         let batch = self.filter.apply_batch(game, &plan, seat)?;
         // U intentionally keeps speculative planner memory even if its
         // orders were filtered. R and V remain separate executor treatments.
