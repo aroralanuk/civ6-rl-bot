@@ -208,10 +208,14 @@ pub(super) fn replay_member(
         if let Some(played) = played {
             event.source = Source::Proposal;
             event.status = "replay_batch".into();
+            // Only paired traces attest to selection. Teacher-only histories
+            // lack the opponent batches needed to verify the next seat.
+            let mut receipt = played.receipt(&turn.before, &turn.after);
+            receipt["end_turn_alive"] = serde_json::json!(played.end_turn_alive());
             event.resources.push(Change {
                 field: "replay".into(),
                 before: serde_json::Value::Null,
-                after: played.receipt(&turn.before, &turn.after),
+                after: receipt,
             });
         } else {
             event.source = Source::AiLog;
