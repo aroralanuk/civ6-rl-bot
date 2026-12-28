@@ -1862,6 +1862,140 @@
       "variant": "F-R-2-checkpoint"
     }
   ],
+  "planners": {
+    "pairs": 16,
+    "splits": [
+      {
+        "before": {
+          "game": "fnv1a64:b45d558eb9f2c4c0",
+          "log": "fnv1a64:906cabb851ed675f",
+          "visible": "8e1b47a4a8129a0a0a25af329eb034ad49f7d4dd112602002397f00eb0df41eb"
+        },
+        "budget": 0,
+        "city": 5,
+        "decision": 6,
+        "matched_refresh": false,
+        "new_choice": {
+          "to": [
+            15,
+            5
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "next_budget_first_change": 3,
+        "old_choice": {
+          "type": "end_turn"
+        },
+        "seat": 0,
+        "seed": 100123,
+        "turn": 2,
+        "v_status": "exact"
+      },
+      {
+        "before": {
+          "game": "fnv1a64:263940f86d4da5b2",
+          "log": "fnv1a64:c44ba323174ad5b4",
+          "visible": "308056788aa413680eac15b6051200f30921384ea1954ae93928a9aec2fa3e78"
+        },
+        "budget": 0,
+        "city": 6,
+        "decision": 8,
+        "matched_refresh": false,
+        "new_choice": {
+          "type": "found_city",
+          "unit": 3
+        },
+        "next_budget_first_change": 3,
+        "old_choice": {
+          "type": "end_turn"
+        },
+        "seat": 1,
+        "seed": 100123,
+        "turn": 3,
+        "v_status": "closing_player_changed"
+      },
+      {
+        "before": {
+          "game": "fnv1a64:aaf9df4c72a3987b",
+          "log": "fnv1a64:d5ec52291160ed56",
+          "visible": "474aec232127bc4f3637edd349f5836f1a74b2c65e74500f9b382a0e9b8d93b8"
+        },
+        "budget": 0,
+        "city": 5,
+        "decision": 6,
+        "matched_refresh": false,
+        "new_choice": {
+          "to": [
+            3,
+            8
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "next_budget_first_change": 3,
+        "old_choice": {
+          "type": "end_turn"
+        },
+        "seat": 0,
+        "seed": 100139,
+        "turn": 2,
+        "v_status": "city_changed"
+      },
+      {
+        "before": {
+          "game": "fnv1a64:e621bd9f71e70065",
+          "log": "fnv1a64:16eab588bfd8eb49",
+          "visible": "f4cc34c1a83d1bfd1eb7ed4626f782ce43786f0744ad1d3d9dedfba4b7f261fc"
+        },
+        "budget": 0,
+        "city": 5,
+        "decision": 4,
+        "matched_refresh": true,
+        "new_choice": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "next_budget_first_change": 4,
+        "old_choice": {
+          "type": "end_turn"
+        },
+        "seat": 1,
+        "seed": 100139,
+        "turn": 1,
+        "v_status": "city_changed"
+      },
+      {
+        "before": {
+          "game": "fnv1a64:c961f45f51319e63",
+          "log": "fnv1a64:ddf8cec19a311c44",
+          "visible": "47504610eb7f2914fd994d7adb7216c34d893dd2681fc8ae910efe0eac738bd0"
+        },
+        "budget": 1,
+        "city": 5,
+        "decision": 5,
+        "matched_refresh": true,
+        "new_choice": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "next_budget_first_change": 5,
+        "old_choice": {
+          "type": "end_turn"
+        },
+        "seat": 1,
+        "seed": 100123,
+        "turn": 1,
+        "v_status": "closing_player_changed"
+      }
+    ]
+  },
   "promotion": "HOLD",
   "scope": "engineering",
   "trial_order": {

@@ -88,6 +88,73 @@ def menu_frames(current):
     return dict(frames=frames, missing_matched_memory=excluded)
 
 
+def planner_splits(current):
+    """Compare budgets only up to the last shared decision opportunity."""
+    histories = {key: iv.verified_transcript(case) for key, case in current.items()}
+
+    def terminal(key):
+        return next(e["after"] for e in current[key]["events"]
+                    if e["arm"] != "N" and e["status"] == "terminal")
+
+    def proposed(history, turn, plan):
+        return [entry["action"] for entry in iv.proposal(history[1], turn, plan)]
+
+    splits = []
+    pairs = 0
+    for key, observed in sorted(histories.items()):
+        name, seed, seat = key
+        if not name.startswith("M-V-"):
+            continue
+        pairs += 1
+        peer = name.replace("M-V-", "M-R-"), seed, seat
+        native_planner = histories[peer]
+        first = iv.first_split(observed, native_planner)
+        matched = first["relation"] == "matched_choices"
+        require(matched == same(terminal(key), terminal(peer)), "unexpected R/V terminal agreement")
+        if matched:
+            continue
+        i = first["decision"]
+        v, r = observed[0][i], native_planner[0][i]
+        turn, plan = v["turn"], v["plan"]
+        scout = r["action"]
+        queue = [dict(type="produce", city=scout["city"], item={"unit": item})
+                 for item in ("builder", "scout", "slinger", "warrior")]
+        require(first["relation"] == "different_choice" and name == f"M-V-{plan-1}-checkpoint"
+                and observed[1][turn]["plans"] == plan and r["index"] == 2 and v["index"] == 0
+                and same(iv.menu(v), [v["action"], *queue]) and scout == queue[1]
+                and v["action"] == {"type": "end_turn"} and i >= 2
+                and all(e["source"] == "learner_attempt" and not e["refused"] for e in (v, r))
+                and same(current[key]["row"]["ttm"], current[peer]["row"]["ttm"]), "unexpected planner split")
+        for choices, _ in (observed, native_planner):
+            found, move = choices[i-2:i]
+            require(found["action"]["type"] == "found_city" and move["action"]["type"] == "move"
+                    and not (found["refused"] or move["refused"]) and found["turn"] == move["turn"] == turn
+                    and scout in iv.menu(move), "missing post-founding Scout")
+        for p in range(1, plan + 1):
+            actions = proposed(native_planner, turn, p)
+            require(scout in actions and actions[-1] == v["action"]
+                    and scout not in proposed(observed, turn, p), "wrong proposal comparison")
+        higher = f"M-V-{plan}-checkpoint", seed, seat
+        extra = histories[higher]
+        change = iv.first_split(observed, extra)
+        require(change["relation"] == "different_choice" and change["decision"] <= i, "wrong budget split")
+        j = change["decision"]
+        same_prefix = j == i
+        if same_prefix:
+            require(all(same(proposed(extra, turn, p), proposed(observed, turn, p)) for p in range(1, plan + 1))
+                    and iv.proposal(extra[1], turn, plan)[-1]["status"] == "production_opened"
+                    and extra[0][i]["plan"] == plan + 1 and extra[0][i]["action"] == scout
+                    and iv.first_split(extra, native_planner)["relation"] == "matched_choices"
+                    and len(extra[0]) == 9 and same(terminal(higher), terminal(peer)), "unmatched refresh")
+        splits.append(dict(seed=seed, seat=seat, budget=plan - 1, turn=turn, decision=i, city=scout["city"],
+                           next_budget_first_change=j, old_choice=observed[0][j]["action"],
+                           new_choice=extra[0][j]["action"], matched_refresh=same_prefix,
+                           before=v["before"], v_status=iv.proposal(observed[1], turn, plan)[-1]["status"]))
+    require(pairs == 16 and len(splits) == 5 and sum(s["matched_refresh"] for s in splits) == 2,
+            "changed engineering planner controls")
+    return dict(pairs=pairs, splits=splits)
+
+
 def audit(root):
     trials = bind(root, TRIALS, lambda name: name in (U, F))
     release = bind(root, EXECUTOR, lambda name: name.startswith(M + "executor/")
@@ -160,7 +227,8 @@ def audit(root):
             and len(set(paths.values())) == 8 and sum(t["direct"] for t in totals.values()) == 54,
             "missing or aliased controls")
     return dict(scope="engineering", promotion="HOLD", archives=[TRIALS, EXECUTOR],
-                counts=totals, trial_order=order, native_paths=sorted(paths.values()), menu=menu_frames(current), paired=comparisons)
+                counts=totals, trial_order=order, native_paths=sorted(paths.values()),
+                menu=menu_frames(current), paired=comparisons, planners=planner_splits(current))
 
 
 if __name__ == "__main__":

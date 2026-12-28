@@ -26,6 +26,22 @@ On the capped learner menu M, 32 of 38 extra plans recovered an order. The engin
 
 F uses an older engineering trial with only map 100123, both seats, and two positive-budget planners. Six of eight extra plans recovered an order. Treat the columns separately. A recovery requires at least one verified request or arrival in a plan. It need not be the plan's first action. A new choice, a recovered request, an earlier build and a win are different measurements.
 
+## Why did V sometimes finish the turn without producing a Scout?
+
+Eleven of 16 paired R/V histories matched through all choices and terminal fingerprints. In the other five, both teachers founded a city and moved a unit. They then saw the same ordered menu of EndTurn, Builder, Scout, Slinger and Warrior. Scout was available even before the move. R proposed Scout. V omitted it from every plan that turn and submitted its proposed EndTurn successfully. At that point V had already used its last plan. The five final summaries still agreed, even though their fingerprints differed.
+
+Increasing the budget by one preserved the prefix in **two of the five cases**. In those two, V replaced its pending EndTurn with a production refresh, selected Scout and matched all nine R decisions and the final fingerprint. Decision indices begin at zero. All five cases used checkpoint memory.
+
+| Map | Seat | Extra plans allowed | First R/V difference | First change with one more plan |
+|---|---:|---:|---|---|
+| 100123 | 0 | 0 | T2 decision 6 | Decision 3 moved to (15, 5) |
+| 100123 | 1 | 0 | T3 decision 8 | Decision 3 founded a city |
+| 100139 | 0 | 0 | T2 decision 6 | Decision 3 moved to (3, 8) |
+| 100139 | 1 | 0 | T1 decision 4 | Same decision, queued Scout |
+| 100123 | 1 | 1 | T1 decision 5 | Same decision, queued Scout |
+
+In the first three cases a higher budget changed the opening before the relevant opportunity. To test those cases, hold the original trajectory fixed through the last shared choice, then allow a single refresh at the pending EndTurn. Check the exact state, offers, plan and selected action. The three-turn evidence cannot show that earlier production improves the military outcome.
+
 ## What the verifier checks
 
 [The compact report](report.json) contains the input commitments, native path digests, individual M witnesses and matched F comparisons. The directory name identifies the original comparison reader at `394fdab`. The [offline verifier](verify.py) runs the subsequent turn-order and automation checks from `c8d9bb4`.
