@@ -1,0 +1,182 @@
+{
+  "scope": "Task 29 pre-data diagnostic crosswalk for §5.3 step 1",
+  "status": "draft",
+  "promotion": "HOLD",
+  "authorized": false,
+  "limits": "No authority to allocate maps, start games, select a profile, fit a policy or open confirmation. The intervention handler remains pending.",
+  "source": {
+    "revision": "1963cd9e8a0f885110e8da54c48b98d382faeb1c",
+    "plan": "plans/action-interface-v2.md",
+    "registry": "scripts/av2/interventions.py contrast_plan()",
+    "inputs": "scripts/av2/contrasts.json",
+    "template": "tools/ttm/tests/fixtures/av2_screen1.json",
+    "schema": "task29.controls/1",
+    "design_sha256": "b0c2769685d1609416976e4a2695af36949fe1e499df0a2add2b3427e37a87d3",
+    "inventory_sha256": "094ced069ac55f0a78e7989746780184c30a7ca849a37534e102823fbb0d2ebb"
+  },
+  "civvis": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "study": "screen1",
+  "maps": 12,
+  "seats": [0, 1],
+  "fog_honest": true,
+  "panels": [
+    {"opp": "Basic", "max_turns": 250, "replicates": 1},
+    {"opp": "Random", "max_turns": 100, "replicates": 2}
+  ],
+  "planned_cost": {
+    "workers": 1,
+    "variants": 56,
+    "pairs_per_variant": 72,
+    "independent_N_starts": 72,
+    "pairs": 4032,
+    "paired_starts": 8064,
+    "total_starts": 8136,
+    "order": "Independent N controls require separate authorization and commitment before the pairs. Each pair starts N again and one treatment. Both streams require physical start and seat clock checks."
+  },
+  "definitions": {
+    "reading": "Each profile starts with its full baseline. Overlay each other entry directly on that baseline. Explicit null removes the K slice or order cap.",
+    "U": "Replay successful teacher orders and retain the same seat-turn tail after a skip. The Mv arm expands MoveTo into offered steps and keeps ordinary Move.",
+    "membership": "Use the city's observed production list. Item ignores site while retaining typed identity and attempts the original item. Exact includes site. A substitute uses the first offered same-item district or wonder on an exact miss, skipping a match at the queue front.",
+    "queue": "Skip a request matching the queue front. Also skip any new Produce after a successful Produce in that city this turn.",
+    "F": "Stock player-view enumeration with movement expansion. Automation adds the fixed view preview.",
+    "M": "Legacy domination menu. Automation controls its autopilot.",
+    "mask_refused": "C10 filters previously refused candidates. Disabling it preserves the refusal ledger and applies only in the lab. X keeps C10.",
+    "modes": "L uses legacy matching. R adds bounded correction to native log replay. V plans from the current player view. Extra counts additional outer plans allowed per seat-turn. Fresh resets the AI checkpoint each turn."
+  },
+  "registered": {
+    "U": {
+      "U": {"profile": "U", "retain_tail": true, "skip": [], "move_to": "native", "membership": "unrestricted", "queue": false},
+      "U-without-G": {"skip": ["government", "slot_policy", "unslot_policy"]},
+      "U-without-P": {"skip": ["buy", "buy_building", "buy_district"]},
+      "U-without-Q": {"skip": ["produce"]},
+      "U-without-Gv": {"skip": ["appoint_governor", "assign_governor", "promote_governor", "reassign_governor"]},
+      "U-without-T": {"skip": ["trade_route"]},
+      "U-without-Bp": {"skip": ["buy_plot"]},
+      "U-without-Fm": {"skip": ["combine_units", "link_units", "unlink_units"]},
+      "U-without-Dp": {"skip": [
+        "accept_deal", "declare_war_with_casus_belli", "demand_gold", "denounce", "levy_military",
+        "make_peace", "propose_deal", "propose_defensive_pact", "propose_joint_war", "reject_deal",
+        "request_promise", "send_delegation", "send_embassy", "send_envoy", "trade"
+      ]},
+      "U-without-O": {"skip": [
+        "aim_mass_driver", "air_patrol", "air_pillage", "air_rebase", "air_strike", "assign_spy",
+        "build_railroad", "choose_dedication", "choose_pantheon", "choose_secret_society", "coastal_raid",
+        "condemn_heretic", "congress_vote", "contribute_district", "contribute_project", "convert_barbarians",
+        "disband_unit", "district_strike", "encampment_strike", "evangelize_belief", "found_corporation",
+        "found_religion", "heal_religious", "launch_inquisition", "mass_driver_strike", "move_product",
+        "patronize_great_person", "perform_concert", "priority_target", "promote_spy", "recruit_great_person",
+        "remove_heresy", "repair_improvement", "spread", "spy_mission", "swap", "theological_attack", "upgrade", "wmd_strike"
+      ]},
+      "U-without-unit-building": {"skip": ["buy", "buy_building"]},
+      "U-without-district": {"skip": ["buy_district"]},
+      "U-without-government": {"skip": ["government"]},
+      "U-without-cards": {"skip": ["slot_policy", "unslot_policy"]},
+      "U-no-endpoints": {"move_to": "offered_steps"},
+      "U-item": {"membership": "item"},
+      "U-site": {"membership": "exact"},
+      "U-queue": {"queue": true},
+      "U-exact-queue": {"membership": "exact", "queue": true},
+      "U-substitute": {"membership": "first_offered_same_item", "queue": true}
+    },
+    "F": {
+      "F": {"profile": "F", "automation": false, "auto_single": false, "mask_refused": true, "k": null, "cap": null, "mode": "L", "extra": 0, "fresh_per_turn": false},
+      "F-automation-true": {"automation": true},
+      "F-auto_single-true": {"auto_single": true},
+      "F-mask_refused-false": {"mask_refused": false},
+      "F-k-512": {"k": 512},
+      "F-k-1024": {"k": 1024},
+      "F-cap-64": {"cap": 64},
+      "F-cap-128": {"cap": 128},
+      "F-R-0-checkpoint": {"mode": "R"},
+      "F-R-1-checkpoint": {"mode": "R", "extra": 1},
+      "F-R-2-checkpoint": {"mode": "R", "extra": 2},
+      "F-R-0-fresh": {"mode": "R", "fresh_per_turn": true},
+      "F-R-2-fresh": {"mode": "R", "extra": 2, "fresh_per_turn": true},
+      "F-V-0-checkpoint": {"mode": "V"},
+      "F-V-1-checkpoint": {"mode": "V", "extra": 1},
+      "F-V-2-checkpoint": {"mode": "V", "extra": 2},
+      "F-V-0-fresh": {"mode": "V", "fresh_per_turn": true},
+      "F-V-2-fresh": {"mode": "V", "extra": 2, "fresh_per_turn": true}
+    },
+    "M": {
+      "M": {"profile": "M", "automation": true, "auto_single": true, "mask_refused": true, "k": 512, "cap": 64, "mode": "L", "extra": 0, "fresh_per_turn": false},
+      "M-automation-false": {"automation": false},
+      "M-auto_single-false": {"auto_single": false},
+      "M-mask_refused-false": {"mask_refused": false},
+      "M-k-1024": {"k": 1024},
+      "M-k-null": {"k": null},
+      "M-cap-128": {"cap": 128},
+      "M-cap-null": {"cap": null},
+      "M-R-0-checkpoint": {"mode": "R"},
+      "M-R-1-checkpoint": {"mode": "R", "extra": 1},
+      "M-R-2-checkpoint": {"mode": "R", "extra": 2},
+      "M-R-0-fresh": {"mode": "R", "fresh_per_turn": true},
+      "M-R-2-fresh": {"mode": "R", "extra": 2, "fresh_per_turn": true},
+      "M-V-0-checkpoint": {"mode": "V"},
+      "M-V-1-checkpoint": {"mode": "V", "extra": 1},
+      "M-V-2-checkpoint": {"mode": "V", "extra": 2},
+      "M-V-0-fresh": {"mode": "V", "fresh_per_turn": true},
+      "M-V-2-fresh": {"mode": "V", "extra": 2, "fresh_per_turn": true}
+    }
+  },
+  "registered_edges": {
+    "count": 69,
+    "U": "Compare U with each deletion, U-no-endpoints, U-item, U-site and U-queue. Also compare U-item to U-site, U-site and U-queue each to U-exact-queue, then U-exact-queue to U-substitute.",
+    "F_and_M": "Within each profile compare L with each single menu change and each zero-extra checkpoint mode. Compare zero to each positive budget at fixed mode and memory, checkpoint to fresh at fixed mode and budget, and R to V at fixed memory and budget."
+  },
+  "registered_interaction": {
+    "reducer": "screen_panel() production",
+    "factors": ["exact_membership", "queue_rules"],
+    "cells": {"00": "U", "01": "U-queue", "10": "U-site", "11": "U-exact-queue"},
+    "effect": "mean_map(Y11 − Y10 − Y01 + Y00)",
+    "pairing": "Match every key and initial state. Average seats and replicates within map. Report CIVVIS and military wins separately for each opponent, including games where the switch never fires."
+  },
+  "provisional_2x2": [
+    {
+      "factors": ["skip government", "skip cards"],
+      "cells": {"00": "U", "01": "U-without-cards", "10": "U-without-government", "11": "U-without-G"}
+    },
+    {
+      "factors": ["skip unit and building purchases", "skip district purchases"],
+      "cells": {"00": "U", "01": "U-without-district", "10": "U-without-unit-building", "11": "U-without-P"}
+    }
+  ],
+  "provisional_scope": "These potential interactions reuse registered arms. They remain outside the registered interaction report. Both measure replay deletions with the proposal tail retained.",
+  "requested_future_contrasts": [
+    {
+      "contrast": "C fog archive reconciliation",
+      "gap": "Screen1 uses train maps. U-without-unit-building matches the archived purchase deletion. U-site matches the full exact membership check in sites_only. The archived menu additions changed several settings together.",
+      "next": "Task 29 per-key comparison of separately authorized C controls with BASE"
+    },
+    {
+      "contrast": "Restore one offer × correct execution × replan after failure",
+      "gap": "Whole-game modes can change proposals and subsequent offers. Independent switches at a shared prefix are missing.",
+      "next": "Task 29 matched L continuation and zero-extra fallback checks, with unreachable cells documented"
+    },
+    {
+      "contrast": "Unit, building and district purchase choices",
+      "gap": "U-without-unit-building removes two kinds together. A skipped purchase can leave later requests without their intended actor.",
+      "next": "Task 33 separate offers by city, item, tier and currency with explicit purchase prerequisites"
+    },
+    {
+      "contrast": "Sites × queue and P × queue",
+      "gap": "U-site combines item and site membership. Item with queue rules, independent queue restrictions and joint purchase changes are absent.",
+      "next": "Tasks 31 and 33 separate site tiers, same-front exclusion, repeat changes and purchases before Task 36"
+    },
+    {
+      "contrast": "G × P × Q and G × autopilot",
+      "gap": "U deletes one group at a time. F and M lack the eight joint menu cells and an independent switch for direct G choices after preview.",
+      "next": "Tasks 31 and 33 define offers for Task 36 stage 1 at fixed movement and executor"
+    },
+    {
+      "contrast": "Mv × Fm, Gv × Q, T × P, Bp × Q and each residual group on M and joint G/P/Q",
+      "gap": "Single replay changes omit joint arms. Dp and O pool distinct actions and responses.",
+      "next": "Tasks 31–34 define separate switches and residual treatments for Task 36 stage 1"
+    },
+    {
+      "contrast": "K × cap and L/R/V on joint G/P/Q",
+      "gap": "L changes at most one setting. M lacks K 1024 with cap 128. F differs in enumeration, automation and singleton handling. R and V use unchanged menus only.",
+      "next": "Task 36 stage 1 with fixed backgrounds after the Task 35B gate"
+    }
+  ]
+}
