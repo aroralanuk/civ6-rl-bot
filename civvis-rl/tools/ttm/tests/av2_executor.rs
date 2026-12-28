@@ -511,6 +511,86 @@ fn check_reserve_after_purchase(prediction: &Game, purchased: u32, existing: u32
         unexpected.is_empty(),
         "unexpected reserve decisions: {unexpected:?}"
     );
+
+    // Approach the victim before the strike. A drift during this move
+    // persists in *both* observations around the strike. Survival alone
+    // must not allow the reserve to inherit an unverified economy.
+    let center = prediction.units[&purchased].pos;
+    let mut approach = prediction.clone();
+    let start = approach
+        .map
+        .tiles
+        .values()
+        .find(|t| {
+            approach.wdist(t.pos, center) == 1
+                && approach.wdist(t.pos, target) > 1
+                && approach.rules.is_passable(t)
+                && !approach.rules.is_water(t)
+                && approach.units.values().all(|u| u.pos != t.pos)
+        })
+        .unwrap()
+        .pos;
+    let attacker = approach.units.get_mut(&purchased).unwrap();
+    attacker.pos = start;
+    attacker.moves_left = 10.;
+    let approach = approach.player_decision_view(0);
+    let step = Action::Move {
+        unit: purchased,
+        to: center,
+    };
+    let mut projection = approach.clone();
+    apply(&mut projection, &step);
+    apply(&mut projection, &attack);
+    assert!(!projection.units.contains_key(&enemy));
+    for (name, edit) in ECONOMY {
+        let mut drift = Script::new(
+            approach.clone(),
+            vec![
+                vec![step.clone()],
+                vec![attack.clone(), Action::EndTurn],
+                vec![backup.clone(), Action::EndTurn],
+            ],
+        );
+        drift.update = |game, action| {
+            if let Action::Attack { unit, .. } = action {
+                game.units.get_mut(unit).unwrap().attacks_left = 0;
+                return false;
+            }
+            apply(game, action)
+        };
+        drift.edit_first_success = edit;
+        let report = teacher(0)
+            .observed_turn(&mut drift, |_, _| {
+                Frame::conditional(
+                    vec![
+                        (enemy, vec![step.clone(), attack.clone()]),
+                        (enemy, vec![backup.clone()]),
+                    ],
+                    [],
+                )
+            })
+            .unwrap();
+        assert_eq!(report.rollbacks, 1, "{name}");
+        assert_eq!(drift.taken.first(), Some(&step));
+        assert_eq!(drift.taken.last(), Some(&Action::EndTurn));
+        if edit.is_none() {
+            assert_eq!(
+                drift.taken,
+                [
+                    step.clone(),
+                    attack.clone(),
+                    backup.clone(),
+                    Action::EndTurn
+                ]
+            );
+        } else if drift.taken.contains(&backup) {
+            unexpected.push((name, drift.taken, report.cancelled));
+        }
+    }
+    assert!(
+        unexpected.is_empty(),
+        "unexpected post-approach reserves: {unexpected:?}"
+    );
 }
 
 fn check_faith_intervention(game: &Game, city: u32) {
@@ -918,6 +998,30 @@ fn verify_close(g: &Game) {
     assert!(
         unexpected.is_empty(),
         "unexpected closing decisions: {unexpected:?}"
+    );
+
+    // A public script can end its frame without EndTurn. The synthetic
+    // close comes after the checkpoint decision, so check the frame itself.
+    let fortify = Action::Fortify {
+        unit: warrior(&settled, 0),
+    };
+    for (name, edit) in ECONOMY {
+        let mut script = Script::new(settled.clone(), vec![vec![fortify.clone()]]);
+        script.edit_first_success = edit;
+        let report = teacher(0)
+            .observed_turn(&mut script, |_, _| Frame::ordinary([fortify.clone()]))
+            .unwrap();
+        assert_eq!(script.taken, [fortify.clone(), Action::EndTurn]);
+        assert_eq!((report.plans, report.synthetic), (1, 1));
+        if report.commits != u64::from(edit.is_none())
+            || report.rollbacks != u64::from(edit.is_some())
+        {
+            unexpected.push((name, report.ledger[0].status, report.commits));
+        }
+    }
+    assert!(
+        unexpected.is_empty(),
+        "unexpected short frame commits: {unexpected:?}"
     );
 
     // The same successful log can conceal unlogged writes by take_turn.
