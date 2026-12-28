@@ -4,7 +4,7 @@ from hashlib import sha256
 
 import pytest
 
-from scripts.av2 import boundary, causes, custody, execution, screen_receipts, screen_shards, turn_receipts
+from scripts.av2 import boundary, causes, custody, execution, screen_cadence, screen_receipts, screen_shards, turn_receipts
 
 
 FIXTURES = causes.ROOT / "tools/ttm/tests/fixtures"
@@ -755,8 +755,13 @@ def test_lone_end_turn_cannot_skip_a_live_free_city_on_wrap(name):
 
 
 @pytest.mark.parametrize("fallback", [False, True], ids=["explicit", "fallback"])
-@pytest.mark.parametrize("capture", [False, True])
-def test_replay_needs_a_possible_city_loss_to_skip_then_reactivate_free_cities(capture, fallback):
+@pytest.mark.parametrize("order", [
+    {"type": "attack", "unit": 3, "target": [2, 1]},
+    {"type": "fortify", "unit": 3},
+    {"type": "research", "tech": "writing"},
+    {"type": "produce", "city": 7, "item": {"unit": "scout"}},
+])
+def test_replay_needs_a_possible_loss_to_skip_then_reactivate_free_cities(order, fallback):
     case = _case("U-site", 1)
     row, events = case[-2:]
     for first, last in ((events[0], events[1]), (events[3], events[4])):
@@ -766,8 +771,11 @@ def test_replay_needs_a_possible_city_loss_to_skip_then_reactivate_free_cities(c
     batch = step["resources"][0]["after"]
     # Recompute the complete replay suffix. Both cases have more than one
     # successful order and identical survival flags on both boundaries.
-    prefix = ([dict(type="attack", unit=3, target=[2, 1]), dict(type="keep_city", city=9)]
-              if capture else [dict(type="fortify", unit=3)])
+    capture = order["type"] == "attack"
+    prefix = [order, dict(type="keep_city", city=9)] if capture else [order]
+    if order["type"] == "produce":
+        batch["history"]["produced"] = [7]
+        row["coverage"]["produce"] = {"unit:scout": 1}
     closed = prefix + [END]
     orders = prefix if fallback else closed
     batch["requests"] = [dict(requested=a, attempts=[dict(action=a, error=None)],
@@ -787,7 +795,7 @@ def test_replay_needs_a_possible_city_loss_to_skip_then_reactivate_free_cities(c
     if capture:
         screen_receipts.verify(*case)
     else:
-        # Fortify cannot put Free Cities to sleep before the close.
+        # These orders cannot put Free Cities to sleep before the close.
         with pytest.raises(ValueError):
             screen_receipts.verify(*case)
 
@@ -797,7 +805,7 @@ def test_replay_needs_a_possible_city_loss_to_skip_then_reactivate_free_cities(c
         screen_receipts.verify(*case)
 
     if not capture:
-        # The same Fortify is valid if seat two was already dormant and
+        # The same order is valid if seat two was already dormant and
         # wakes only on entry to seat zero.
         for first, last in ((events[0], events[1]), (events[3], events[4])):
             first["resources"][-1]["after"]["alive"][2] = last["resources"][-1]["before"]["alive"][2] = False
@@ -806,3 +814,36 @@ def test_replay_needs_a_possible_city_loss_to_skip_then_reactivate_free_cities(c
         batch["end_turn_alive"][1] = False
         with pytest.raises(ValueError):
             screen_receipts.verify(*case)
+
+
+def test_replay_cannot_retry_a_refused_end_turn_as_a_successful_fallback():
+    case = _case("U-site", 1)
+    row, events = case[-2:]
+    batch = events[-2]["resources"][0]["after"]
+    batch["requests"][0]["attempts"][0]["error"] = "resolve city first"
+    batch["history"]["refused"] = [END]
+    batch["fallback"] = True
+    batch["after_ai"] = batch["before"].copy()
+    row["coverage"].update(covered={}, refusals=[[1, END]])
+    row["ttm_detail"]["counters"].update(ai_fallbacks=1, replay_applied=0, replay_refusals=1)
+    with pytest.raises(ValueError, match="refused EndTurn"):
+        screen_receipts.verify(*case)
+
+
+@pytest.mark.parametrize("teacher,skipped,successor", [(0, 1, 2), (1, 2, 0)])
+def test_only_free_cities_can_reactivate_after_being_skipped(teacher, skipped, successor):
+    active = dict(turn=3, seat=teacher, alive=[True]*3, finished=False)
+    next_seat = dict(active, turn=3 + int(successor < teacher), seat=successor)
+    event = next(e for e in _case("U-site", teacher)[-1] if e["status"] == "replay_batch")
+    event.update(turn=3)
+    event["resources"][-1].update(before=active, after=next_seat)
+    batch = event["resources"][0]["after"]
+    step = dict(type="move", unit=1, to=[0, 0])
+    batch["requests"].insert(0, dict(requested=step, reason="exact", movement=None,
+                                      attempts=[dict(action=step, error=None)]))
+    batch["end_turn_alive"] = [i != skipped for i in range(3)]
+    if skipped == 2:
+        assert screen_cadence._advance(event, active, "U", teacher) == next_seat
+    else:
+        with pytest.raises(ValueError, match="skipped a live major"):
+            screen_cadence._advance(event, active, "U", teacher)

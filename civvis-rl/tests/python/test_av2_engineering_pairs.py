@@ -560,3 +560,35 @@ def test_replay_checks_nested_item_hash_even_if_history_and_attempt_agree(panel)
     batch["history"]["produced"] = [8]
     with pytest.raises(ValueError, match="log"):
         engineering_pairs.verify(*panel)
+
+
+def test_extra_eligible_seat_on_clocked_opening_even_when_successor_is_unchanged(clocked, monkeypatch):
+    # The Rust engineering fixture asserts both majors alive, Free Cities dormant
+    # at every replay selection, including after orders that can affect survival.
+    monkeypatch.setattr(replay_receipts, "_tags", lambda: {"end_turn", "move"})
+    record = clocked[1][1]
+    row, events = record["row"], record["events"]
+    step = next(e for e in events if e["status"] == "replay_batch")
+    batch = step["resources"][0]["after"]
+    move = dict(type="move", unit=1, to=[1, 1])
+    batch["requests"].insert(0, dict(requested=move, reason="exact", movement=None,
+                                      attempts=[dict(action=move, error=None)]))
+    batch["history"]["orders"] += 1
+    row["coverage"]["decisions"] += 1
+    for field in ("covered", "requested"):
+        row["coverage"][field]["move"] = 1
+    counts = row["ttm_detail"]["counters"]
+    for field in ("replay_requested", "replay_applied", "successful_orders"):
+        counts[field] += 1
+    log = boundary.log_after(step["before"]["log"], [[0, move], [0, wire.END]])
+    step["after"]["log"] = events[events.index(step)+1]["before"]["log"] = log
+    for edge in ("proposal", "after_ai", "after"):
+        batch[edge].update(log=log, log_len=2)
+    for e in events:
+        if e["status"] == "replay_batch" and e is not step:
+            for edge in ("before", "after", "after_ai", "proposal"):
+                e["resources"][0]["after"][edge]["log_len"] += 1
+    engineering_pairs.verify(*clocked, clocked=True)
+    batch["end_turn_alive"][2] = True
+    with pytest.raises(ValueError, match="engineering.*eligibility"):
+        engineering_pairs.verify(*clocked, clocked=True)
