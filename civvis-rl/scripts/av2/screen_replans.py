@@ -15,29 +15,34 @@ def _compare_cases(reports):
     """Keep the first selection and the whole-frame recovery indicator distinct."""
     cases, cells = [], {}
     for report in reports:
-        case = _case(report)
-        cases.append(case)
-        for frame in report["records"]:
-            selection = frame["selection"]
-            labels = dict(recovered=frame["recovered"], source=selection and selection["source"],
-                          refused=selection and selection["refused"])
-            for role in report["controls"]:
-                match = frame[role]
-                # Preserve absence of evidence. A later agreement cannot
-                # restore the common prefix lost on an earlier order.
-                labels[role] = {k: match[k] for k in (
-                    "relation", "reason", "source", "same_action", "same_after", "same_proposal",
-                    "offered_by_control", "refused") if k in match}
-            cell = causes.compact(labels, sort=True)
-            witness = dict(turn=frame["turn"], plan=frame["plan"], decision=selection and selection["decision"])
-            if cell not in cells:
-                cells[cell] = dict(labels, frames=0, first=dict(key=report["key"], **witness),
-                                   comparison=len(cells))
-            cells[cell]["frames"] += 1
-            # An index into this arm's comparison cells preserves every
-            # witness without retaining the (potentially uncapped) offers.
-            case["frames"].append(dict(witness, comparison=cells[cell]["comparison"]))
+        cases.append(_record(report, cells))
+        del report  # includes the selected offers and raw control proposals
     return cases, list(cells.values())
+
+
+def _record(report, cells):
+    case = _case(report)
+    for frame in report["records"]:
+        selection = frame["selection"]
+        labels = dict(recovered=frame["recovered"], source=selection and selection["source"],
+                      refused=selection and selection["refused"])
+        for role in report["controls"]:
+            match = frame[role]
+            # Preserve absence of evidence. A later agreement cannot
+            # restore the common prefix lost on an earlier order.
+            labels[role] = {k: match[k] for k in (
+                "relation", "reason", "source", "same_action", "same_after", "same_proposal",
+                "offered_by_control", "refused") if k in match}
+        cell = causes.compact(labels, sort=True)
+        witness = dict(turn=frame["turn"], plan=frame["plan"], decision=selection and selection["decision"])
+        if cell not in cells:
+            cells[cell] = dict(labels, frames=0, first=dict(key=report["key"], **witness),
+                               comparison=len(cells))
+        cells[cell]["frames"] += 1
+        # An index into this arm's comparison cells preserves every
+        # witness without retaining the (potentially uncapped) offers.
+        case["frames"].append(dict(witness, comparison=cells[cell]["comparison"]))
+    return case
 
 
 def _case(report):
@@ -83,6 +88,7 @@ class Index:
         require(causes.sha(manifest) == stamp, "planner shard changed between passes")
         for _, row, events in screen_shards.iter_shard(path, run, causes.decode(spec), seed):
             yield dict(row=row, events=events)
+            del row, events
         require(causes.sha(manifest) == stamp, "planner shard changed during comparison")
 
     def _reports(self, name, opp, seeds):
@@ -92,8 +98,15 @@ class Index:
                 arms = [stack.enter_context(closing(self.read(n, opp, seed))) for n in names]
                 # Exhaust each shard through its final checksum, even when
                 # every game ends before the first teacher decision.
-                for group in zip(*arms, strict=True):
-                    yield continuations.verified_compare(name, dict(zip(names, group, strict=True)))
+                while True:
+                    # zip caches the previous tuple while fetching a new one.
+                    # Drop each group before resuming any of the four readers.
+                    group = {n: next(stream, None) for n, stream in zip(names, arms, strict=True)}
+                    if all(case is None for case in group.values()):
+                        break
+                    require(None not in group.values(), "different continuation stream lengths")
+                    yield continuations.verified_compare(name, group)
+                    del group
 
     def summarize(self, seeds, panels):
         results = {}

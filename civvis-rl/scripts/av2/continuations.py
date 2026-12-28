@@ -88,17 +88,13 @@ def _outcome(row, field, arm, end):
                 military_provenance=detail["military_provenance"])
 
 
-def _opening_history(case, native, played, settings):
-    """Only a finished opening opponent batch can leave no teacher report."""
-    row = case["row"]
-    require(row["key"]["study"] == "screen1" and len(played) == 2
-            and played[0]["status"] == "ai_batch" and played[1]["end_cause"] == "finished"
-            and native[0]["before"]["log"] == "fnv1a64:0000000000000000"
-            and native[0]["after"]["log"] != native[0]["before"]["log"],
-            "missing teacher turn outside an opening finish")
-    # Even compare() needs physical evidence that no teacher turn was played.
-    turn_receipts.validate_path(row, case["events"])
-    replay_receipts._trace(row, native, "N", "native", [])
+def _verified_history(case):
+    """Verify the physical path even if there are no choices to compare."""
+    row, events = case["row"], case["events"]
+    settings = _design()["variants"][row["variant"]]
+    turn_receipts.validate_path(row, events, settings)
+    split = row["native_detail"]["counters"]["ai_turns"] + 1
+    replay_receipts._trace(row, events[:split], "N", "native", [])
     execution.summarize([row], settings)
     return iv.verified_transcript(case)
 
@@ -121,13 +117,20 @@ def _read(name, case, key, read_transcript):
     if key["seat"] == 1 and played[0]["status"] == "ai_batch":
         require(same(native[0]["after"], played[0]["after"]), "different opening opponent batch")
     opening_finish = key["seat"] == 1 and len(native) == 2 and native[-1]["end_cause"] == "finished"
-    require(opening_finish == (row["coverage"]["turns"] == 0), "teacher turns disagree with opening finish")
+    no_reports = row["coverage"]["turns"] == 0
+    ended_before_teacher = key["seat"] == 1 and len(played) == 2 and played[0]["status"] == "ai_batch"
+    require(opening_finish == ended_before_teacher, "different opening finish")
     if opening_finish:
-        history = _opening_history(case, native, played, settings)
-        end = played[-1]
-    else:
-        history = read_transcript(case)
-        end = played[-2]  # The final teacher receipt follows the terminal observation.
+        require(no_reports and played[1]["end_cause"] == "finished"
+                and native[0]["before"]["log"] == "fnv1a64:0000000000000000"
+                and native[0]["after"]["log"] != native[0]["before"]["log"], "invalid opening finish")
+    elif no_reports:
+        require(any(e["source"] == "automatic" and e["status"] == "applied" for e in played),
+                "missing teacher and automatic orders")
+    # A reset can drain several automatic turns. Only an indexed decision
+    # creates an executor report following the terminal observation.
+    history = _verified_history(case) if no_reports else read_transcript(case)
+    end = played[-1 if no_reports else -2]
     require(same(end["before"], end["after"]) and same(end["decision"], row["coverage"]["decisions"])
             and row["ttm_detail"]["replans"] <= settings["extra"] * row["coverage"]["turns"],
             "invalid executor boundary or budget")
@@ -189,7 +192,7 @@ def _choices(left, right):
 
 def verified_compare(variant: str, cases: dict) -> dict:
     """Check attempt ledgers and per-turn budgets on all four arms before comparison."""
-    return _compare(variant, cases, iv.verified_transcript)
+    return _compare(variant, cases, _verified_history)
 
 
 def compare(variant: str, cases: dict) -> dict:

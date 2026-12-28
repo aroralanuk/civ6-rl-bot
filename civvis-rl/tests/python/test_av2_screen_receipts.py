@@ -567,3 +567,42 @@ def test_judge_observes_military_recapture_after_a_peaceful_revolt():
                     dict(attack, captures=[dict(field="6", before=[1, None], after=[0, 2])])):
         with pytest.raises(ValueError):
             screen_receipts._menu_capitals([revolt, changed, keep], facts)
+
+
+@pytest.mark.parametrize("name", ["F", "F-automation-true", "M-auto_single-false"])
+def test_only_a_dead_seat_can_end_automatically_with_singletons_disabled(name):
+    _, spec, _, row, events = _case(name, 1)
+    settings = spec["design"]["settings"]["treatment"]
+    events.pop()
+    attempt, terminal = events[-2:]
+    attempt.update(source="automatic", index=None, prefix_len=0, full_rank=None,
+                   plan=None, frame=None, parent=None, resources=[])
+    terminal["decision"] = 0
+    row["coverage"].update(decisions=0, turns=0, covered={}, requested={})
+    row["ttm_detail"].update(branching=[], counters={})
+    with pytest.raises(ValueError, match="automatic"):
+        turn_receipts.validate_path(row, events, settings)
+    row["ttm_detail"]["alive"] = [False, True]
+    turn_receipts.validate_path(row, events, settings)
+
+
+@pytest.mark.parametrize("name", ["M", "F-automation-true", "M-auto_single-false"])
+def test_turn_entry_autopilot_is_an_ordered_subsequence_even_on_refusal(name):
+    _, spec, key, row, events = _case(name, 1)
+    settings = spec["design"]["settings"]["treatment"]
+    before = events[4]["before"]
+    orders = [dict(type="government", government="oligarchy"),
+              dict(type="slot_policy", policy="agoge"), dict(type="slot_policy", policy="discipline")]
+    auto = [_event(key, "L", i+1, before, before, "refused", source="automatic",
+                   action=order, refused=True, error="preview mismatch") for i, order in enumerate(orders)]
+    for event in events[4:]:
+        event["sequence"] += len(auto)
+    events[4:4] = auto
+    turn_receipts.validate_path(row, events, settings)
+    for invalid in (orders[0], orders[2], dict(type="slot_policy", policy="survey")):
+        auto[1]["action"] = invalid
+        with pytest.raises(ValueError, match="automatic"):
+            turn_receipts.validate_path(row, events, settings)
+    auto[1]["action"] = orders[1]
+    with pytest.raises(ValueError, match="automatic"):
+        turn_receipts.validate_path(row, events, dict(settings, automation=False))

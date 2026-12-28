@@ -17,7 +17,7 @@ def _stamp(value):
             and re.fullmatch("[0-9a-f]{64}", value["visible"]) is not None)
 
 
-def validate_path(row, events):
+def validate_path(row, events, settings=None):
     """Join a checked N prefix to the physical Env path, including automation.
 
     An executor report describes the turn just played. It is emitted at the
@@ -25,12 +25,33 @@ def validate_path(row, events):
     terminal advance. The report itself makes no state transition.
     """
     try:
-        _path(row, events)
+        _path(row, events, settings)
     except (KeyError, TypeError, IndexError, AttributeError) as error:
         raise ValueError("malformed executor path") from error
 
 
-def _path(row, events):
+_AUTOPILOT = ({"type": "government", "government": "oligarchy"},
+              {"type": "slot_policy", "policy": "agoge"},
+              {"type": "slot_policy", "policy": "discipline"})
+
+
+def _automatic(event, settings, detail, cursor):
+    """The wire source folds turn-entry autopilot, singletons and dead-seat ends together."""
+    action = event["action"]
+    if settings["automation"] and action in _AUTOPILOT:
+        rank = _AUTOPILOT.index(action)
+        require(event["order_offset"] == 0 and rank >= cursor, "automatic order outside turn entry")
+        return rank + 1
+    # Normal menus always include EndTurn. Only mandatory capture decisions
+    # can produce a different singleton. Env aborts if a singleton is refused.
+    end = action == {"type": "end_turn"}
+    single = settings["auto_single"] and (end or action["type"] in CAPTURES)
+    dead = end and event["order_offset"] == 0 and cursor == 0 and detail["alive"][0] is False
+    require(not event["refused"] and (single or dead), "automatic order disabled or impossible")
+    return len(_AUTOPILOT)
+
+
+def _path(row, events, settings):
     key, arm = row["key"], row["executor"]
     seat = key["seat"]
     batches = row["native_detail"]["counters"]["ai_turns"]
@@ -41,7 +62,7 @@ def _path(row, events):
     screen_cadence.check(key, arm, played, executor_report=bool(row["coverage"]["turns"]))
     screen_cadence.check_opening(key, native, played)
     previous = native[0]["before"]
-    choices = reports = orders = 0
+    choices = reports = orders = cursor = 0
     pending = None
     prior = None
     for i, event in enumerate(played):
@@ -83,7 +104,7 @@ def _path(row, events):
             # Audit::observe folds AI fallback EndTurn into the AI batch.
             require(source == "ai_log" and event["seat"] != seat and event["plan"] is None
                     and before["log"] != after["log"], "wrong AI issuer or missing batch")
-            orders = 0
+            orders = cursor = 0
         elif status != "terminal":
             require(same(event["seat"], seat) and event["order_offset"] == orders
                     and isinstance(event["action"], dict) and isinstance(event["action"]["type"], str)
@@ -102,6 +123,8 @@ def _path(row, events):
                         and event["prefix_len"] == 0
                         and event["refused"] == (event["error"] is not None)
                         and status == ("refused" if event["refused"] else "applied"), "invalid automatic order")
+                if settings is not None:
+                    cursor = _automatic(event, settings, row["ttm_detail"], cursor)
         previous, prior = after, event
     require(pending is None and choices == row["coverage"]["decisions"]
             and reports == row["coverage"]["turns"], "incomplete executor path")

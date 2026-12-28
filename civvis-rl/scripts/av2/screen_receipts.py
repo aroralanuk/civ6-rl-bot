@@ -157,7 +157,7 @@ def _menu_spend(played, seat, detail):
 
 
 def _menu(row, events, played, settings):
-    turn_receipts.validate_path(row, events)
+    turn_receipts.validate_path(row, events, settings)
     interventions.verified_transcript(dict(row=row, events=events))
     execution.summarize([row], settings)
     caps = 0

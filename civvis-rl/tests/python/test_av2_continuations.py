@@ -533,3 +533,60 @@ def test_menu_trials_need_each_constructor_and_case_in_order():
     for variant in (lines[1:], lines[:-1], lines+lines, lines[:31]+lines[32:]):
         with pytest.raises(ValueError):
             trials.parse("\n".join(variant))
+
+
+def _automatic_only(case):
+    # Seat 1 gets only a forced end as Env drains the reset. The opponent's
+    # opening was nonterminal, so N's second (teacher) batch still exists.
+    row, events = case["row"], case["events"]
+    report = events.pop()
+    assert report["status"] == "teacher_turn"
+    attempt, terminal = events[-2:]
+    attempt.update(source="automatic", index=None, prefix_len=0, full_rank=None,
+                   plan=None, frame=None, parent=None, resources=[])
+    terminal["decision"] = 0
+    row["coverage"].update(decisions=0, turns=0, covered={}, requested={})
+    row["ttm_detail"].update(branching=[], counters={})
+
+
+@pytest.mark.parametrize("all_automatic", [True, False])
+def test_automatic_only_turns_are_distinct_from_an_opening_opponent_finish(all_automatic):
+    group = screen_cases(reset=False)
+    for name, case in group.items():
+        if name == VARIANT or all_automatic:
+            _automatic_only(case)
+            run, spec, key, _, _ = _case(name, 1)
+            receipt = screen_receipts.verify(run, spec, key, case["row"], case["events"])
+            assert receipt["teacher_turns"] == receipt["decisions"] == 0
+    report = ct.verified_compare(VARIANT, group)
+    assert report["extra_plans"] == report["recovered"] == 0
+    for peer in report["comparisons"].values():
+        assert peer["matched_choices"] == 0
+        assert peer["first_split"]["relation"] == ("matched_choices" if all_automatic else "unmatched")
+
+
+def test_verified_comparison_rejects_a_shared_impossible_opening_batch():
+    group = screen_cases(reset=False)
+    for item in group.values():
+        item["events"][0]["seat"] = item["events"][3]["seat"] = 2
+    with pytest.raises(ValueError):
+        ct.verified_compare(VARIANT, group)
+
+
+def test_refused_unindexed_action_cannot_fabricate_a_control_divergence():
+    name = "F-V-1-checkpoint"
+    group = screen_cases(name, reset=False)
+    item = group[name]
+    run, spec, key, _, _ = _case(name, 1)
+    events = item["events"]
+    step = events[4]
+    fake = dict(step, source="automatic", action=dict(type="fortify", unit=3),
+                status="refused", after=step["before"], refused=True, error="not offered",
+                index=None, prefix_len=0, full_rank=None, plan=None, frame=None, parent=None, resources=[])
+    for event in events[4:]:
+        event["sequence"] += 1
+    events.insert(4, fake)
+    with pytest.raises(ValueError, match="automatic"):
+        screen_receipts.verify(run, spec, key, item["row"], events)
+    with pytest.raises(ValueError, match="automatic"):
+        ct.verified_compare(name, group)

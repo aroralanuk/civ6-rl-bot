@@ -353,3 +353,45 @@ def test_last_shard_in_each_role_must_finish_on_the_same_commitment(tmp_path, mo
     assert [next(reports)["key"]["seat"] for _ in range(2)] == [0, 1]
     with pytest.raises(ValueError, match="changed during comparison"):
         next(reports)
+
+
+def test_second_pass_holds_at_most_four_histories_and_four_offers(tmp_path, monkeypatch):
+    from scripts.av2 import screen_replans
+
+    class Buffer(list):
+        pass
+
+    index = screen_replans.Index(tmp_path)
+    name = "M-V-2-checkpoint"
+    alive = []
+    done = []
+    for arm in [name, *index.controls[name].values()]:
+        run, spec, key, _, _ = _case(arm, 0, "Basic")
+        folder = tmp_path / run / str(key["seed"])
+        folder.mkdir(parents=True)
+        (folder / "sha256.json").write_bytes(b"sealed")
+        index.record(run, spec, key)
+
+    def tracked(path, run, spec, seed):
+        arm = spec["design"]["variant"]
+        for seat in (0, 1):
+            # Other readers can still be suspended on their first seat,
+            # but each stream must release its own prior buffers.
+            assert all(history() is None and menu() is None for a, history, menu in alive if a == arm)
+            assert sum(history() is not None for _, history, _ in alive) < 4
+            assert sum(menu() is not None for _, _, menu in alive) < 4
+            _, _, use, row, events = _case(arm, seat, "Basic")
+            if arm == name:
+                _recover_end(row, events)
+            events = Buffer(events)
+            offer = next(e for e in events if e["index"] is not None)["resources"][0]
+            menu = offer["before"] = Buffer(offer["before"])
+            alive.append((arm, ref(events), ref(menu)))
+            yield use, row, events
+            del events, row, offer, menu
+        done.append(arm)
+
+    monkeypatch.setattr(screen_shards, "iter_shard", tracked)
+    cases, _ = screen_replans._compare_cases(index._reports(name, "Basic", [key["seed"]]))
+    assert len(cases) == 2 and len(done) == 4 and len(alive) == 8
+    assert all(history() is None and menu() is None for _, history, menu in alive)
