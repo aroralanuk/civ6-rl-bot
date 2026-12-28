@@ -1196,6 +1196,15 @@ fn check_tile_sightings(mut g: Game, unit: u32) {
     let climb = Action::Move { unit, to: hill };
     let fortify = Action::Fortify { unit };
     let collect = Action::Move { unit, to: site };
+    let script = |trial| {
+        Script::new(
+            trial,
+            vec![
+                vec![climb.clone()],
+                vec![fortify.clone(), collect.clone(), Action::EndTurn],
+            ],
+        )
+    };
     for kind in [
         None,
         Some("goody_hut"),
@@ -1207,13 +1216,8 @@ fn check_tile_sightings(mut g: Game, unit: u32) {
         if kind == Some("barbarian_camp") {
             trial.barb_camps.insert(site, 0);
         }
-        let mut s = Script::new(
-            trial,
-            vec![
-                vec![climb.clone()],
-                vec![fortify.clone(), collect.clone(), Action::EndTurn],
-            ],
-        );
+        let tile = trial.map.tiles[&site];
+        let mut s = script(trial);
         assert_eq!(s.offer().unwrap().view.digest(), initial.digest());
         let report = teacher(1)
             .observed_turn(&mut s, |_, view| {
@@ -1243,7 +1247,90 @@ fn check_tile_sightings(mut g: Game, unit: u32) {
             );
             assert_eq!(s.taken, [climb.clone(), fortify.clone(), Action::EndTurn]);
         }
+
+        // The same remembered tile can still be there or have been claimed
+        // under fog. Isolate the map from the separate live camp listing.
+        let mut charted = g.clone();
+        charted.players[0].explored.insert(site);
+        charted.players[0].remembered_tiles.remember(
+            site,
+            civvis::world::RememberedTile {
+                tile,
+                owner: None,
+                seen_turn: g.turn,
+            },
+            g.turn,
+        );
+        let known = View::observe(&charted, 0);
+        assert!(!known.game().player_can_see(0, site));
+        assert_eq!(known.game().map.tiles[&site].improvement.as_deref(), kind);
+        let digest = known.digest();
+        for gone in [false, true] {
+            if gone && kind.is_none() {
+                continue;
+            }
+            let mut trial = charted.clone();
+            if !gone {
+                *trial.map.tiles.get_mut(&site).unwrap() = tile;
+            }
+            let mut s = script(trial);
+            assert_eq!(s.offer().unwrap().view.digest(), digest);
+            let report = teacher(1)
+                .observed_turn(&mut s, |_, view| {
+                    let v = view.game();
+                    if v.units[&unit].pos == from {
+                        return Frame::ordinary([climb.clone(), collect.clone()]);
+                    }
+                    assert_eq!(v.units[&unit].pos, hill);
+                    assert!(v.player_can_see(0, site) && v.can_move(unit, site));
+                    assert!(v.map.tiles[&site].improvement.is_none());
+                    Frame::ordinary([fortify.clone()])
+                })
+                .unwrap();
+            if gone {
+                assert_eq!(report.ledger[0].status, "sighting", "{kind:?} {report:?}");
+                assert_eq!(report.ledger[1].action, collect);
+                assert_eq!(report.ledger[1].status, "cancelled");
+                assert_eq!(
+                    (report.plans, report.rollbacks, report.cancelled),
+                    (2, 1, 1)
+                );
+                assert_eq!(report.attempts[1].selection.plan, 2);
+                assert_eq!(s.taken, [climb.clone(), fortify.clone(), Action::EndTurn]);
+            } else {
+                assert_eq!(report.ledger[0].status, "exact", "{kind:?} {report:?}");
+                assert_eq!((report.plans, report.cancelled), (1, 0));
+                assert_eq!(s.taken, [climb.clone(), collect.clone(), Action::EndTurn]);
+            }
+        }
     }
+
+    // With memory off, climbing hides a camp behind the warrior from both
+    // the map and the live list. Losing sight alone should keep the plan.
+    let behind = (4, 2);
+    g.map.tiles.get_mut(&behind).unwrap().improvement = Some(Name::new("barbarian_camp"));
+    g.barb_camps.insert(behind, 0);
+    let mut s = script(g);
+    let before = s.offer().unwrap().view.game();
+    assert!(before.barb_camps.contains_key(&behind));
+    assert_eq!(
+        before.map.tiles[&behind].improvement.as_deref(),
+        Some("barbarian_camp")
+    );
+    let report = teacher(1)
+        .observed_turn(&mut s, |_, _| {
+            Frame::ordinary([climb.clone(), fortify.clone()])
+        })
+        .unwrap();
+    let after = View::observe(&s.game, 0);
+    assert!(!after.game().player_can_see(0, behind));
+    assert!(after.game().map.tiles[&behind].improvement.is_none());
+    assert!(!after.game().barb_camps.contains_key(&behind));
+    assert_eq!(
+        (report.plans, report.rollbacks, report.cancelled),
+        (1, 0, 0)
+    );
+    assert_eq!(s.taken, [climb, fortify, Action::EndTurn]);
 }
 
 #[test]
