@@ -189,6 +189,8 @@ def _batch(b, settings, seat, turn, counts, cov):
         requests.append(r["requested"])
         for x in r["attempts"]:
             action = x["action"]
+            if r["requested"]["type"] == "move_to" and r["reason"] != "exact":
+                require(action not in refused, "expansion retried a masked step")
             if x["error"] is None:
                 applied.append(action)
                 if action["type"] == "produce":

@@ -329,3 +329,25 @@ def test_reject_cross_arm_or_disconnected_evidence(pairs, variants, fault):
         u[0]["resources"] = []
     with pytest.raises(ValueError):
         rr.validate_pair(row, variants["U"], events)
+
+
+def test_expansion_cannot_retry_a_refused_step_in_the_same_turn(panels, variants):
+    row = deepcopy(panels["U-no-endpoints", 0])
+    b = row["batches"][0]
+    req = b["requests"][2]
+    action = req["attempts"][0]["action"]
+    # A refused direct step in the same seat-turn masks that tuple for
+    # expansion. The replay history and totals alone still balance.
+    b["requests"].insert(2, dict(requested=action, reason="exact", movement=None,
+                                 attempts=[dict(action=action, error="blocked")]))
+    b["history"]["orders"] += 1
+    b["history"]["refused"].append(action)
+    b["proposal"]["log_len"] += 1
+    row["coverage"]["requested"]["move"] += 1
+    row["coverage"]["decisions"] += 1
+    row["coverage"]["refusals"] = [[1, action]]
+    counts = row["ttm_detail"]["counters"]
+    counts["replay_refusals"] += 1
+    counts["replay_requested"] += 1
+    with pytest.raises(ValueError, match="masked step"):
+        check(row, variants)
