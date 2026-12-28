@@ -1,7 +1,10 @@
 //! V's input boundary. No Env, decision context, authoritative log, hidden
 //! legality callback or native controller is available to the planner.
+use std::collections::BTreeSet;
+
 use civvis::ai::{player, AdvancedAi};
 use civvis::game::{Action, Game};
+use civvis::Pos;
 
 use super::protocol;
 
@@ -12,6 +15,7 @@ pub(super) use civvis_domination::encoder::redact_rival;
 #[derive(Clone)]
 pub struct View {
     game: Game,
+    visible: BTreeSet<Pos>,
     pub(super) seat: usize,
 }
 
@@ -19,6 +23,9 @@ impl View {
     /// The only public constructor always redacts. In particular a caller
     /// cannot pass off a clone of an authoritative Game as a planning board.
     pub fn observe(board: &Game, seat: usize) -> Self {
+        // Capture the same public sight mask used by player_decision_view.
+        // Computing it later on old remembered terrain can change sightlines.
+        let visible = board.player_visibility(seat);
         let mut game = board.player_decision_view(seat);
         // record_turn_visibility caches full clones, even for contacts now
         // under fog. Keep each last sighting independent of the live roster.
@@ -41,7 +48,11 @@ impl View {
                 .unwrap_or(0)
                 .saturating_add(1),
         );
-        Self { game, seat }
+        Self {
+            game,
+            visible,
+            seat,
+        }
     }
 
     pub fn seat(&self) -> usize {
@@ -52,8 +63,12 @@ impl View {
         &self.game
     }
 
+    pub(super) fn sees(&self, pos: Pos) -> bool {
+        self.visible.contains(&pos)
+    }
+
     pub fn digest(&self) -> String {
-        protocol::digest(&self.game).expect("serializable player view")
+        protocol::digest(&(&self.game, &self.visible)).expect("serializable player view")
     }
 
     pub(super) fn active(&self, seat: usize, turn: u32) -> bool {

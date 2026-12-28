@@ -751,25 +751,43 @@ pub(super) fn sighting(before: &View, after: &View) -> bool {
     let g = before.game();
     let h = after.game();
     let seat = before.seat;
-    let objective = |improvement: Option<Name>| {
-        matches!(
-            improvement.as_deref(),
-            Some("goody_hut" | "meteor_goody" | "barbarian_camp")
-        )
+    let claim_counter = |improvement: Option<Name>| match improvement.as_deref() {
+        Some("goody_hut") => Some("goody_huts_claimed"),
+        Some("meteor_goody") => Some("meteor_goodies_claimed"),
+        Some("barbarian_camp") => Some("camps"),
+        _ => None,
+    };
+    let collected = |pos, counter: &str| {
+        // A direct MoveTo can collect the expected objective before its
+        // first feedback. Tie the public claim to an arrival at this hex.
+        let count = |game: &Game| {
+            game.players[seat]
+                .counters
+                .get(counter)
+                .copied()
+                .unwrap_or(0)
+        };
+        count(h) > count(g)
+            && h.units.values().any(|unit| {
+                unit.owner == seat
+                    && unit.pos == pos
+                    && g.units.get(&unit.id).is_some_and(|old| old.pos != pos)
+            })
     };
     h.units
         .values()
         .any(|u| u.owner != seat && !g.units.contains_key(&u.id))
         || h.cities.values().any(|c| {
             c.owner != seat
-                && (!g.cities.contains_key(&c.id)
-                    || !g.player_visibility(seat).contains(&c.pos)
-                        && h.player_visibility(seat).contains(&c.pos))
+                && (!g.cities.contains_key(&c.id) || !before.sees(c.pos) && after.sees(c.pos))
         })
         // The player view lists only live, visible camps. Its map also
         // remembers objectives charted en route, which the village planner
         // can pursue even after the unit moves out of sight.
-        || h.barb_camps.keys().any(|pos| !g.barb_camps.contains_key(pos))
+        || h.barb_camps.keys().any(|pos| {
+            !g.barb_camps.contains_key(pos)
+                && g.map.get(*pos).and_then(|t| t.improvement).as_deref() != Some("barbarian_camp")
+        })
         || h.map.tiles.values().any(|tile| {
             let old = g.map.get(tile.pos).and_then(|t| t.improvement);
             if old == tile.improvement {
@@ -777,9 +795,9 @@ pub(super) fn sighting(before: &View, after: &View) -> bool {
             }
             // Only renewed sight confirms a remembered target is gone.
             // Losing sight or collecting a visible prize isn't a discovery.
-            objective(tile.improvement)
-                || objective(old)
-                    && !g.player_can_see(seat, tile.pos)
-                    && h.player_can_see(seat, tile.pos)
+            claim_counter(tile.improvement).is_some()
+                || claim_counter(old).is_some_and(|key| {
+                    !before.sees(tile.pos) && after.sees(tile.pos) && !collected(tile.pos, key)
+                })
         })
 }
