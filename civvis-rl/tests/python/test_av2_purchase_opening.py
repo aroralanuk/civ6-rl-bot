@@ -525,3 +525,44 @@ def test_reject_hidden_fields_bad_menus_and_invalid_numbers():
                    dict(offers=(END, PAY, replace(PAY, quote=79)))):
         with pytest.raises(ValueError):
             p.opening(replace(v, **change))
+
+
+def test_public_draft_decisions_rebind_both_branches_and_replay_no_quote():
+    from scripts.av2.opening_probe import Probe
+    common, blocked, opened, cleared = frames()
+    probe = Probe()
+    assert probe.choose("opening", common) == [8, 6]
+    with pytest.raises(ValueError):
+        probe.choose("opening", common)
+    assert probe.choose("compare", blocked, replace(opened, offers=opened.offers[:-1])) == [0]
+    assert probe.choose("opening", common) == [8, 6]
+    assert probe.choose("compare", blocked, opened) == [2]
+    assert probe.choose("cleared", cleared) == [1, 6]
+    assert probe.choose("births", *(replace(v, orders=v.orders+1, gold=0,
+                                             units=(GUARD, *v.units), offers=(END, H, W))
+                                    for v in (cleared, opened))) == [1, 1]
+    assert probe.stage == "done"
+    with pytest.raises(ValueError):
+        probe.choose("opening", common)
+
+
+def test_draft_wire_has_only_local_indices_and_preserves_every_offer():
+    from scripts.av2.opening_probe import decode
+    v = start()
+    war, builder = ["warrior", "military", None], ["builder", "civilian", None]
+    row = dict(seat=1, turn=10, orders=2, gold=80, width=8, height=8, cities=[[1, C, None]],
+               units=[[1, C, war, 2, False], [1, STAGE, builder, 2, False]],
+               sight=[[t.at, t.hills, False, True, None, False] for t in v.sight],
+               offers=[END, ["move", 0, WEST], None, ["research", "pottery"], ["move", 0, HILL],
+                       ["produce", C, war, None, 0], ["move", 0, EAST], ["research", "mining"],
+                       ["move", 1, AWAY]])
+    assert decode(json.loads(json.dumps(row))) == v
+    extra = [["produce", C, "district:campus", HILL, 0], ["civic", "code_of_laws"],
+             ["buy", C, war, "gold", 0, 80], ["found", 1]]
+    assert decode(dict(row, offers=[END, *extra], cities=[[1, C, [builder, 0]]])) == replace(
+        v, cities=(p.City(1, C, (BUILDER, 0)),),
+        offers=(END, p.Produce(C, "district:campus", HILL), p.Civic("code_of_laws"), PAY, p.Found(1)))
+    for bad in (dict(row, next_id=1), dict(row, offers=[END, ["move", 9, WEST]]),
+                dict(row, offers=[END, ["unknown", 7]]), dict(row, units=[[1, C, war, 2, False, 88]])):
+        with pytest.raises(ValueError):
+            decode(bad)
