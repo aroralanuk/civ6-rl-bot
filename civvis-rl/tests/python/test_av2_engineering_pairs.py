@@ -271,6 +271,18 @@ def test_clock_cannot_replace_the_second_major_in_the_engineering_schedule(clock
         screen_cadence.check(record["key"], "N", record["events"])
 
 
+@pytest.mark.parametrize("stream,index", [(0, 7), (1, 6), (2, 5)], ids=["F", "U", "native"])
+def test_last_engineering_clock_cannot_invent_a_free_city(clocked, stream, index):
+    # No later playing event exists to contradict this change. The two
+    # major-only terminal flags would still match.
+    record = clocked[stream][index]
+    last = next(e for e in reversed(record["events"]) if e["status"] not in ("teacher_turn", "terminal"))
+    assert last["resources"][-1]["after"]["turn"] == 4
+    last["resources"][-1]["after"]["alive"][2] = True
+    with pytest.raises(ValueError, match="seat|survival"):
+        engineering_pairs.verify(*clocked, clocked=True)
+
+
 @pytest.mark.parametrize("stream", [0, 1, 2], ids=["menus", "replays", "controls"])
 @pytest.mark.parametrize("damage", ["missing", "extra", "duplicate", "swapped", "samples", "malformed"])
 def test_requires_every_record_in_producer_order(panel, stream, damage):

@@ -3,7 +3,7 @@ from copy import deepcopy
 
 import pytest
 
-from scripts.av2 import boundary, interventions, replay_receipts, screen_receipts, turn_receipts
+from scripts.av2 import boundary, interventions, replay_receipts, screen_cadence, screen_receipts, turn_receipts
 
 
 END = {"type": "end_turn"}
@@ -386,6 +386,38 @@ def _clocked_case(name, teacher, path, **options):
             event["resources"].append(dict(field="seat_clock", before=state(previous), after=state(following)))
         row[side+"_detail"]["alive"] = [path[-1][2][i] for i in (teacher, 1-teacher)]
     return row, native, played
+
+
+@pytest.mark.parametrize("name", ["F", "M-R-0-checkpoint", "F-V-0-checkpoint"])
+@pytest.mark.parametrize("order", [
+    {"type": "produce", "city": 7, "item": {"unit": "scout"}},
+    {"type": "slot_policy", "policy": "discipline"},
+    {"type": "unslot_policy", "policy": "discipline"},
+    {"type": "fortify", "unit": 5},
+])
+def test_menu_order_cannot_wake_free_cities_between_decisions(name, order):
+    alive = (True, True, False)
+    row, _, played = _clocked_case(name, 0, [(1, 0, alive), (1, 1, alive), (2, 0, alive)])
+    end = played[0]
+    choice = deepcopy(end)
+    choice.update(action=order, after=_stamp(97))
+    end["before"] = choice["after"]
+    stamp = choice["resources"][-1]
+    stamp["after"] = deepcopy(stamp["before"])
+    played.insert(0, choice)
+    for i, event in enumerate(played):
+        event["sequence"] = i
+        event["decision"] += int(i > 0)
+
+    def check():
+        screen_cadence.check(row["key"], row["executor"], played, executor_report=True)
+
+    check()
+    # Keep both sides of the boundary consistent. Seat 1 remains the
+    # immediate successor even with the invented third player.
+    stamp["after"]["alive"][2] = end["resources"][-1]["before"]["alive"][2] = True
+    with pytest.raises(ValueError, match="survival|eligibility"):
+        check()
 
 
 @pytest.mark.parametrize("name", ["U", "U-site", "M", "F-V-0-checkpoint", "M-R-0-checkpoint"])

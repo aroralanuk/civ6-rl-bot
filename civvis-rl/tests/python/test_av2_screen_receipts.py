@@ -758,6 +758,8 @@ def test_lone_end_turn_cannot_skip_a_live_free_city_on_wrap(name):
 @pytest.mark.parametrize("order", [
     {"type": "attack", "unit": 3, "target": [2, 1]},
     {"type": "fortify", "unit": 3},
+    {"type": "slot_policy", "policy": "discipline"},
+    {"type": "unslot_policy", "policy": "discipline"},
     {"type": "research", "tech": "writing"},
     {"type": "produce", "city": 7, "item": {"unit": "scout"}},
 ])
