@@ -1,0 +1,135 @@
+"""Invented EndTurn continuations on the public engineering anchors. No simulator."""
+from copy import deepcopy
+from itertools import product
+
+import pytest
+
+from scripts.av2 import boundary, choice, choice_effects as effects, choice_turn, deployment as d
+from scripts.av2.causes import compact, decode
+
+
+def planner(start, bank):
+    return dict(gold=float(bank), overflow=False, strategy=None,
+                view=start["view"] if bank == start["gold"] else f"{bank:064x}",
+                requests=[dict(action=d.END, target=None)])
+
+
+def receipt(trial, phase, variant):
+    paid = trial["cells"][4]["paid"]
+    start, menu = ((paid["state"], paid["menu"]) if phase == "paid" else
+                   (trial["before"], trial["stock" if phase == "stock" else "restored"]))
+    seat, turn = start["turn"]["seat"], start["turn"]["turn"]
+    before = dict(start, current=seat, turn=turn, cities={"5": [seat, None]},
+                  units=[dict(u, linked_to=None) for u in start["units"]])
+    after = dict(before, current=1-seat, turn=turn+seat, game="a"*16, view="b"*64,
+                 length=before["length"]+1, log=boundary.log_after(before["log"], [[seat, d.END]])[8:])
+    selected = dict(plan=1, offset=0, prefix_len=len(menu), index=0, synthetic=False, expansion=False)
+    attempt = dict(selection=selected, action=d.END, refused=False)
+    entry = dict(plan=1, offset=0, action=d.END, status="applied" if variant == "L" else "exact")
+    report = dict.fromkeys(choice_turn._COUNTS, 0)
+    report.update(turn=turn, commits=1, plans=1, ai_clones=1, original_requests=1,
+                  native_refreshes=int(variant[0] != "V"), attempts=[attempt], ledger=[entry], movements=[])
+    run = dict(phase=phase, variant=variant, steps=[dict(attempt, before=before, after=after, menu=menu)],
+               automatic=[], report=report)
+    if variant == "V0":
+        run["observed"] = planner(start, start["gold"])
+    return run
+
+
+@pytest.fixture(scope="module")
+def clean():
+    rows = []
+    for line in choice.PARENT.read_bytes().splitlines():
+        if not line.startswith(b"av2_deployment case "):
+            continue
+        row = decode(line.split(b" ", 2)[2])
+        branches = []
+        for b in row["branches"]:
+            trial = b["trial"]
+            runs = [receipt(trial, p, v) for p, v in product(effects.PHASES, effects.VARIANTS)] if trial else []
+            banks = [planner(trial["before"], n) for n in choice.BANKS] if trial else []
+            branches.append(dict(branch=b["branch"], reason=None if trial else "terrain",
+                                 trials=runs, balances=banks))
+        rows.append(dict(seed=row["seed"], seat=row["seat"], branches=branches))
+    return rows
+
+
+def encode(rows):
+    return "".join("av2_choice case " + compact(row).decode() + "\n" for row in rows)
+
+
+def test_controlled_end_and_terrain(clean):
+    text = encode(clean)
+    result = choice.verify(text)
+    assert result["promotion"] == "HOLD"
+    assert result["cells"]["paid"]["V2"]["moved"] == 0
+    assert result["audit"]["indexed"] == 126 and result["audit"]["automatic"] == 0
+    assert result["audit"]["paired_equal_orders"] == 42
+    assert result["audit"]["forecast_met"]
+    assert len(result["treasury"]) == 16 and all(t["frames"] == 6 for t in result["treasury"])
+    assert choice.extract("unrelated line\n"+text) == text
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda r: r.pop(),
+    lambda r: r.reverse(),
+    lambda r: r.append(r[-1]),
+    lambda r: r[0].update(seat=False),
+    lambda r: r[-1]["branches"][0].update(reason=None),
+    lambda r: r[-1]["branches"][1].update(trials=[{}]),
+    lambda r: r[-1]["branches"][1].update(balances=[{}]),
+    lambda r: r[1]["branches"].reverse(),
+])
+def test_assignments(clean, mutate):
+    rows = deepcopy(clean)
+    mutate(rows)
+    with pytest.raises(ValueError):
+        choice.verify(encode(rows))
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda b: b["trials"].pop(),
+    lambda b: b["trials"].reverse(),
+    lambda b: b["trials"][7].update(variant="V1"),
+    lambda b: b["balances"].pop(),
+    lambda b: b["balances"][0].update(overflow=True),
+    lambda b: b["balances"][9].update(gold=280.),
+    lambda b: b["balances"][10].update(view=b["balances"][9]["view"]),
+    lambda b: b["balances"][4]["requests"][0].update(target=False),
+    lambda b: b["balances"][3].update(strategy={}),
+    lambda b: b["trials"][0]["steps"][0]["menu"].reverse(),
+    lambda b: b["trials"][1]["steps"][0]["before"].update(view="a"*64),
+    lambda b: b["trials"][2]["steps"][0]["after"].update(log="1"*16),
+    lambda b: b["trials"][2]["steps"][0]["after"].update(current=0),
+    lambda b: b["trials"][2]["steps"][0]["after"].update(turn=18),
+    lambda b: b["trials"][3]["report"].update(commits=0),
+    lambda b: b["trials"][4]["observed"]["requests"][0].update(action={"type": "fortify"}),
+    lambda b: b["trials"][5].update(automatic=[b["trials"][5]["steps"][0]]),
+    lambda b: b["trials"][11]["observed"]["requests"][0].update(target=123),
+    lambda b: b["trials"][14]["steps"][0]["before"]["units"][-1].update(kind="builder"),
+    lambda b: b["trials"][14]["steps"][0]["before"].update(gold=80.),
+    lambda b: b["trials"][17]["steps"][0]["before"].update(cities={}),
+    lambda b: b["trials"][18]["observed"].update(gold=80.),
+    lambda b: b["trials"][20]["steps"][0]["menu"].pop(),
+])
+def test_no_detached_measurements(clean, mutate):
+    rows = deepcopy(clean)
+    mutate(rows[0]["branches"][0])
+    with pytest.raises(ValueError):
+        choice.verify(encode(rows))
+
+
+def test_hypothetical_purchase_is_separate(clean):
+    rows = deepcopy(clean)
+    one = rows[0]["branches"][0]
+    buy = one["trials"][7]["steps"][0]["menu"][-1]
+    one["balances"][-1]["requests"].insert(0, dict(action=buy, target=None))
+    result = choice.verify(encode(rows))
+    assert result["treasury"][-1]["warrior"] == 1
+    assert result["audit"]["forecast_met"]
+
+
+@pytest.mark.parametrize("suffix", ["av2_choice case {}\n", "av2_choice extra\n", "av2_choice case {", "!\n"])
+def test_strict_excerpt(clean, suffix):
+    with pytest.raises(ValueError):
+        choice.verify(encode(clean) + suffix)
