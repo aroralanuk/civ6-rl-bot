@@ -49,7 +49,8 @@ def _check_state(state, seat, turn, city, closed):
                      (turn+seat, 1-seat) if closed else (turn, seat)), "wrong city or turn boundary")
     # Keep the teacher's own roster even on an immediate EndTurn observation.
     placeholder = dict(turn=state["turn"], seat=seat)
-    return d._state(_project(state, placeholder), placeholder)
+    d._state(_project(state, placeholder), placeholder)
+    return {u["id"]: u for u in state["units"]}
 
 
 def _transition(step, before, w, seat, turn, actor, final):
@@ -66,7 +67,7 @@ def _transition(step, before, w, seat, turn, actor, final):
     previous = {u["id"]: u for u in before["units"]}
     if same(a, w["buy"]):
         birth = roster.get(actor)
-        require(roster.keys() - previous.keys() == {actor} and previous.items() <= roster.items()
+        require(roster.keys() - previous.keys() == {actor} and all(same(roster.get(k), u) for k, u in previous.items())
                 and birth["pos"] == w["center"] and birth["kind"] == "warrior"
                 and birth["formation"] == 0 and birth["moves"] > 0
                 and same(after["gold"], before["gold"] - w["quote"]) and after["gold"] >= 0
@@ -87,11 +88,18 @@ def _check_frame(frame, gold):
             "invalid observed planner frame")
     strategy = frame["strategy"]
     if strategy is not None:
-        d._fields(strategy, "strategy victory_target threatened_city rush assessed_turn")
+        d._fields(strategy, "strategy victory_target rush target_player target_city threatened_city "
+                            "desired_cities assessed_turn peace_offers peace_routed peace_asks_city forces war")
         require(type(strategy["strategy"]) is str and type(strategy["rush"]) is bool
-                and uint(strategy["assessed_turn"]) and (strategy["threatened_city"] is None
-                or uint(strategy["threatened_city"])) and (strategy["victory_target"] is None
-                or type(strategy["victory_target"]) is str), "invalid planner assessment")
+                and uint(strategy["assessed_turn"]) and uint(strategy["desired_cities"])
+                and all(strategy[k] is None or uint(strategy[k])
+                        for k in ("threatened_city", "target_player", "target_city"))
+                and all(strategy[k] is None or type(strategy[k]) is str for k in ("war", "victory_target"))
+                and all(type(strategy[k]) is list and all(uint(i) for i in strategy[k])
+                        for k in ("peace_offers", "peace_routed", "peace_asks_city"))
+                and type(strategy["forces"]) is list, "invalid planner assessment")
+        for force in strategy["forces"]:
+            d._fields(force, "domain posture units objective readiness strength_ratio")
     for r in frame["requests"]:
         d._fields(r, "target action")
         require((r["target"] is None or uint(r["target"])) and type(r["action"]["type"]) is str,
@@ -130,7 +138,6 @@ def _run(raw, phase, variant, w, anchor, expected):
         frame = raw["observed"]
         require(frame["view"] == start["view"] and same(_check_frame(frame, start["gold"]), _first(report))
                 and int(frame["overflow"]) == report["overflows"], "wrong initial observation or plan")
-    return {k: raw[k] for k in ("phase", "variant", "steps", "report")}
 
 
 def _branch(item, control, w, totals, banks):
@@ -164,6 +171,7 @@ def _branch(item, control, w, totals, banks):
         views.add(frame["view"])
         buys = [a for a in actions if a["type"] in effects.PURCHASES]
         acc["frames"] += 1
+        acc["strategies"][(frame["strategy"] or {}).get("strategy", "unknown")] += 1
         acc["purchasing"] += bool(buys)
         acc["warrior"] += w["buy"] in buys
         for a in buys:
@@ -175,7 +183,8 @@ def _verify(text):
     require(type(text) is str and text == extract(text), "unexpected material in choice excerpt")
     cases = [decode(line[len(TAG):]) for line in text.splitlines()]
     totals = dict.fromkeys(("indexed", "automatic", "plans", "refusals", "paired_equal_orders"), 0)
-    banks = [dict(gold=g, frames=0, purchasing=0, warrior=0, requests=Counter()) for g in BANKS]
+    banks = [dict(gold=g, frames=0, purchasing=0, warrior=0, requests=Counter(), strategies=Counter())
+             for g in BANKS]
     rows = []
     for key, raw, prior, source in zip(d.KEYS, cases, _controls(), d.anchors(), strict=True):
         d._fields(raw, "seed seat branches")

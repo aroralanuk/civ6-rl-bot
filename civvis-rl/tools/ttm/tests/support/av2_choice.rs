@@ -43,10 +43,23 @@ fn observe(view: &View) -> Value {
         .iter()
         .map(|r| json!({"target": r.target, "action": r.action}))
         .collect();
+    // PlanReport is observer-only and has no Serialize implementation.
+    // Preserve the optional coordinated-war report verbatim for inspection.
     let strategy = ai.plan_report().map(|p| {
-        json!({"strategy":p.strategy,
-         "victory_target":p.victory_target, "threatened_city":p.threatened_city,
-         "rush":p.rush, "assessed_turn":p.assessed_turn})
+        let forces: Vec<_> = p
+            .forces
+            .iter()
+            .map(|f| {
+                json!({"domain":f.domain,"posture":f.posture,"units":f.units,
+                "objective":f.objective,"readiness":f.readiness,"strength_ratio":f.strength_ratio})
+            })
+            .collect();
+        json!({"strategy":p.strategy, "victory_target":p.victory_target, "rush":p.rush,
+            "target_player":p.target_player, "target_city":p.target_city,
+            "threatened_city":p.threatened_city, "desired_cities":p.desired_cities,
+            "assessed_turn":p.assessed_turn, "peace_offers":p.peace_offers,
+            "peace_routed":p.peace_routed, "peace_asks_city":p.peace_asks_city, "forces":forces,
+            "war":p.war.map(|w| format!("{w:?}"))})
     });
     json!({"requests":requests, "overflow":first.overflow, "strategy":strategy,
            "view":view.digest(), "gold":view.game().players[view.seat()].gold})
