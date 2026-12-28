@@ -78,7 +78,10 @@ pub(super) fn balances(source: &Env) -> Vec<Value> {
 fn receipt(a: &Attempt) -> Value {
     let mut log = a.after.log.since(a.before.log.len());
     if a.error.is_none() {
-        assert_eq!(log.next(), Some((a.seat, &a.action)));
+        assert_eq!(
+            log.next().map(|(id, action)| (*id, action)),
+            Some((a.seat, &a.action))
+        );
     }
     assert!(log.next().is_none());
     json!({"action":a.action, "refused":a.error.is_some(),
