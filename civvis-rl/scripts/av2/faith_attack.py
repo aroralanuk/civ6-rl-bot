@@ -1,5 +1,6 @@
 """Audit two same-target attack forks. Membership and damage are separate outcomes."""
 import re
+from hashlib import sha256
 
 from . import boundary, faith
 from .causes import compact, require, same, uint
@@ -50,7 +51,9 @@ def check_attack(row, *, actor, origin, target, defender, start):
     strike = row["strike"]
     require(strike["visible"] is True and same(strike["pos"], target)
             and same(strike["targetable_units"], [defender]) and same(strike["units"], [[defender, 0]])
-            and strike["blocking_units"] == [] and strike["city"] is None and strike["defense"] is None,
+            and same(strike.get("war"), {"0": True}) and strike.get("blocked_by_defense") is False
+            and strike.get("targetable_defense") is False and strike["blocking_units"] == []
+            and strike["city"] is None and strike["defense"] is None,
             "ambiguous strike target")
     before, after = row["units_before"], row["units_after"]
     require(same(before, after) or start["game"] != row["after"]["game"], "unchanged combat state")
@@ -83,8 +86,16 @@ KEY = dict(study="C", seed=10028, seat=1, fog_honest=True, replicate=0, opponent
 def history(events):
     """Read only the four anchored M requests from the committed, closed map shard."""
     from . import causes
-    require(not events.is_symlink() and causes.sha(events) == EVENTS, "different historical shard")
-    rows = [r for i, r in enumerate(causes.lines(events), 1) if i in (4955, 4959, 4960, 4962)]
+    require(not events.is_symlink(), "different historical shard")
+    digest = sha256()
+    anchors = []
+    with events.open("rb") as stream:
+        for i, line in enumerate(stream, 1):
+            digest.update(line)
+            if i in (4955, 4959, 4960, 4962):
+                anchors.append(line)
+    require(digest.hexdigest() == EVENTS and len(anchors) == 4, "different historical shard")
+    rows = [causes.decode(line) for line in anchors]
     require(all(same(r["key"], KEY) and r["arm"] == "M" and r["plan"] == 136 for r in rows),
             "different historical case")
     trials = faith.local_trials(rows)
@@ -144,7 +155,8 @@ def _branch(row, archived, cuts, target):
                    hill_deployed=archived["result"]["deployed"])
     control = row["control"]
     _order(control, planned, _stamp(cuts[-1]))
-    require(control["error"] == "not your unit" and _offers(control)["menu_rank"] is None,
+    require(control["error"] == "not your unit"
+            and _offers(control) == {"menu_rank": None, "view_rank": None},
             "missed attack control changed")
     if start is None:
         require(row["actual"] is None and row["stale"] is None, "attack after blocked bridge")

@@ -26,7 +26,8 @@ def attack():
     after["defender"][-1] = 49
     return set_log(dict(action=a, before=state(0), after=state(1), units_before=before, units_after=after,
                 strike=dict(visible=True, targetable_units=[37], units=[[37, 0]], pos=[1, 7],
-                            defense=None, city=None, blocking_units=[]),
+                            defense=None, city=None, blocking_units=[], war={"0": True},
+                            targetable_defense=False, blocked_by_defense=False),
                 visible=True, occupants=[37], error=None, logged=[1, deepcopy(a)],
                 view=[deepcopy(a)], menu=[{"type": "end_turn"}, deepcopy(a)]))
 
@@ -65,6 +66,11 @@ def test_keep_a_refusal_and_a_no_damage_success():
     lambda r: r["strike"].update(defense={"hp": 100}),
     lambda r: r["strike"].update(city=[10, 0]),
     lambda r: r["strike"].update(targetable_units=[36]),
+    lambda r: r["strike"].update(war={"0": False}),
+    lambda r: r["strike"].update(war={"0": 1}),
+    lambda r: r["strike"].update(blocked_by_defense=True),
+    lambda r: r["strike"].update(targetable_defense=True),
+    lambda r: r["units_after"]["attacker"].__setitem__(4, 101),
     lambda r: r["action"].update(unit=130),
     lambda r: r["action"].update(target=[3, 5]),
     lambda r: r.update(visible=False),
@@ -131,6 +137,7 @@ def test_separate_pre_hill_branch():
     lambda r: r["purchase"].update(before=state(-1)),
     lambda r: r["stale"].update(menu=[]),
     lambda r: r["control"].update(error="no moves"),
+    lambda r: r["control"]["view"].append(r["planned"]),
     lambda r: r["actual"].update(before=r["historic"]["deploy"]["attempt"]["after"]),
     lambda r: r.update(bridge=[{}]),
     lambda r: r["adopt"].update(view=[]),
@@ -140,3 +147,31 @@ def test_unmatched_intervention(mutate):
     mutate(row)
     with pytest.raises(ValueError):
         fa._branch(row, *rest)
+
+
+def test_decode_only_the_four_authenticated_anchor_lines(tmp_path, monkeypatch):
+    from scripts.av2 import causes, faith
+    import json
+    shard = tmp_path / "events.jsonl"
+    selected = dict(zip((4955, 4959, 4960, 4962), (1361, 1364, 1364, 1364), strict=True))
+    with shard.open("w") as out:
+        for i in range(1, 4965):
+            item = dict(key=fa.KEY, arm="M", plan=136, decision=selected[i]) if i in selected else {}
+            print(json.dumps(item), file=out)
+    monkeypatch.setattr(fa, "EVENTS", causes.sha(shard))
+    monkeypatch.setattr(faith, "local_trials", lambda rows: [])
+    decode = causes.decode
+    opened = []
+
+    def observe(data):
+        opened.append(decode(data))
+        return opened[-1]
+
+    monkeypatch.setattr(causes, "decode", observe)
+    rows, _ = fa.history(shard)
+    assert rows == opened
+    with shard.open("a") as out:
+        print("{}", file=out)
+    with pytest.raises(ValueError, match="different historical shard"):
+        fa.history(shard)
+    assert rows == opened
