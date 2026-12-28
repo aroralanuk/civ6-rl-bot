@@ -8,7 +8,7 @@ from collections import Counter
 import csv
 from functools import lru_cache
 
-from . import causes, execution, faith, interventions, turn_receipts
+from . import causes, execution, faith, interventions, screen_cadence, turn_receipts
 from .causes import require, same, uint
 
 # The native observer supplies these separately. All remaining counters must
@@ -227,7 +227,18 @@ def _batch(b, settings, seat, turn, counts, cov):
 
 
 def validate(row, settings, batches):
-    """Check all attempted and skipped U orders against Totals::record, once in order."""
+    """Teacher-only receipts cannot establish any additional AI batches."""
+    _validate(row, settings, batches, None)
+
+
+def _opponent_orders(start, stop, batches):
+    # Every AI batch advances the log at least once. Its actual orders are
+    # opaque. With no intervening batch the two lengths must agree exactly.
+    require(stop >= start + batches if batches else stop == start, "wrong seat or missing intervening opponent")
+
+
+def _validate(row, settings, batches, positions):
+    """Reconcile Totals::record with the teacher's positions in the judge stream."""
     try:
         arm, key = row["ttm_detail"], row["key"]
         require(_registered()[row["variant"]] == causes.compact(settings, sort=True)
@@ -238,13 +249,19 @@ def validate(row, settings, batches):
                    capture_fallbacks=0, move_to_progress=0, turns=0, refusals=[])
         counts = Counter(teacher_uses_player_observation=1)
         counters = arm["counters"]
-        previous, closed, fallbacks = None, True, 0
-        for turn, batch in enumerate(batches, 1):
+        total = counters["ai_turns"]
+        require(uint(total) and total > 0 and same(counters["judge_batches"], total), "invalid judge count")
+        if positions is None:
+            # Without a complete trace the only supported cadence is 0, 1.
+            screen_cadence.check_end(arm["end_cause"], row["ttm"]["turn"], key["max_turns"],
+                                     (total + 1) // 2, can_wrap=total % 2 == 0)
+            positions = range(key["seat"], total, 2)
+        previous, next_index, closed, fallbacks = 0, 0, True, 0
+        for turn, (index, batch) in enumerate(zip(positions, batches, strict=True), 1):
             require(closed and turn <= key["max_turns"], "continued past terminal batch")
             closed = _batch(batch, settings, key["seat"], turn, counts, cov)
-            start = batch["before"]["log_len"]
-            require(start > previous if previous is not None else (start > 0) == bool(key["seat"]),
-                    "wrong seat or missing intervening opponent")
+            _opponent_orders(previous, batch["before"]["log_len"], index - next_index)
+            next_index = index + 1
             previous = batch["after"]["log_len"]
             fallbacks += int(batch["fallback"])
         require(same(row["coverage"], cov), "replay requests, refusals or coverage disagree")
@@ -252,14 +269,10 @@ def validate(row, settings, batches):
                 and same({k: v for k, v in counters.items() if k not in OBSERVER}, counts),
                 "replay counters disagree")
         teachers = cov["turns"]
-        opponents = counters["ai_turns"] - teachers
-        require(counters["ai_turns"] == counters["judge_batches"] > 0
-                and opponents in (teachers, teachers + (1 if key["seat"] else -1))
-                and 0 <= counters["ai_fallbacks"] - fallbacks <= opponents
-                and counters["successful_orders"] >= (previous or 0)
-                and (closed or arm["end_cause"] == "finished"), "invalid enclosing episode")
-        if arm["end_cause"] == "turn_cap":
-            require(teachers == opponents == key["max_turns"], "turn cap without all seats")
+        _opponent_orders(previous, counters["successful_orders"], total - next_index)
+        require(0 <= counters["ai_fallbacks"] - fallbacks <= total - teachers, "invalid AI fallback count")
+        require(closed or (next_index == total and arm["end_cause"] == "finished"
+                           and same(row["ttm"]["turn"], teachers)), "continued past terminal batch")
         if row["variant"] == "U":
             require(cov["requested"] == cov["covered"] and not cov["refusals"], "unrestricted replay diverged")
         execution.summarize([row], settings)
@@ -270,21 +283,22 @@ def validate(row, settings, batches):
 def _trace(row, events, arm, side, batches):
     """Check all judge boundaries, including the finalizer after the last seat."""
     key, detail = row["key"], row[side + "_detail"]
-    causes.check_events(key, arm, events)
+    screen_cadence.check(key, arm, events)
     counters = detail["counters"]
     n = len(events) - 1
     require(n > 0 and detail["id"] == arm and detail["end_cause"] in ("turn_cap", "finished")
             and all(same(counters[f], n) for f in ("ai_turns", "judge_batches"))
-            and (detail["end_cause"] != "turn_cap" or n == 2 * key["max_turns"]),
+            and uint(counters["ai_fallbacks"]) and counters["ai_fallbacks"] <= n
+            and uint(counters["successful_orders"]) and counters["successful_orders"] >= n,
             "judge cadence differs from trace")
+    positions = []
     for i, event in enumerate(events):
         end = i == n
-        issuer = key["seat"] if end else i % 2
-        proposed = not end and arm == "U" and issuer == key["seat"]
+        proposed = not end and arm == "U" and event["seat"] == key["seat"]
         status, source = (("terminal", "boundary") if end else
                           ("replay_batch", "proposal") if proposed else ("ai_batch", "ai_log"))
         require(event["status"] == status and event["source"] == source and event["origin"] == "observed"
-                and same(event["seat"], issuer) and event["turn"] == (row[side]["turn"] if end else 1+i//2)
+                and (not end or same(event["turn"], row[side]["turn"]))
                 and event["end_cause"] == (detail["end_cause"] if end else None)
                 and all(event[k] is None for k in ("refused", "action", "error", "index", "plan",
                                                    "parent", "frame", "full_rank"))
@@ -293,6 +307,8 @@ def _trace(row, events, arm, side, batches):
         require(not i or same(events[i-1]["after"], event["before"]), "detached batch")
         if end:
             require(event["after"]["log"] == event["before"]["log"], "finalizer appended orders")
+        else:
+            require(event["before"]["log"] != event["after"]["log"], "batch without log progress")
         if proposed:
             [item] = event["resources"]
             require(set(item) == {"field", "before", "after"} and item["field"] == "replay"
@@ -302,8 +318,10 @@ def _trace(row, events, arm, side, batches):
                 require(same(event[edge], {k: b[edge][k] for k in ("game", "visible", "log")}),
                         "batch receipt does not match observed boundary")
             batches.append(b)
+            positions.append(i)
         else:
             require(event["resources"] == [], "unexpected receipt outside a replay batch")
+    return positions
 
 
 def validate_pair(row, settings, events):
@@ -317,15 +335,16 @@ def validate_pair(row, settings, events):
         native, replay = events[:split], events[split:]
         batches = []
         _trace(row, native, "N", "native", batches)
-        _trace(row, replay, "U", "ttm", batches)
-        require(same(native[0]["before"], replay[0]["before"]), "different initial positions")
-        validate(row, settings, batches)
+        positions = _trace(row, replay, "U", "ttm", batches)
+        screen_cadence.check_opening(row["key"], native, replay)
+        _validate(row, settings, batches, positions)
         if row["variant"] == "U":
             require(same(row["native"], row["ttm"]) and len(native) == len(replay),
                     "unrestricted outcomes disagree")
             for n, u in zip(native, replay):
                 # Native AI notes can change the raw diagnostic view.
-                require(all(same(n["after"][k], u["after"][k]) for k in ("game", "log")),
+                require((n["turn"], n["seat"]) == (u["turn"], u["seat"])
+                        and all(same(n["after"][k], u["after"][k]) for k in ("game", "log")),
                         "unrestricted batch changed gameplay or log")
             left, right = row["native_detail"], row["ttm_detail"]
             require(all(same(left[k], right[k]) for k in ("snapshots", "alive", "turns", "growth",

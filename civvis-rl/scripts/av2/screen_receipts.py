@@ -109,15 +109,12 @@ def _batches(row, side, events):
         require(counters.keys() == replay_receipts.OBSERVER | {probe} and counters[probe] == 1
                 and detail["branching"] == [] and not (detail["caps"] or detail["overflows"] or detail["replans"]),
                 "invalid native observer or menu evidence")
-    require(n <= 2 * row["key"]["max_turns"] and counters["ai_fallbacks"] <= n <= counters["successful_orders"]
+    require(counters["ai_fallbacks"] <= n <= counters["successful_orders"]
             and detail["spend"] == [counters[role+"_gold_milli"] + counters[role+"_faith_milli"]
                                     for role in ("teacher", "opponent")], "invalid batch totals or spend")
     end = events[-1]
-    # A finish may occur during the turn wrap. Only the turn-limit finalizer
-    # can change the state between the final observed batch and the terminal.
-    require(end["turn"] in (events[-2]["turn"], 1 + n // 2)
-            and (end["end_cause"] == "turn_cap" or end["before"] == end["after"]),
-            "wrong terminal clock or finalizer")
+    # The trace already checked the last seat and possible turn wrap.
+    require(end["end_cause"] == "turn_cap" or end["before"] == end["after"], "wrong terminal finalizer")
     for event in events[:-1]:
         require(turn_receipts._stamp(event["before"]) and turn_receipts._stamp(event["after"])
                 and event["before"]["log"] != event["after"]["log"], "invalid batch or missing log progress")

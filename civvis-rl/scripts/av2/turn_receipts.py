@@ -6,7 +6,8 @@ individual attempts. Only indexed Env steps have corresponding Report.attempts.
 from collections import Counter
 import re
 
-from .causes import check_events, fields, require, same, uint
+from . import screen_cadence
+from .causes import fields, require, same, uint
 
 
 def _stamp(value):
@@ -36,14 +37,14 @@ def _path(row, events):
     require(uint(batches) and batches > 0 and arm in ("L", "R", "V"), "missing control or executor")
     split = batches + 1
     native, played = events[:split], events[split:]
-    check_events(key, "N", native)
-    check_events(key, arm, played, executor_report=bool(row["coverage"]["turns"]))
+    screen_cadence.check(key, "N", native)
+    screen_cadence.check(key, arm, played, executor_report=bool(row["coverage"]["turns"]))
+    screen_cadence.check_opening(key, native, played)
     previous = native[0]["before"]
     choices = reports = orders = 0
-    issuer, turn = 0, 1
     pending = None
     prior = None
-    for event in played:
+    for i, event in enumerate(played):
         status, source = event["status"], event["source"]
         before, after = event["before"], event["after"]
         require(event["origin"] == "observed" and event["decision"] == choices
@@ -56,9 +57,7 @@ def _path(row, events):
             require(prior is not None and source == "boundary" and event["end_cause"] == cause
                     and same(event["turn"], row["ttm"]["turn"]) and same(event["seat"], seat)
                     and before == after and previous["log"] == before["log"]
-                    and ((cause == "turn_cap" and event["turn"] == turn == key["max_turns"] + 1)
-                         or (cause == "finished" and previous == before
-                             and event["turn"] in (turn, prior["turn"])))
+                    and (cause == "turn_cap" or previous == before)
                     and event["plan"] is None and event["resources"] == [], "detached executor terminal")
         else:
             require(previous == before, "disconnected executor transition")
@@ -69,23 +68,26 @@ def _path(row, events):
                     "action attached to a non-choice boundary")
         if status == "teacher_turn":
             old, report = fields(event)["executor"]
+            # Env drains all AI and automatic transitions before returning
+            # a pending offer. The previous turn's report immediately precedes
+            # the next indexed decision, or follows the terminal observation.
             require(source == "boundary" and same(event["seat"], seat) and pending is not None
                     and pending == event["turn"] == report["turn"]
-                    and (issuer == seat and turn > pending or prior["status"] == "terminal")
+                    and (prior["status"] == "terminal" or
+                         played[i+1]["index"] is not None and played[i+1]["turn"] > pending)
                     and same(event["plan"], report["plans"]) and old is None
                     and before == after and len(event["resources"]) == 1, "detached teacher report")
             pending = None
             reports += 1
         elif status == "ai_batch":
             # Audit::observe folds AI fallback EndTurn into the AI batch.
-            require(source == "ai_log" and same(event["seat"], issuer) and issuer != seat
-                    and event["turn"] == turn and event["plan"] is None, "wrong AI issuer or turn")
-            turn += issuer
-            issuer = seat
+            require(source == "ai_log" and event["seat"] != seat and event["plan"] is None
+                    and before["log"] != after["log"], "wrong AI issuer or missing batch")
             orders = 0
         elif status != "terminal":
-            require(same(event["seat"], seat) and issuer == seat and event["turn"] == turn
-                    and event["order_offset"] == orders and isinstance(event["action"], dict)
+            require(same(event["seat"], seat) and event["order_offset"] == orders
+                    and isinstance(event["action"], dict) and isinstance(event["action"]["type"], str)
+                    and type(event["refused"]) is bool
                     and (before == after if event["refused"] else before["log"] != after["log"]),
                     "foreign or mistimed order in executor path")
             if event["index"] is not None:
@@ -97,12 +99,9 @@ def _path(row, events):
             else:
                 require(source == "automatic"
                         and event["plan"] is event["parent"] is event["frame"] is event["full_rank"] is None
-                        and event["prefix_len"] == 0 and type(event["refused"]) is bool
+                        and event["prefix_len"] == 0
                         and event["refused"] == (event["error"] is not None)
                         and status == ("refused" if event["refused"] else "applied"), "invalid automatic order")
-            if not event["refused"] and event["action"]["type"] == "end_turn":
-                turn += issuer
-                issuer = 1 - seat
         previous, prior = after, event
     require(pending is None and choices == row["coverage"]["decisions"]
             and reports == row["coverage"]["turns"], "incomplete executor path")
