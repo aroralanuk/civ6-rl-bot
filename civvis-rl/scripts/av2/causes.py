@@ -878,11 +878,8 @@ def check_strike(e, request):
     for pair in records.values():
         for snapshot in pair:
             strike.check_snapshot(snapshot, action, e["seat"])
-    # A skipped request cannot change the real board. The projected strike
-    # can still land and remove a unit or change a district's defenses.
-    if not request["choices"]:
-        require(same(*records["target"]), "skipped strike changed target")
     strike.check_claims(records, request, e["seat"])
+    return records
 
 
 PARTNERS = {"link_units": "with", "combine_units": "with", "swap": "other", "condemn_heretic": "target_unit"}
@@ -1001,7 +998,8 @@ def check_samples(row, events, counts):
         difference, survived = survival(e, r, data, current)
         if current:
             if kind in STRIKES:
-                check_strike(e, r)
+                records = check_strike(e, r)
+                strike.check_execution(records, r, e["seat"], data)
             if "exact" in flags:
                 check_exact_effect(r, data)
             # One fork supplies the entire plan, including entries logged

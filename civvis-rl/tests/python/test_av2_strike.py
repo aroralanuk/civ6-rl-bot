@@ -239,3 +239,113 @@ def test_observed_disposition_distinguishes_abstention_from_a_missing_target():
                             (tile(war={"1": True}, targetable_units=[10]), ["wrong_target"])):
         with pytest.raises(ValueError, match="strike"):
             witness("attack", snapshot, flags=flags)
+
+
+def order(kind="attack", *, pos=(5, 4), owner=1, error=None, flags=("exact",)):
+    """A witnessed attempt with both physical inventories and the two real war sets."""
+    from copy import deepcopy
+
+    target = tile(pos=list(pos), units=[[10, owner]], targetable_units=[10],
+                  war={} if kind == "theological_attack" else {str(owner): True})
+    if kind == "priority_target":
+        target["units"].append([11, owner])
+    action = dict(type=kind, target=list(pos), **({"city": 4} if kind in BOMBARD else {"unit": 5}))
+    event = dict(seat=0, action=action, captures=[
+        dict(field=name, before=deepcopy(target), after=deepcopy(target))
+        for name in ("target", "projected_target")])
+    request = dict(kind=kind, reconstructed=True, aligned_prefix=False, choices=[[1, action, error]],
+                   flags=list(flags), links={})
+    panels = dict(war=[[0, 1]] if owner == 1 else [])
+    data = {name: [deepcopy(panels), deepcopy(panels)] for name in
+            ("prerequisites", "projected_effect", "actual_effect")}
+    return event, request, data
+
+
+def verify_order(event, request, data):
+    from scripts.av2 import strike
+    strike.check_execution(check_strike(event, request), request, event["seat"], data)
+
+
+@pytest.mark.parametrize("side", ["before", "after"])
+@pytest.mark.parametrize("damage", ["kill", "change_owner", "district"])
+def test_exact_strike_requires_matching_physical_effects(side, damage):
+    event, request, data = order()
+    verify_order(event, request, data)
+    observed, planned = event["captures"]
+    if damage == "kill":
+        planned[side].update(units=[], targetable_units=[], war={})
+    if damage == "change_owner":
+        planned[side].update(units=[[10, 2]], war={"2": True})
+    if damage == "district":
+        for entry in event["captures"]:
+            entry[side].update(defense=FORT.copy(), targetable_units=[], targetable_defense=True, war={"2": True})
+        planned[side]["defense"]["hp"] = 20
+    if side == "before":
+        request["links"]["target"] = None
+    with pytest.raises(ValueError, match="strike"):
+        verify_order(event, request, data)
+
+
+def test_refused_strike_cannot_kill_and_a_partial_success_can_differ():
+    event, request, data = order(error="no moves left", flags=("refusal",))
+    verify_order(event, request, data)
+    event["captures"][0]["after"].update(units=[], targetable_units=[], war={})
+    with pytest.raises(ValueError, match="strike"):
+        verify_order(event, request, data)
+    request.update(flags=["partial"], choices=[[1, event["action"], None]])
+    verify_order(event, request, data)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("board", [0, 1])
+def test_no_local_target_cannot_support_a_success_except_a_remote_patrol(kind, board):
+    event, request, data = order(kind, flags=("partial",))
+    verify_order(event, request, data)
+    for entry in event["captures"]:
+        entry["before"].update(units=[], targetable_units=[], war={})
+    request["flags"].append("missing_target")
+    # Make exactly one of the two actions a success, isolating each reader branch.
+    if board == 0:
+        request.update(reconstructed=False)
+        del event["captures"][1]
+    else:
+        request.update(choices=[], flags=["missing_target", "declined"])
+        event["captures"][0]["after"] = event["captures"][0]["before"]
+    with pytest.raises(ValueError, match="strike"):
+        verify_order(event, request, data)
+    if kind in ("ranged", "air_strike"):
+        for entry in event["captures"]:
+            entry["before"].update(targetable_units=[89], war={"1": True})
+        request["flags"].remove("missing_target")
+        verify_order(event, request, data)
+
+
+def test_aligned_prestate_cannot_hide_a_target_injury():
+    event, request, data = order(flags=("partial",))
+    request["links"]["target"] = dict(step=4)
+    verify_order(event, request, data)
+    request["aligned_prefix"] = True
+    with pytest.raises(ValueError, match="strike"):
+        verify_order(event, request, data)
+
+
+def test_major_hostility_is_bound_to_prerequisites_but_free_cities_are_implicit():
+    verify_order(*order(owner=2))
+    event, request, data = order(error="not at war", flags=("refusal", "missing_target"))
+    for side in ("before", "after"):
+        event["captures"][0][side].update(war={"1":False}, targetable_units=[], blocking_units=[10])
+    request["links"]["war"] = dict(step=4)
+    with pytest.raises(ValueError, match="strike"):
+        verify_order(event, request, data)
+    data["prerequisites"][1]["war"] = []
+    for panel in data["actual_effect"]:
+        panel["war"] = []
+    verify_order(event, request, data)
+
+
+@pytest.mark.parametrize("pos", [(20, 17), (-9, 17), (28, 0), (2, -1), (3, 18)])
+def test_hex_bounds_allow_negative_axial_columns(pos):
+    for point in ((-8, 17), (19, 17), (0, 0), (27, 0)):
+        check_strike(*order(pos=point)[:2])
+    with pytest.raises(ValueError, match="strike"):
+        check_strike(*order(pos=pos)[:2])

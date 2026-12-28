@@ -925,6 +925,8 @@ def two_attacks():
                       targetable_units=[50], blocking_units=[], war={"1": True})
         attack["captures"] = [dict(field=name, before=deepcopy(target), after=deepcopy(target))
                               for name in ("target", "projected_target")]
+        attack["resources"].extend(dict(field=name, before={"war":[[0,1]]}, after={"war":[[0,1]]})
+                                   for name in ("prerequisites", "projected_effect", "actual_effect"))
         attack.update(plan=1, turn=2, order_offset=step-3,action=act,parent=step,prefix_len=3,units=[
             dict(field="actor",before=None,after=None),
             dict(field="birth",before=dict(step=step,owner=0,kind="warrior",pos=[3,5]),after=None),
@@ -983,6 +985,23 @@ def test_skipped_attack_cannot_remove_a_real_defender():
     assert c.check_samples(row, events, counts) == Counter(unit_missing=2)
     c.fields(e, "captures")["target"][1].update(units=[], targetable_units=[], war={})
     with pytest.raises(ValueError, match="strike"):
+        c.check_samples(row, events, counts)
+
+
+@pytest.mark.parametrize("damage", ["vacant", "treaty"])
+def test_sampled_attack_checks_executable_prerequisites_even_when_skipped(damage):
+    row, events, counts = two_attacks()
+    e = events[3]
+    if damage == "vacant":
+        # No unit, city, district or competing physical difference. Both
+        # sides now agree but a successful projected attack is impossible.
+        for left, right in c.fields(e, "captures").values():
+            for snapshot in (left, right):
+                snapshot.update(units=[], targetable_units=[], war={})
+        c.fields(e)["request"][1]["flags"].append("missing_target")
+    else:
+        c.fields(e)["prerequisites"][0]["war"] = []
+    with pytest.raises(ValueError, match="strike (success without|detached hostility)"):
         c.check_samples(row, events, counts)
 
 

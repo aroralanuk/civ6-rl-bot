@@ -26,7 +26,10 @@ def _owner(n):
 
 
 def position(pos):
-    return isinstance(pos, list) and len(pos) == 2 and all(map(_i32, pos))
+    # Micro-Duel stores axial q,r. The offset column wraps during movement,
+    # but the orders and city identities in a receipt must already be canonical.
+    return (isinstance(pos, list) and len(pos) == 2 and all(map(_i32, pos))
+            and 0 <= pos[1] < 18 and 0 <= pos[0] + pos[1] // 2 < 28)
 
 
 def _occupant(pair):
@@ -190,3 +193,85 @@ def check_claims(records, request, seat):
         _require("target" in links, "missing target dependency")
     elif not targets:
         _require("target" not in links, "physical cause for a treaty alone")
+
+
+def _physical(snapshot):
+    # Unit order, eligibility and fog memory aren't part of Rust's material
+    # comparison. Each physical unit id is already unique in check_snapshot.
+    return dict(snapshot["units"]), snapshot["city"], snapshot["defense"]
+
+
+def _major_war(panel):
+    # The two majors are always seats 0 and 1 in Micro-Duel. Free cities
+    # are hostile by rule and other seats can inherit war from a suzerain.
+    wars = panel.get("war") if isinstance(panel, dict) else None
+    _require(isinstance(wars, list) and all(
+        isinstance(pair, list) and len(pair) == 2 and all(map(_owner, pair)) and pair[0] < pair[1]
+        for pair in wars), "war prerequisites")
+    return [0, 1] in wars
+
+
+def _possible(snapshot, kind, seat, at_war):
+    """Necessary conditions only. The capture omits unit classes and faiths."""
+    if snapshot["blocking_units"] or snapshot["blocked_by_defense"]:
+        return False
+
+    def enemy(owner):
+        return owner != seat and (owner != 1 - seat or at_war or kind == "theological_attack")
+
+    defense = snapshot["defense"]
+    if defense and kind in DIRECT and enemy(defense["owner"]):
+        return True
+    if kind in BOMBARD and defense is not None:
+        return False
+    if kind == "theological_attack" and snapshot["city"] and snapshot["city"][1] != seat:
+        return False
+    enemies = Counter(p for _, p in snapshot["units"] if enemy(p))
+    if kind == "priority_target":
+        return any(count >= 2 for count in enemies.values())
+    # A ranged or air attack can hit a fighter patrolling from another tile.
+    return bool(enemies or (kind in PATROLS and snapshot["targetable_units"]))
+
+
+def check_execution(records, request, seat, data):
+    """Join a sampled request to the immediate, pre-automation strike effects."""
+    observed = records["target"]
+    kind, choices = request["kind"], request["choices"]
+    _require(seat in (0, 1) and len(choices) <= 1, "seat or attempt count")
+    applied = bool(choices) and choices[0][2] is None
+    if not applied:
+        _require(observed[0] == observed[1], "skipped or refused order changed target")
+    # A lost projection has no corresponding attack to check. The actual
+    # attempt may still succeed and must have had a possible target.
+    def check_board(field, pair, success, prerequisite=None):
+        panels = data.get(field)
+        _require(panels and len(panels) == 2, "missing effect panel")
+        at_war = _major_war(panels[0])
+        if request["reconstructed"]:
+            _require(_major_war(prerequisite) == at_war, "detached hostility prerequisite")
+        for snapshot, panel in zip(pair, panels, strict=True):
+            hostile = snapshot["war"].get(str(1 - seat))
+            _require(hostile is None or hostile == _major_war(panel), "unsubstantiated major hostility")
+        if success:
+            _require(_possible(pair[0], kind, seat, at_war), "success without a possible defender")
+
+    if request["reconstructed"]:
+        planned = records["projected_target"]
+        flags = set(request["flags"])
+        if request["aligned_prefix"] or flags.intersection({"exact", "noop"}):
+            _require(_physical(planned[0]) == _physical(observed[0]), "misaligned initial target")
+        if flags.intersection({"exact", "noop"}):
+            _require(applied and _physical(planned[1]) == _physical(observed[1]), "unequal target effects")
+        # Rust compares complete units, including wounds. An aligned prefix
+        # rules out an otherwise unrecorded injury explaining a target link.
+        if request["aligned_prefix"]:
+            def eligible(s):
+                return s["defense"] if s["targetable_defense"] else None, s["targetable_units"]
+            if eligible(planned[0]) == eligible(observed[0]):
+                _require("target" not in request["links"], "target link on an aligned prefix")
+        prerequisites = data.get("prerequisites")
+        _require(prerequisites and len(prerequisites) == 2, "missing prerequisites")
+        check_board("projected_effect", planned, True, prerequisites[0])
+        check_board("actual_effect", observed, applied, prerequisites[1])
+    elif choices:
+        check_board("actual_effect", observed, applied)
