@@ -70,3 +70,54 @@ def test_corrupt_effect_is_rejected(mutate):
     mutate(row)
     with pytest.raises(ValueError):
         check(row)
+
+
+def fork():
+    # Keep the published purchase and fabricate the separate combat outcome.
+    from pathlib import Path
+    from scripts.av2 import causes, faith
+    path = Path(__file__).parents[2] / "results/action_v2/causes-078e38dd0d4b/turn137.json"
+    assert causes.sha(path) == "e0531f8a1c4f6297389ea63ade68813902f8402960936385bf7cef1e09ea5b53"
+    old = causes.read(path)[1]
+    h = old["evidence"]
+    plan = list(faith.anchors())[1][2]
+    control = dict(action=plan, error="not your unit", menu=[], view=[], logged=None)
+    target = dict(visible=True, targetable_units=[37], units=[[37, 0]], pos=[1, 7], defense=None, city=None)
+    s0 = dict(h["control"]["before"], log_len=3577)
+    s1 = dict(h["adoption"]["after"], log_len=3578)
+    s2 = dict(h["enabled"]["after"], log_len=3579)
+    cut = dict(state=s0)
+    row = attack()
+    row["before"] = s2
+    fixture = dict(historic=deepcopy(h), buy=h["buy"], planned=plan, paid=h["enabled"]["paid"],
+                   birth=deepcopy(h["enabled"]["births"][0]), bridge=[], baseline_end=cut,
+                   control=dict(control, before=s0, after=s0), actual=row,
+                   stale=dict(control, before=s2, after=s2, view=row["view"], menu=row["menu"]))
+    for label, action, before, after in (("adopt", faith.GOVERNMENT, s0, s1), ("purchase", h["buy"], s1, s2)):
+        fixture[label] = dict(action=action, logged=[1, action], error=None, before=before, after=after,
+                              view=[action], menu=[])
+    return fixture, old, [cut], target
+
+
+def test_separate_pre_hill_branch():
+    summary = fa._branch(*fork())
+    assert summary["hill_deployed"] and summary["effect"]["damage"] == 21
+    assert summary["purchase"]["menu_rank"] is None
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda r: r["stale"].update(before=state(0), after=state(0)),
+    lambda r: r.update(paid=0),
+    lambda r: r["birth"].update(id=130),
+    lambda r: r["purchase"].update(before=state(-1)),
+    lambda r: r["stale"].update(menu=[]),
+    lambda r: r["control"].update(error="no moves"),
+    lambda r: r["actual"].update(before=r["historic"]["deploy"]["attempt"]["after"]),
+    lambda r: r.update(bridge=[{}]),
+    lambda r: r["adopt"].update(view=[]),
+])
+def test_unmatched_intervention(mutate):
+    row, *rest = fork()
+    mutate(row)
+    with pytest.raises(ValueError):
+        fa._branch(row, *rest)
