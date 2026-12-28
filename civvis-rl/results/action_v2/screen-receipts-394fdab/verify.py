@@ -177,30 +177,32 @@ def audit(root):
                     "not an engineering opening")
             settings = variants["M" if name == iv.LEGACY else name]
             native, played = events[:7], events[7:]
+            # Exercise the native-only reader on unchanged engineering wire
+            # data. These slices are never used as independent assignments.
+            control = receipts.native_control(dict(key=key, native=r["native"],
+                                                    native_detail=r["native_detail"], events=native))
             if source == "replay_trial":
                 receipts.replay_receipts.validate_pair(r, settings, events)
                 receipts._batches(r, "ttm", played)
                 receipts._replay_logs(r, played)
+            elif source == "dispatcher":
+                receipts._menu(r, events, played, settings)
             else:
-                receipts.replay_receipts._trace(r, native, "N", "native", [])
-                if source == "dispatcher":
-                    receipts._menu(r, events, played, settings)
-                else:
-                    turn_receipts.validate_path(r, events, settings)
-                    choices, reports = iv.transcript(case)
-                    execution.validate_reports(r, settings, reports)
-                    turn_receipts.validate(r, choices, reports, settings)
-                    execution.summarize([r], settings)
-                    receipts._menu_spend(played, key["seat"], r["ttm_detail"])
-                    order.update(check_actions(played))
-                    history[key["seat"], name] = choices, reports
-            receipts._batches(r, "native", native)
-            receipts._terminal(r, "native", "N", native)
+                turn_receipts.validate_path(r, events, settings)
+                choices, reports = iv.transcript(case)
+                execution.validate_reports(r, settings, reports)
+                turn_receipts.validate(r, choices, reports, settings)
+                execution.summarize([r], settings)
+                receipts._menu_spend(played, key["seat"], r["ttm_detail"])
+                order.update(check_actions(played))
+                history[key["seat"], name] = choices, reports
             receipts._terminal(r, "ttm", r["executor"], played)
             require(same(native[0]["before"], played[0]["before"])
                     and (not key["seat"] or same(native[0]["after"], played[0]["after"])), "opening mismatch")
             stable = {k: v for k, v in r["native_detail"].items() if k not in ("cpu_ns", "wall_ns")}
             digest = sha256(causes.compact([r["native"], stable, native], sort=True)).hexdigest()
+            origin = sha256(causes.compact(played[0]["before"], sort=True)).hexdigest()
+            require(same(control, (key, origin, r["native"], digest)), "wrong native control commitments")
             slot = causes.compact(key, sort=True)
             require(paths.setdefault(slot, digest) == digest, "shared native trajectory changed")
             if key["opp"] == "Basic":

@@ -46,6 +46,8 @@ In the first three cases a higher budget changed the opening before the relevant
 
 [The compact report](report.json) contains the input commitments, native path digests, individual M witnesses and matched F comparisons. The directory name identifies the original comparison reader at `394fdab`. The [offline verifier](verify.py) runs the subsequent turn-order and automation checks from `c8d9bb4`.
 
+The verifier also passes each archived N arm through the [native record reader](../../../scripts/av2/screen_receipts.py) at `7a3e84e`. It separately computes the origin digest from the treatment's initial state and the path digest from all native events, the summary and every native detail except CPU and wall time. These 58 comparisons test the record format. A slice of a paired game cannot serve as that game's independent control.
+
 | Closed producer records | Cases | Events | Decisions | Direct native matches |
 |---|---:|---:|---:|---:|
 | Capped M release | 36 | 890 | 337 | 36 |
