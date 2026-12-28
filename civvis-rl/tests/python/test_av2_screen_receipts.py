@@ -351,6 +351,12 @@ def test_clocked_replay_terminal_without_end_requires_an_explicit_null():
     row["coverage"].update(requested=dict(attack=1), covered=dict(attack=1))
     batch["end_turn_alive"] = None
     screen_receipts.verify(*case)
+    # This batch has neither a liberation nor incoming upkeep. A lethal
+    # attack can remove a player, but it cannot revive a dormant one.
+    step["resources"][-1]["after"]["alive"][2] = True
+    with pytest.raises(ValueError, match="survival|eligibility"):
+        screen_receipts.verify(*case)
+    step["resources"][-1]["after"]["alive"][2] = False
     batch["end_turn_alive"] = [True, True, False]
     with pytest.raises(ValueError):
         screen_receipts.verify(*case)
@@ -760,6 +766,8 @@ def test_lone_end_turn_cannot_skip_a_live_free_city_on_wrap(name):
     {"type": "fortify", "unit": 3},
     {"type": "slot_policy", "policy": "discipline"},
     {"type": "unslot_policy", "policy": "discipline"},
+    {"type": "government", "government": "chiefdom"},
+    {"type": "buy", "city": 7, "unit": "warrior", "formation": 0, "currency": "gold"},
     {"type": "research", "tech": "writing"},
     {"type": "produce", "city": 7, "item": {"unit": "scout"}},
 ])
