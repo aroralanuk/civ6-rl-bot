@@ -451,10 +451,23 @@ impl Lineage {
     }
 
     fn observe_defense(&mut self, before: &Game, after: &Game, seat: usize, pos: Pos, step: u64) {
-        if defense(before, pos) != defense(after, pos)
-            && (before.player_can_see(seat, pos) || after.player_can_see(seat, pos))
-        {
+        let (old, new) = (defense(before, pos), defense(after, pos));
+        if old != new && (before.player_can_see(seat, pos) || after.player_can_see(seat, pos)) {
             self.change(&format!("defense.{pos:?}"), step);
+            // A bombardment only depends on the presence of the shield.
+            // A later hit can change its pools without exposing the unit.
+            if old.is_some() != new.is_some() {
+                self.change(&format!("shield.{pos:?}"), step);
+            }
+        }
+    }
+
+    // Track a change of physical occupants separately from diplomacy. A
+    // second bystander or an injury to the first cannot renew a veto.
+    fn observe_blockers(&mut self, before: &Game, after: &Game, seat: usize, pos: Pos, step: u64) {
+        let blocked = |g: &Game| foreign_occupants(g, seat, pos).any(|(_, hostile)| !hostile);
+        if blocked(before) != blocked(after) {
+            self.change(&format!("blocker.{pos:?}"), step);
         }
     }
 
@@ -507,11 +520,10 @@ impl Lineage {
                 }
             }
         }
-        if before.at_war != after.at_war {
-            for owner in 0..before.players.len() {
-                if before.is_at_war(seat, owner) != after.is_at_war(seat, owner) {
-                    self.change(&format!("war.{owner}"), step);
-                }
+        // Effective hostility can also change through a city-state's patron.
+        for owner in 0..before.players.len() {
+            if before.is_at_war(seat, owner) != after.is_at_war(seat, owner) {
+                self.change(&format!("war.{owner}"), step);
             }
         }
         let destinations = |game: &Game| {
@@ -541,6 +553,12 @@ impl Lineage {
             if new != Some(piece) {
                 self.change(&format!("unit.{id}"), step);
             }
+            if new.map(|u| (u.pos, u.owner)) != Some((piece.pos, piece.owner)) {
+                self.observe_blockers(before, after, seat, piece.pos, step);
+                if let Some(u) = new.filter(|u| u.pos != piece.pos) {
+                    self.observe_blockers(before, after, seat, u.pos, step);
+                }
+            }
             if new.is_none() {
                 let birth = self.units.remove(id);
                 self.change(&format!("lost.{id}"), step);
@@ -558,6 +576,7 @@ impl Lineage {
         }
         for (id, u) in &after.units {
             if !before.units.contains_key(id) {
+                self.observe_blockers(before, after, seat, u.pos, step);
                 self.birth(
                     *id,
                     Birth {
@@ -806,27 +825,105 @@ fn defense(game: &Game, pos: Pos) -> Option<Defense> {
     }
 }
 
-fn strike_targets(
+// CIVVIS peaceful_foreign_unit_at checks the whole physical stack, even
+// civilians and undetected units. A patrol based elsewhere cannot veto.
+fn foreign_occupants(
     game: &Game,
     seat: usize,
-    action: &Action,
     pos: Pos,
-) -> (Option<Defense>, Vec<u32>) {
-    use Action::*;
-    if !game.player_can_see(seat, pos) {
-        return (None, vec![]);
+) -> impl Iterator<Item = (&civvis::game::Unit, bool)> {
+    game.unit_ids_at(pos).iter().filter_map(move |id| {
+        let unit = &game.units[id];
+        (unit.owner != seat).then(|| (unit, game.is_at_war(seat, unit.owner)))
+    })
+}
+
+#[derive(Default)]
+struct StrikeTargets {
+    visible: bool,
+    defense: Option<Defense>,
+    targetable_defense: bool,
+    blocked_by_defense: bool,
+    targetable_units: Vec<u32>,
+    blocking_units: Vec<u32>,
+    war: BTreeMap<usize, bool>,
+    friendly: bool,
+}
+
+impl StrikeTargets {
+    fn defender(&self) -> Option<&Defense> {
+        self.defense.as_ref().filter(|_| self.targetable_defense)
     }
-    if let Some(d) = defense(game, pos) {
+}
+
+fn strike_targets(game: &Game, seat: usize, action: &Action, pos: Pos) -> StrikeTargets {
+    use Action::*;
+    let mut result = StrikeTargets {
+        visible: game.player_can_see(seat, pos),
+        defense: defense(game, pos),
+        ..Default::default()
+    };
+    if !result.visible {
+        return result;
+    }
+    if let Some(d) = &result.defense {
         match action {
-            // The fort defends its garrison. City and district bombardments
-            // cannot target either the structure or the unit underneath it.
-            Attack { .. } | Ranged { .. } | AirStrike { .. } => return (Some(d), vec![]),
+            // Only a hostile defense takes the hit ahead of the unit scan
+            // and its peaceful-bystander veto.
+            Attack { .. } | Ranged { .. } | AirStrike { .. } => {
+                if d.owner == seat {
+                    result.friendly = true;
+                } else {
+                    let hostile = game.is_at_war(seat, d.owner);
+                    result.war.insert(d.owner, hostile);
+                    if hostile {
+                        result.targetable_defense = true;
+                        return result;
+                    }
+                }
+            }
             CityStrike { .. } | EncampmentStrike { .. } | DistrictStrike { .. } => {
-                return (None, vec![])
+                result.blocked_by_defense = true;
+                return result;
+            }
+            TheologicalAttack { .. } if d.district.is_none() && d.owner != seat => {
+                result.blocked_by_defense = true;
+                return result;
             }
             _ => {}
         }
     }
+    if !matches!(action, PriorityTarget { .. } | TheologicalAttack { .. }) {
+        // Record both sides of the veto, including an at-war civilian
+        // whose owner could make peace while the warrior stays hostile.
+        for (unit, hostile) in foreign_occupants(game, seat, pos) {
+            result.war.insert(unit.owner, hostile);
+            if !hostile {
+                result.blocking_units.push(unit.id);
+            }
+        }
+        if !result.blocking_units.is_empty() {
+            return result;
+        }
+    }
+    for id in strike_candidates(game, seat, action, pos) {
+        let owner = game.units[&id].owner;
+        if owner == seat {
+            result.friendly = true;
+        } else if matches!(action, TheologicalAttack { .. })
+            || *result
+                .war
+                .entry(owner)
+                .or_insert_with(|| game.is_at_war(seat, owner))
+        {
+            result.targetable_units.push(id);
+        }
+    }
+    result
+}
+
+fn strike_candidates(game: &Game, seat: usize, action: &Action, pos: Pos) -> Vec<u32> {
+    use Action::*;
     let mut ids: Vec<_> = game
         .unit_ids_at(pos)
         .iter()
@@ -852,7 +949,13 @@ fn strike_targets(
                                 && spec.domain.as_deref() != Some("air")
                         })
                 }
-                TheologicalAttack { .. } => spec.class == "religious",
+                TheologicalAttack { unit, .. } => {
+                    let faith = game.units.get(unit).and_then(|u| u.religion.as_ref());
+                    spec.class == "religious"
+                        && faith
+                            .zip(game.units[id].religion.as_ref())
+                            .is_some_and(|(a, b)| a != b)
+                }
                 _ => spec.class == "military",
             }
         })
@@ -872,21 +975,25 @@ fn strike_targets(
         ids.sort_unstable();
         ids.dedup();
     }
-    (None, ids)
+    ids
 }
 
 /// Diagnostic board inventory and the subset targetable by this strike.
 /// A district uses its own pools even when its owning city is elsewhere.
 pub fn strike_witness(game: &Game, seat: usize, action: &Action) -> Option<Value> {
     let pos = strike(action)?;
-    let (defender, targetable) = strike_targets(game, seat, action, pos);
+    let targets = strike_targets(game, seat, action, pos);
     Some(json!({
         "pos":pos,
         "city":game.city_at(pos).map(|id| (id,game.cities[&id].owner)),
         "units":game.unit_ids_at(pos).iter().map(|id| (*id,game.units[id].owner)).collect::<Vec<_>>(),
-        "visible":game.player_can_see(seat, pos),
-        "defense":defender,
-        "targetable_units":targetable,
+        "visible":targets.visible,
+        "defense":targets.defense,
+        "targetable_defense":targets.targetable_defense,
+        "blocked_by_defense":targets.blocked_by_defense,
+        "targetable_units":targets.targetable_units,
+        "blocking_units":targets.blocking_units,
+        "war":targets.war,
     }))
 }
 
@@ -972,14 +1079,13 @@ pub fn ownership(
         }
         _ => {
             if let Some(pos) = strike(action) {
-                let (defense, units) = strike_targets(game, seat, action, pos);
-                let owners = units
-                    .iter()
-                    .map(|id| game.units[id].owner)
-                    .chain(defense.iter().map(|d| d.owner));
-                target(owners.min_by_key(|&p| p == seat), Some(false));
-                if defense.is_some_and(|d| city_reused(&game.cities[&d.city], planned, actual)) {
-                    flags.insert("wrong_target");
+                let targets = strike_targets(game, seat, action, pos);
+                if let Some(d) = targets.defender() {
+                    if city_reused(&game.cities[&d.city], planned, actual) {
+                        flags.insert("wrong_target");
+                    }
+                } else if targets.targetable_units.is_empty() {
+                    target(targets.friendly.then_some(seat), Some(false));
                 }
             }
         }
@@ -3177,6 +3283,88 @@ fn operand_movement_changed(
     }
 }
 
+fn strike_links(
+    action: &Action,
+    expected: &Game,
+    before: &Game,
+    seat: usize,
+    pos: Pos,
+    source: impl Fn(&str) -> Option<u64>,
+    links: &mut BTreeMap<&'static str, Option<u64>>,
+) {
+    let left = strike_targets(expected, seat, action, pos);
+    let right = strike_targets(before, seat, action, pos);
+    let mut physical: Vec<_> = left
+        .targetable_units
+        .iter()
+        .chain(&right.targetable_units)
+        .filter(|id| expected.units.get(id) != before.units.get(id))
+        .map(|id| source(&format!("unit.{id}")))
+        .collect();
+    if left.defender() == right.defender()
+        && left.targetable_units == right.targetable_units
+        && physical.is_empty()
+    {
+        // Differences under a shield, or between two empty plots, cannot
+        // explain a changed strike target.
+        return;
+    }
+    if left.visible != right.visible {
+        links.insert("target", None);
+        return;
+    }
+
+    // Only compare a relationship consulted on both boards. An arriving
+    // bystander can veto a shot without a change of diplomatic status.
+    let war = unique_source(left.war.iter().filter_map(|(owner, at_war)| {
+        (right.war.get(owner)? != at_war).then(|| source(&format!("war.{owner}")))
+    }));
+    if left.blocked_by_defense != right.blocked_by_defense {
+        // A theological attacker can enter its own center. A city or
+        // district bombardment is blocked regardless of who owns it.
+        let step = if matches!(action, Action::TheologicalAttack { .. }) {
+            let blocked = if left.blocked_by_defense {
+                &left
+            } else {
+                &right
+            };
+            blocked
+                .defense
+                .as_ref()
+                .and_then(|d| source(&format!("city.{}", d.city)))
+        } else {
+            source(&format!("shield.{pos:?}"))
+        };
+        physical.push(step);
+    } else if (left.targetable_defense || right.targetable_defense) && left.defense != right.defense
+    {
+        physical.push(source(&format!("defense.{pos:?}")));
+    }
+    // A treaty alone changes the veto without moving a single occupant.
+    // Do not blame a previous arrival or an unrelated edit to the civilian.
+    let moved_blocker = left
+        .blocking_units
+        .iter()
+        .chain(&right.blocking_units)
+        .any(|id| {
+            let occupant = |game: &Game| game.units.get(id).map(|u| (u.pos, u.owner));
+            occupant(expected) != occupant(before)
+        });
+    if moved_blocker {
+        physical.push(source(&format!("blocker.{pos:?}")));
+    }
+    // Keep both discrepancies but never let the parent selector choose
+    // between competing explanations for the same transition.
+    let target = !physical.is_empty() || war.is_none();
+    let step = unique_source(physical.into_iter().chain(war)).flatten();
+    if war.is_some() {
+        links.insert("war", step);
+    }
+    if target {
+        links.insert("target", step);
+    }
+}
+
 // An edge is an observed discrepancy in a relevant precondition. A known
 // producer is evidence of dependence, never proof of a terminal effect.
 pub fn links(
@@ -3278,49 +3466,7 @@ pub fn links(
     }
     resource_links(a, expected, before, seat, source, &mut links);
     if let Some(pos) = strike(a) {
-        let (p, left) = strike_targets(expected, seat, a, pos);
-        let (r, right) = strike_targets(before, seat, a, pos);
-        if !matches!(a, Action::TheologicalAttack { .. }) {
-            let changed = p
-                .iter()
-                .map(|d| d.owner)
-                .chain(left.iter().map(|id| expected.units[id].owner))
-                .filter(|&owner| expected.is_at_war(seat, owner) != before.is_at_war(seat, owner))
-                .map(|owner| source(&format!("war.{owner}")));
-            if let Some(step) = unique_source(changed) {
-                links.insert("war", step);
-            }
-        }
-        if p != r
-            || left != right
-            || left
-                .iter()
-                .any(|id| expected.units.get(id) != before.units.get(id))
-        {
-            let producer = if expected.player_can_see(seat, pos) != before.player_can_see(seat, pos)
-            {
-                // A sight change alone says nothing about the last fort hit.
-                None
-            } else {
-                // A bombardment can gain or lose a target when a fort
-                // shields an otherwise unchanged unit.
-                let shield = matches!(
-                    a,
-                    Action::CityStrike { .. }
-                        | Action::EncampmentStrike { .. }
-                        | Action::DistrictStrike { .. }
-                ) && defense(expected, pos).is_some()
-                    != defense(before, pos).is_some();
-                let fort = (p != r || shield).then(|| source(&format!("defense.{pos:?}")));
-                let units = left
-                    .iter()
-                    .chain(&right)
-                    .filter(|id| expected.units.get(id) != before.units.get(id))
-                    .map(|id| source(&format!("unit.{id}")));
-                unique_source(fort.into_iter().chain(units)).flatten()
-            };
-            links.insert("target", producer);
-        }
+        strike_links(a, expected, before, seat, pos, source, &mut links);
     }
     links
 }
