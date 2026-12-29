@@ -1,0 +1,245 @@
+{
+  "excluded": 42,
+  "gold": {
+    "by_balance": {
+      "80": {
+        "none": 6
+      },
+      "129": {
+        "none": 6
+      },
+      "130": {
+        "none": 6
+      },
+      "179": {
+        "none": 6
+      },
+      "180": {
+        "none": 6
+      },
+      "204": {
+        "none": 6
+      },
+      "205": {
+        "none": 6
+      },
+      "279": {
+        "none": 6
+      },
+      "280": {
+        "none": 6
+      },
+      "379": {
+        "plot": 6
+      },
+      "380": {
+        "plot": 6
+      },
+      "404": {
+        "plot": 6
+      },
+      "405": {
+        "plot": 6
+      },
+      "454": {
+        "settler": 6
+      },
+      "455": {
+        "settler": 6
+      },
+      "800": {
+        "plot settler": 5,
+        "settler plot": 1
+      }
+    },
+    "frames": 96,
+    "purchase_order": {
+      "plot produce settler": 5,
+      "produce": 54,
+      "produce plot": 24,
+      "produce settler": 12,
+      "settler produce plot": 1
+    },
+    "requests": {
+      "plot": 30,
+      "settler": 18
+    }
+  },
+  "matches": {
+    "appended": 126,
+    "automatic": 28,
+    "pairs": 42,
+    "unchanged": 91
+  },
+  "paths": [
+    {
+      "actor": 11,
+      "branch": "blocked",
+      "hill": [
+        16,
+        6
+      ],
+      "route": [
+        [
+          16,
+          5
+        ],
+        [
+          15,
+          6
+        ]
+      ],
+      "seat": 0,
+      "seed": 100123
+    },
+    {
+      "actor": 11,
+      "branch": "open",
+      "hill": [
+        16,
+        6
+      ],
+      "route": [
+        [
+          16,
+          5
+        ],
+        [
+          15,
+          6
+        ]
+      ],
+      "seat": 0,
+      "seed": 100123
+    },
+    {
+      "actor": 10,
+      "branch": "blocked",
+      "hill": [
+        4,
+        9
+      ],
+      "route": [
+        [
+          4,
+          10
+        ],
+        [
+          3,
+          11
+        ],
+        [
+          2,
+          12
+        ]
+      ],
+      "seat": 1,
+      "seed": 100123
+    },
+    {
+      "actor": 10,
+      "branch": "open",
+      "hill": [
+        4,
+        9
+      ],
+      "route": [
+        [
+          4,
+          10
+        ],
+        [
+          3,
+          11
+        ],
+        [
+          2,
+          12
+        ]
+      ],
+      "seat": 1,
+      "seed": 100123
+    },
+    {
+      "actor": 12,
+      "branch": "blocked",
+      "hill": [
+        3,
+        9
+      ],
+      "route": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          9
+        ]
+      ],
+      "seat": 0,
+      "seed": 100139
+    },
+    {
+      "actor": 12,
+      "branch": "open",
+      "hill": [
+        3,
+        9
+      ],
+      "route": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          9
+        ]
+      ],
+      "seat": 0,
+      "seed": 100139
+    }
+  ],
+  "plans": {
+    "L": {
+      "advanced": 12,
+      "applied": 6,
+      "automatic": 12,
+      "cancelled": 0,
+      "commits": 18,
+      "indexed": 89,
+      "native_mismatches": 0,
+      "rollbacks": 0,
+      "turns": 18
+    },
+    "R": {
+      "advanced": 36,
+      "automatic": 36,
+      "cancelled": 36,
+      "commits": 6,
+      "exact": 18,
+      "indexed": 267,
+      "native_mismatches": 12,
+      "rollbacks": 48,
+      "turns": 54
+    },
+    "V": {
+      "advanced": 36,
+      "automatic": 36,
+      "cancelled": 36,
+      "closing_player_changed": 18,
+      "commits": 0,
+      "indexed": 267,
+      "native_mismatches": 0,
+      "rollbacks": 54,
+      "turns": 54
+    }
+  },
+  "supplied": {
+    "actor_moves": 56,
+    "hill_offered_at_first_move": 42,
+    "hill_visited": 0,
+    "turns": 42
+  }
+}
