@@ -1,0 +1,831 @@
+{
+  "cells": {
+    "0_V0": {
+      "dedications": 0,
+      "free_births": 0,
+      "indexed": 29,
+      "moved_units": 0,
+      "paid": 2,
+      "paid_goals": 0,
+      "paid_moves": 0,
+      "paid_settler": 2,
+      "pantheons": 0,
+      "peace_pending": 0,
+      "peace_submitted": 0,
+      "refused": 0,
+      "runs": 9
+    },
+    "0_V1": {
+      "dedications": 0,
+      "free_births": 0,
+      "indexed": 29,
+      "moved_units": 0,
+      "paid": 2,
+      "paid_goals": 0,
+      "paid_moves": 0,
+      "paid_settler": 2,
+      "pantheons": 0,
+      "peace_pending": 0,
+      "peace_submitted": 0,
+      "refused": 0,
+      "runs": 9
+    },
+    "1_V0": {
+      "dedications": 5,
+      "free_births": 0,
+      "indexed": 34,
+      "moved_units": 0,
+      "paid": 2,
+      "paid_goals": 0,
+      "paid_moves": 0,
+      "paid_settler": 2,
+      "pantheons": 0,
+      "peace_pending": 0,
+      "peace_submitted": 0,
+      "refused": 0,
+      "runs": 9
+    },
+    "1_V1": {
+      "dedications": 6,
+      "free_births": 0,
+      "indexed": 35,
+      "moved_units": 0,
+      "paid": 2,
+      "paid_goals": 0,
+      "paid_moves": 0,
+      "paid_settler": 2,
+      "pantheons": 0,
+      "peace_pending": 0,
+      "peace_submitted": 0,
+      "refused": 0,
+      "runs": 9
+    },
+    "2_V0": {
+      "dedications": 0,
+      "free_births": 0,
+      "indexed": 29,
+      "moved_units": 0,
+      "paid": 2,
+      "paid_goals": 0,
+      "paid_moves": 0,
+      "paid_settler": 2,
+      "pantheons": 0,
+      "peace_pending": 0,
+      "peace_submitted": 0,
+      "refused": 0,
+      "runs": 9
+    },
+    "2_V1": {
+      "dedications": 0,
+      "free_births": 0,
+      "indexed": 29,
+      "moved_units": 0,
+      "paid": 2,
+      "paid_goals": 0,
+      "paid_moves": 0,
+      "paid_settler": 2,
+      "pantheons": 0,
+      "peace_pending": 0,
+      "peace_submitted": 0,
+      "refused": 0,
+      "runs": 9
+    },
+    "3_V0": {
+      "dedications": 5,
+      "free_births": 0,
+      "indexed": 43,
+      "moved_units": 1,
+      "moves_builder": 1,
+      "paid": 3,
+      "paid_builder": 1,
+      "paid_goals": 1,
+      "paid_moves": 1,
+      "paid_settler": 2,
+      "pantheons": 0,
+      "peace_pending": 1,
+      "peace_submitted": 5,
+      "refused": 4,
+      "runs": 9
+    },
+    "3_V1": {
+      "dedications": 6,
+      "free_births": 0,
+      "indexed": 45,
+      "moved_units": 1,
+      "moves_builder": 1,
+      "paid": 3,
+      "paid_builder": 1,
+      "paid_goals": 1,
+      "paid_moves": 1,
+      "paid_settler": 2,
+      "pantheons": 0,
+      "peace_pending": 1,
+      "peace_submitted": 6,
+      "refused": 5,
+      "runs": 9
+    },
+    "4_V0": {
+      "dedications": 0,
+      "free_births": 3,
+      "free_builder": 3,
+      "indexed": 32,
+      "moved_units": 0,
+      "paid": 2,
+      "paid_goals": 0,
+      "paid_moves": 0,
+      "paid_settler": 2,
+      "pantheons": 3,
+      "peace_pending": 0,
+      "peace_submitted": 0,
+      "refused": 0,
+      "runs": 9
+    },
+    "4_V1": {
+      "dedications": 0,
+      "free_births": 3,
+      "free_builder": 3,
+      "indexed": 34,
+      "moved_units": 0,
+      "paid": 4,
+      "paid_goals": 0,
+      "paid_moves": 0,
+      "paid_plot": 1,
+      "paid_settler": 3,
+      "pantheons": 3,
+      "peace_pending": 0,
+      "peace_submitted": 0,
+      "refused": 0,
+      "runs": 9
+    },
+    "5_V0": {
+      "dedications": 5,
+      "free_births": 3,
+      "free_builder": 3,
+      "indexed": 37,
+      "moved_units": 0,
+      "paid": 2,
+      "paid_goals": 0,
+      "paid_moves": 0,
+      "paid_settler": 2,
+      "pantheons": 3,
+      "peace_pending": 0,
+      "peace_submitted": 0,
+      "refused": 0,
+      "runs": 9
+    },
+    "5_V1": {
+      "dedications": 9,
+      "free_births": 3,
+      "free_builder": 3,
+      "indexed": 43,
+      "moved_units": 0,
+      "paid": 4,
+      "paid_goals": 0,
+      "paid_moves": 0,
+      "paid_plot": 1,
+      "paid_settler": 3,
+      "pantheons": 3,
+      "peace_pending": 0,
+      "peace_submitted": 0,
+      "refused": 0,
+      "runs": 9
+    },
+    "6_V0": {
+      "dedications": 0,
+      "free_births": 3,
+      "free_builder": 3,
+      "indexed": 32,
+      "moved_units": 0,
+      "paid": 2,
+      "paid_goals": 0,
+      "paid_moves": 0,
+      "paid_settler": 2,
+      "pantheons": 3,
+      "peace_pending": 0,
+      "peace_submitted": 0,
+      "refused": 0,
+      "runs": 9
+    },
+    "6_V1": {
+      "dedications": 0,
+      "free_births": 3,
+      "free_builder": 3,
+      "indexed": 34,
+      "moved_units": 0,
+      "paid": 4,
+      "paid_goals": 0,
+      "paid_moves": 0,
+      "paid_plot": 1,
+      "paid_settler": 3,
+      "pantheons": 3,
+      "peace_pending": 0,
+      "peace_submitted": 0,
+      "refused": 0,
+      "runs": 9
+    },
+    "7_V0": {
+      "dedications": 5,
+      "free_births": 3,
+      "free_builder": 3,
+      "indexed": 46,
+      "moved_units": 1,
+      "moves_builder": 1,
+      "paid": 3,
+      "paid_builder": 1,
+      "paid_goals": 1,
+      "paid_moves": 1,
+      "paid_settler": 2,
+      "pantheons": 3,
+      "peace_pending": 1,
+      "peace_submitted": 5,
+      "refused": 4,
+      "runs": 9
+    },
+    "7_V1": {
+      "dedications": 9,
+      "free_births": 3,
+      "free_builder": 3,
+      "indexed": 59,
+      "moved_units": 1,
+      "moves_builder": 1,
+      "paid": 6,
+      "paid_builder": 1,
+      "paid_goals": 1,
+      "paid_moves": 1,
+      "paid_plot": 2,
+      "paid_settler": 3,
+      "pantheons": 3,
+      "peace_pending": 2,
+      "peace_submitted": 8,
+      "refused": 6,
+      "runs": 9
+    }
+  },
+  "decisions": 9,
+  "excluded": 2,
+  "settlers": [
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "blocked",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 27,
+      "mask": 0,
+      "moves": 0,
+      "turn": 56,
+      "variant": "V0"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "blocked",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 27,
+      "mask": 0,
+      "moves": 0,
+      "turn": 56,
+      "variant": "V1"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "blocked",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 27,
+      "mask": 1,
+      "moves": 0,
+      "turn": 56,
+      "variant": "V0"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "blocked",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 27,
+      "mask": 1,
+      "moves": 0,
+      "turn": 56,
+      "variant": "V1"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "blocked",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 27,
+      "mask": 2,
+      "moves": 0,
+      "turn": 56,
+      "variant": "V0"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "blocked",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 27,
+      "mask": 2,
+      "moves": 0,
+      "turn": 56,
+      "variant": "V1"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "blocked",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 27,
+      "mask": 3,
+      "moves": 0,
+      "turn": 56,
+      "variant": "V0"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "blocked",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 27,
+      "mask": 3,
+      "moves": 0,
+      "turn": 56,
+      "variant": "V1"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "blocked",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 27,
+      "mask": 4,
+      "moves": 0,
+      "turn": 56,
+      "variant": "V0"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "blocked",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 27,
+      "mask": 4,
+      "moves": 0,
+      "turn": 56,
+      "variant": "V1"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "blocked",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 27,
+      "mask": 5,
+      "moves": 0,
+      "turn": 56,
+      "variant": "V0"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "blocked",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 27,
+      "mask": 5,
+      "moves": 0,
+      "turn": 56,
+      "variant": "V1"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "blocked",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 27,
+      "mask": 6,
+      "moves": 0,
+      "turn": 56,
+      "variant": "V0"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "blocked",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 27,
+      "mask": 6,
+      "moves": 0,
+      "turn": 56,
+      "variant": "V1"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "blocked",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 27,
+      "mask": 7,
+      "moves": 0,
+      "turn": 56,
+      "variant": "V0"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "blocked",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 27,
+      "mask": 7,
+      "moves": 0,
+      "turn": 56,
+      "variant": "V1"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "open",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 26,
+      "mask": 0,
+      "moves": 0,
+      "turn": 51,
+      "variant": "V0"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "open",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 26,
+      "mask": 0,
+      "moves": 0,
+      "turn": 51,
+      "variant": "V1"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "open",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 26,
+      "mask": 1,
+      "moves": 0,
+      "turn": 51,
+      "variant": "V0"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "open",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 26,
+      "mask": 1,
+      "moves": 0,
+      "turn": 51,
+      "variant": "V1"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "open",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 26,
+      "mask": 2,
+      "moves": 0,
+      "turn": 51,
+      "variant": "V0"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "open",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 26,
+      "mask": 2,
+      "moves": 0,
+      "turn": 51,
+      "variant": "V1"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "open",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 26,
+      "mask": 3,
+      "moves": 0,
+      "turn": 51,
+      "variant": "V0"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "open",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 26,
+      "mask": 3,
+      "moves": 0,
+      "turn": 51,
+      "variant": "V1"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "open",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 26,
+      "mask": 4,
+      "moves": 0,
+      "turn": 51,
+      "variant": "V0"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "open",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 26,
+      "mask": 4,
+      "moves": 0,
+      "turn": 51,
+      "variant": "V1"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "open",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 26,
+      "mask": 5,
+      "moves": 0,
+      "turn": 51,
+      "variant": "V0"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "open",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 26,
+      "mask": 5,
+      "moves": 0,
+      "turn": 51,
+      "variant": "V1"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "open",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 26,
+      "mask": 6,
+      "moves": 0,
+      "turn": 51,
+      "variant": "V0"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "open",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 26,
+      "mask": 6,
+      "moves": 0,
+      "turn": 51,
+      "variant": "V1"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "open",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 26,
+      "mask": 7,
+      "moves": 0,
+      "turn": 51,
+      "variant": "V0"
+    },
+    {
+      "arrived": false,
+      "birth": [
+        4,
+        10
+      ],
+      "branch": "open",
+      "endpoint": [
+        4,
+        10
+      ],
+      "id": 26,
+      "mask": 7,
+      "moves": 0,
+      "turn": 51,
+      "variant": "V1"
+    }
+  ],
+  "totals": {
+    "dedications": 50,
+    "free_births": 24,
+    "free_builder": 24,
+    "indexed": 590,
+    "moved_units": 4,
+    "moves_builder": 4,
+    "paid": 45,
+    "paid_builder": 4,
+    "paid_goals": 4,
+    "paid_moves": 4,
+    "paid_plot": 5,
+    "paid_settler": 36,
+    "pantheons": 24,
+    "peace_pending": 5,
+    "peace_submitted": 24,
+    "refused": 19,
+    "runs": 144
+  }
+}
