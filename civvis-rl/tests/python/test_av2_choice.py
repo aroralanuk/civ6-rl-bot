@@ -400,3 +400,51 @@ def test_matched_teacher_turn_requires_clocks_and_shared_menu_prefix(clean, chan
         last["before"]["view"] = "f"*64
     with pytest.raises(ValueError):
         earned._trials(row, [d.END], 0)
+
+
+def _replace_history(before, row, orders):
+    row["history"] = compact(orders).decode()
+    row["state"].update(length=before["length"] + len(orders),
+                        log=boundary.log_after(before["log"], orders)[8:])
+
+
+@pytest.mark.parametrize("change", ["collapsed", "two_ends", "order", "jump", "unclosed", "extra_opponent"])
+def test_passive_search_cannot_hide_a_pending_observation(change):
+    from scripts.av2 import earned
+    before, row = _waiting()
+    orders = [[0, d.END], [1, d.END]]
+    auto = [0, {"type": "slot_policy", "policy": "discipline"}]
+    _replace_history(before, row, orders + [auto])
+    assert earned.advance(before, row, 0) == [d.END]
+    if change in ("collapsed", "jump"):
+        row["state"]["turn"] += 1
+    if change in ("collapsed", "two_ends"):
+        orders *= 2
+    elif change == "order":
+        orders.append([0, {"type": "produce", "city": 5, "item": {"unit": "scout"}}])
+    elif change == "unclosed":
+        orders.pop()
+    elif change == "extra_opponent":
+        orders += [[1, d.END]]
+    _replace_history(before, row, orders)
+    with pytest.raises(ValueError):
+        earned.advance(before, row, 0)
+
+
+def test_matching_physical_end_keeps_the_automatic_source(clean):
+    from scripts.av2 import earned
+    run = deepcopy(clean[0]["branches"][0]["trials"][0])
+    step = run["steps"][0]
+    auto = {k: step[k] for k in ("before", "after", "action", "refused")}
+    pair = earned._pair(dict(steps=[], automatic=[auto]), run)
+    assert pair["split"] is None and pair["common"] == 1
+    assert pair["selection_changes"] == [{"order": 0, "stock": None, "expanded": 0}]
+
+
+def test_an_unused_conditional_is_not_a_broken_prefix():
+    from scripts.av2 import earned
+    ignored = [{"status": x} for x in ("condition_false", "exact", "cancelled", "synthetic")]
+    assert earned.first_break(ignored) is None
+    for status in ("unoffered", "arrival", "advanced", "refused"):
+        issue = {"status": status}
+        assert earned.first_break(ignored[:2] + [issue] + ignored[2:]) == issue
