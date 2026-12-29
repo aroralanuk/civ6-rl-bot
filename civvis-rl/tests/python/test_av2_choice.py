@@ -209,3 +209,58 @@ def test_warrior_purchase_uses_live_payment_and_body(prop):
         body[prop] = dict(kind="scout", pos=[16, 6], owner=1, moves=0., id=12)[prop]
     with pytest.raises(ValueError):
         choice._transition(*args)
+
+
+def _settler():
+    action = dict(type="buy", city=5, unit="settler", formation=0, currency="gold")
+    actor = dict(id=19, owner=1, kind="settler", pos=[5, 6], formation=0, moves=2, linked_to=None)
+    before = dict(gold=445., faith=17., units=[])
+    step = dict(action=action, refused=False, before=before, after=dict(before, gold=285., units=[actor]))
+    proof = dict(city=5, price=160., currency="gold", debit=160., population=[4, 3], birth=19, plot=None)
+    return step, proof
+
+
+@pytest.mark.parametrize("change", ["debit", "price", "cash", "other", "seat", "unit", "birth", "extra", "absent"])
+def test_earned_settler_requires_matching_payment_and_birth(change):
+    from scripts.av2 import earned
+    step, proof = _settler()
+    assert earned.payment(step, proof, 1) == 19
+    after = step["after"]
+    if change in ("debit", "price", "birth"):
+        proof[change] += 1
+    elif change == "absent":
+        proof = None
+    elif change == "cash":
+        after["gold"] += 1.
+    elif change == "other":
+        after["faith"] += 1.
+    elif change == "extra":
+        after["units"].append(dict(after["units"][0], id=21))
+    else:
+        after["units"][0].update({"owner": 0} if change == "seat" else {"kind": "scout"})
+    with pytest.raises(ValueError):
+        earned.payment(step, proof, 1)
+
+
+@pytest.mark.parametrize("field", ["owner_city", "owned_tiles"])
+def test_earned_plot_requires_both_ownership_records(field):
+    from scripts.av2 import earned
+    step, proof = _settler()
+    step.update(action=dict(type="buy_plot", city=5, pos=[2, 6], cost=35.),
+                after=dict(step["before"], gold=410.))
+    proof.update(price=35., debit=35., birth=None, population=[4,4],
+                 plot=dict(owner_city=[None,5], owned_tiles=[False,True]))
+    assert earned.payment(step, proof, 1) is None
+    proof["plot"][field][1] = proof["plot"][field][0]
+    with pytest.raises(ValueError):
+        earned.payment(step, proof, 1)
+
+
+def test_first_earned_request_does_not_depend_on_execution():
+    from scripts.av2 import earned
+    unit = _settler()[0]["action"]
+    plot = dict(type="buy_plot", city=5, pos=[2,6], cost=35.)
+    assert earned.first_requests([[d.END], [plot], [plot], [unit]]) == [1, 3]
+    assert earned.first_requests([[unit, plot]]) == [0]
+    assert earned.first_requests([[d.END]]) == []
+    assert earned.first_requests([[plot], [d.END]]) == [0]

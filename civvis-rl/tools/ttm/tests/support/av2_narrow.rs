@@ -54,6 +54,7 @@ fn one_appended_offer_closes_the_scripted_gap() {
         let mut comparisons = vec![];
         let mut trials = vec![];
         let mut choices = vec![];
+        let mut earned = vec![];
         if result["result"] == "deployed" {
             let w = &result["witness"];
             for branch in ["blocked", "open"] {
@@ -94,6 +95,9 @@ fn one_appended_offer_closes_the_scripted_gap() {
                 let balances = choice::balances(&original);
                 let mut runs = choice::paired(&original, &stock_status, &expanded, &one_status);
                 assert_eq!(runs.len(), 14);
+                let search = choice::search(&original, &expanded);
+                assert_eq!(search["origin"], runs[0]["steps"][0]["before"]);
+                assert!(search["observations"].as_array().unwrap().len() <= 80);
                 let (at, paid_status) = super::order_status(&mut expanded, &buy);
                 assert_eq!(at, n);
                 assert_eq!(
@@ -103,6 +107,9 @@ fn one_appended_offer_closes_the_scripted_gap() {
                 let deploy: Action = serde_json::from_value(w[branch]["deploy"].clone()).unwrap();
                 runs.extend(choice::phase("paid", &expanded, &paid_status));
                 assert_eq!(runs.len(), 21);
+                let audits = choice::take_audits(&mut runs);
+                assert_eq!(audits.len(), 9);
+                earned.push(json!({"branch":branch, "search":search, "audits":audits}));
                 choices.push(
                     json!({"branch":branch, "trials":runs, "reason":null,"balances":balances}),
                 );
@@ -126,12 +133,18 @@ fn one_appended_offer_closes_the_scripted_gap() {
             assert_eq!(result["result"], "terrain");
             for branch in ["blocked", "open"] {
                 trials.push(json!({"branch":branch, "setup":[], "trial":null}));
+                earned.push(json!({"branch":branch, "search":null, "audits":[]}));
                 choices
                     .push(json!({"branch":branch, "trials":[], "reason":"terrain","balances":[]}));
             }
         }
         assert_eq!(trials.len(), 2);
         assert_eq!(choices.len(), 2);
+        assert_eq!(earned.len(), 2);
+        eprintln!(
+            "av2_earned case {}",
+            json!({"seed":seed, "seat":seat, "branches":earned})
+        );
         eprintln!(
             "av2_choice case {}",
             json!({"seed":seed, "seat":seat, "branches":choices})
