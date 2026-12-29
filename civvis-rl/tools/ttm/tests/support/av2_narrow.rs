@@ -8,7 +8,11 @@ use super::{
 use civvis::game::ActionFamilies;
 use civvis_env::plugin::{DecisionCtx, Profile};
 use serde_json::json;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
+
+#[path = "av2_accord_offers.rs"]
+mod accord_offers;
 
 #[path = "av2_purchase_alias.rs"]
 mod purchase_alias;
@@ -205,7 +209,7 @@ fn one_appended_offer_closes_the_scripted_gap() {
 // Hold the view, treasury, available orders and stock prefix fixed. The same
 // public purchase must disappear solely because of the recorded C10 refusal.
 fn check_refusal_mask(original: &Env, buy: &Action) {
-    let menu = Restore(DominationMenu::default());
+    let menu = Restore::default();
     let pending = original.decision().unwrap();
     let mut refused = pending.turn.clone();
     assert!(!refused.refused.contains(buy));
@@ -282,20 +286,44 @@ fn matched(stock: &Env, one: &Env) {
     assert!(after.len() <= before.len() + 1 && after.len() <= b.cfg.k_max);
 }
 
-struct Restore(DominationMenu);
+#[derive(Default)]
+struct Restore {
+    stock: DominationMenu,
+    active: AtomicU8,
+}
+
+impl Restore {
+    // Fork copies the pending decision and shares the profile. Run just one
+    // continuation at a time on this profile. Its other forks stay parked.
+    fn with_mask<T>(&self, mask: u8, play: impl FnOnce() -> T) -> T {
+        assert!(mask < 8);
+        struct Clear<'a>(&'a AtomicU8);
+        impl Drop for Clear<'_> {
+            fn drop(&mut self) {
+                self.0.store(0, Ordering::Relaxed);
+            }
+        }
+        // Bit 3 distinguishes the all-off trial from a passive or old fork.
+        self.active
+            .compare_exchange(0, 8 | mask, Ordering::Relaxed, Ordering::Relaxed)
+            .unwrap();
+        let _clear = Clear(&self.active);
+        play()
+    }
+}
 
 impl MenuSource for Restore {
     fn wants_view(&self) -> bool {
         true
     }
     fn auto_single(&self) -> bool {
-        self.0.auto_single()
+        self.stock.auto_single()
     }
     fn auto_actions(&self, ctx: &DecisionCtx<'_>) -> Vec<Action> {
-        self.0.auto_actions(ctx)
+        self.stock.auto_actions(ctx)
     }
     fn candidates(&self, ctx: &DecisionCtx<'_>, out: &mut Vec<Action>) -> MenuOutcome {
-        let result = self.0.candidates(ctx, out);
+        let result = self.stock.candidates(ctx, out);
         if result == MenuOutcome::Ready
             && out.first() == Some(&Action::EndTurn)
             && ctx.turn.orders < ctx.cfg.order_cap
@@ -332,6 +360,17 @@ impl MenuSource for Restore {
                     && !out.contains(&order)
                 {
                     out.push(order);
+                }
+            }
+            let mask = self.active.load(Ordering::Relaxed) & 7;
+            if mask != 0 && ctx.turn.orders >= 2 {
+                for order in accord_offers::additions(view, ctx.seat, mask) {
+                    if out.len() < ctx.cfg.k_max
+                        && !ctx.turn.refused.contains(&order)
+                        && !out.contains(&order)
+                    {
+                        out.push(order);
+                    }
                 }
             }
         }

@@ -1,0 +1,126 @@
+//! Every treatment begins on the same pending Expanded decision.
+//! The menu receives the assigned switches only. Ledger and board audits
+//! run after each choice, independently of the next candidate list.
+use super::super::{accord_offers, DecisionCtx, MenuOutcome, MenuSource};
+use super::{initial, run, state, Action, Attempt, Env, Restore, Settings, Status, Study};
+use civvis_env::config::EnvConfig;
+use civvis_env::plugin::TurnState;
+use serde_json::{json, Value};
+
+#[path = "av2_accord_effects.rs"]
+mod effects;
+
+pub(super) fn compare(
+    source: &Env,
+    pending: &Status,
+    profile: &Restore,
+    controls: &[Value],
+) -> Value {
+    let ctx = source.decision().unwrap();
+    assert_eq!(ctx.turn.orders, 0);
+    let origin = state(source.game(), ctx.seat);
+    let mut trials = Vec::with_capacity(16);
+    for mask in 0..8 {
+        for (extra, control) in controls.iter().enumerate() {
+            let mut row = profile.with_mask(mask, || {
+                run(
+                    source,
+                    pending,
+                    control["variant"].as_str().unwrap(),
+                    Settings::observed(extra as u8),
+                    Study::Accord(mask),
+                )
+            });
+            row["phase"] = json!("expanded");
+            assert_eq!(initial(&row), initial(control));
+            assert_eq!(row["steps"][0]["before"], origin);
+            assert_eq!(row["steps"][0]["menu"], json!(source.candidates()));
+            if mask == 0 {
+                let mut original = row.clone();
+                for key in ["mask", "proofs"] {
+                    original.as_object_mut().unwrap().remove(key).unwrap();
+                }
+                assert_eq!(&original, control);
+            }
+            trials.push(row);
+        }
+    }
+    assert_eq!(state(source.game(), ctx.seat), origin);
+    json!({"turn":origin["turn"],"trials":trials})
+}
+
+pub(super) struct Audit<'a> {
+    cfg: &'a EnvConfig,
+    turn: TurnState,
+    mask: u8,
+    proofs: Vec<Value>,
+}
+
+impl<'a> Audit<'a> {
+    pub(super) fn new(source: &'a Env, mask: u8) -> Self {
+        let ctx = source.decision().unwrap();
+        Self {
+            cfg: ctx.cfg,
+            turn: ctx.turn.clone(),
+            mask,
+            proofs: vec![],
+        }
+    }
+
+    pub(super) fn push(&mut self, a: &Attempt, menu: &[Action]) {
+        assert_eq!(a.order_offset, Some(self.turn.orders));
+        let public = a.before.player_decision_view(a.seat);
+        let ctx = DecisionCtx {
+            cfg: self.cfg,
+            seat: a.seat,
+            turn: &self.turn,
+            game: &a.before,
+            view: Some(&public),
+        };
+        // Rebuild the unchanged prefix without access to the active mask.
+        let mut base = vec![];
+        assert_eq!(
+            Restore::default().candidates(&ctx, &mut base),
+            MenuOutcome::Ready
+        );
+        assert!(menu.starts_with(&base));
+        let mut eligible = vec![];
+        if self.turn.orders >= 2
+            && self.turn.orders < self.cfg.order_cap
+            && base.first() == Some(&Action::EndTurn)
+        {
+            if self.mask == 7 && self.turn.orders == 2 {
+                accord_offers::check(&public, a.seat);
+            }
+            eligible = accord_offers::additions(&public, a.seat, 7);
+            eligible.retain(|x| !self.turn.refused.contains(x) && !base.contains(x));
+        }
+        let mut expected = base.clone();
+        for order in &eligible {
+            let bit = match order {
+                Action::ChooseDedication { .. } => 1,
+                Action::ProposeDeal { peace: true, .. } => 2,
+                Action::ChoosePantheon { .. } => 4,
+                _ => panic!("unassigned order"),
+            };
+            if self.mask & bit != 0 && expected.len() < self.cfg.k_max {
+                expected.push(order.clone());
+            }
+        }
+        assert_eq!(menu, expected);
+        self.proofs
+            .push(json!({"base":base.len(),"eligible":eligible,
+            "effect":effects::effect(a),"error":a.error}));
+        self.turn.orders += 1;
+        if a.error.is_some() {
+            self.turn.refused.push(a.action.clone());
+        } else if let Action::Produce { city, .. } = &a.action {
+            self.turn.produced.push(*city);
+        }
+    }
+
+    pub(super) fn finish(self, row: &mut Value) {
+        row["mask"] = json!(self.mask);
+        row["proofs"] = json!(self.proofs);
+    }
+}

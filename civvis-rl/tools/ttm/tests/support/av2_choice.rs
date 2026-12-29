@@ -1,6 +1,6 @@
 //! Start a fresh teacher at a pending decision. Only the audit code sees
 //! these traces and the separate hypothetical treasury projections.
-use super::{matched, Action, Env, Fingerprint};
+use super::{matched, Action, Env, Fingerprint, Restore};
 use civvis::ai::{AdvancedAi, Ai};
 use civvis::game::Game;
 use civvis_env::env::Status;
@@ -10,6 +10,8 @@ use civvis_ttm::lab::observed::{self, View};
 use civvis_ttm::lab::protocol::digest;
 use serde_json::{json, Value};
 
+#[path = "av2_accord.rs"]
+mod accord;
 #[path = "av2_earned.rs"]
 mod earned;
 #[path = "av2_payments.rs"]
@@ -17,8 +19,8 @@ mod payments;
 #[path = "av2_player_diff.rs"]
 mod player_diff;
 
-pub(super) fn search(stock: &Env, expanded: &Env) -> Value {
-    earned::search(stock, expanded)
+pub(super) fn search(stock: &Env, expanded: &Env, profile: &Restore) -> (Value, Vec<Value>) {
+    earned::search(stock, expanded, profile)
 }
 
 pub(super) fn take_audits(runs: &mut [Value]) -> Vec<Value> {
@@ -123,17 +125,23 @@ fn receipt(a: &Attempt) -> Value {
            "before":state(&a.before,a.seat), "after":state(&a.after,a.seat)})
 }
 
-fn run(
-    source: &Env,
-    pending: &Status,
-    variant: &str,
-    settings: Settings,
-    historical: bool,
-) -> Value {
+#[derive(Clone, Copy, PartialEq)]
+enum Study {
+    Choice,
+    Earned,
+    Accord(u8),
+}
+
+fn run(source: &Env, pending: &Status, variant: &str, settings: Settings, study: Study) -> Value {
     let mut env = source.fork();
     let mut status = pending.clone();
     let seat = status.seat.unwrap();
     let turn = env.game().turn;
+    let historical = study == Study::Choice;
+    let mut panels = match study {
+        Study::Accord(mask) => Some(accord::Audit::new(source, mask)),
+        _ => None,
+    };
     let mut audit =
         (historical && variant.starts_with('V')).then(|| player_diff::Audit::new(source, seat));
     let mut charges = vec![];
@@ -156,6 +164,9 @@ fn run(
             }
             if !historical {
                 charges.push(payments::payment(a));
+            }
+            if let Some(panels) = &mut panels {
+                panels.push(a, &menu);
             }
             let mut step = receipt(a);
             step["selection"] = json!(selection);
@@ -199,6 +210,9 @@ fn run(
     if !historical {
         out["payments"] = json!(charges);
     }
+    if let Some(panels) = panels {
+        panels.finish(&mut out);
+    }
     out
 }
 
@@ -225,7 +239,7 @@ pub(super) fn phase(name: &str, source: &Env, status: &Status) -> Vec<Value> {
         ("V1", Settings::observed(1)),
         ("V2", Settings::observed(2)),
     ] {
-        let mut row = run(source, status, variant, settings, true);
+        let mut row = run(source, status, variant, settings, Study::Choice);
         assert_eq!(row["steps"][0]["before"], origin);
         assert_eq!(row["steps"][0]["menu"], json!(source.candidates()));
         if variant.starts_with('V') {

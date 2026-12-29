@@ -1,6 +1,9 @@
 //! Search only on passive continuations. A trial never supplies the next
 //! passive state, and the menu extension never reads a proposal.
-use super::{initial, observe, run, state, Action, Env, Fingerprint, Settings, Status, View};
+use super::{
+    accord, initial, observe, run, state, Action, Env, Fingerprint, Restore, Settings, Status,
+    Study, View,
+};
 use serde_json::{json, Value};
 
 const HORIZON: usize = 80;
@@ -39,7 +42,13 @@ fn compare(stock: &Env, expanded: &Env, a: &Status, b: &Status, frame: &Value) -
     for (name, env, status) in [("stock", stock, a), ("expanded", expanded, b)] {
         assert_eq!(&observe(&View::observe(env.game(), seat)), frame);
         for (variant, extra) in [("V0", 0), ("V1", 1)] {
-            let mut result = run(env, status, variant, Settings::observed(extra), false);
+            let mut result = run(
+                env,
+                status,
+                variant,
+                Settings::observed(extra),
+                Study::Earned,
+            );
             assert_eq!(initial(&result), requests);
             assert_eq!(result["steps"][0]["before"], pending);
             assert_eq!(result["steps"][0]["menu"], json!(env.candidates()));
@@ -51,7 +60,8 @@ fn compare(stock: &Env, expanded: &Env, a: &Status, b: &Status, frame: &Value) -
     trials
 }
 
-pub(super) fn search(stock: &Env, expanded: &Env) -> Value {
+pub(super) fn search(stock: &Env, expanded: &Env, profile: &Restore) -> (Value, Vec<Value>) {
+    let mut decisions = vec![];
     let seat = stock.decision().unwrap().seat;
     let origin = state(stock.game(), seat);
     let (mut stock, mut expanded) = (stock.fork(), expanded.fork());
@@ -125,6 +135,7 @@ pub(super) fn search(stock: &Env, expanded: &Env) -> Value {
                 });
             if unit || (any && !seen_purchase) {
                 trials = compare(&stock, &expanded, &a, &b, &frame);
+                decisions.push(accord::compare(&expanded, &b, profile, &trials[2..]));
                 seen_purchase = true;
             }
         }
@@ -134,5 +145,8 @@ pub(super) fn search(stock: &Env, expanded: &Env) -> Value {
             break;
         }
     }
-    json!({"origin":origin,"observations":observations,"stop":stop,"exception":exception})
+    (
+        json!({"origin":origin,"observations":observations,"stop":stop,"exception":exception}),
+        decisions,
+    )
 }
