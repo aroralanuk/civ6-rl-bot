@@ -297,3 +297,40 @@ def test_closing_mismatch_requires_matching_public_panels(change):
         x["differences"]["agenda_view"]["actual"]["bytes"] += 1
     with pytest.raises(ValueError):
         earned.check_panel(x, "c"*64, 0)
+
+
+def _waiting():
+    before = dict(turn=17, current=0, gold=80., game="0"*16, log="3"*16, length=34, view="4"*64,
+                  faith=0., units=[], cities={"5":[0, None]})
+    log = [[0, d.END], [1, d.END]]
+    after = dict(before, turn=18, gold=85., game="5"*16, view="6"*64,
+                 log=boundary.log_after(before["log"], log)[8:], length=36)
+    return before, dict(state=after, history=compact(log).decode(),
+                        frame=planner(after, 85), trials=[], stop=None)
+
+
+@pytest.mark.parametrize("change", ["end", "prior", "log", "length", "seat", "view", "cash", "menu", "missing"])
+def test_passive_frame_is_a_continuation_of_the_same_opening(change):
+    from scripts.av2 import earned
+    before, row = _waiting()
+    assert earned.advance(before, row, 0) == [d.END]
+    if change == "end":
+        wrong = [[0, {"type": "fortify", "unit": 12}], [1, d.END]]
+        row["history"] = compact(wrong).decode()
+        row["state"]["log"] = boundary.log_after(before["log"], wrong)[8:]
+    elif change == "prior":
+        before["turn"] += 1
+    elif change == "length":
+        row["state"]["length"] += 1
+    elif change == "seat":
+        row["state"]["current"] = 1
+    elif change == "log":
+        row["state"]["log"] = "0"*16
+    elif change == "menu":
+        row["frame"]["requests"][0]["target"] = False
+    elif change == "missing":
+        row["frame"] = None
+    else:
+        row["frame"]["view" if change == "view" else "gold"] = "7"*64 if change == "view" else 86.
+    with pytest.raises(ValueError):
+        earned.advance(before, row, 0)
