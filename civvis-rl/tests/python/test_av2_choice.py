@@ -364,3 +364,39 @@ def test_negative_search_preserves_earliest_request_and_stop(change):
         x["origin"]["game"] = "7"*16
     with pytest.raises(ValueError):
         earned.search(x, anchor, 0)
+
+
+@pytest.mark.parametrize("change", ["order", "phase", "menu", "clock", "payment", "effect", "action"])
+def test_matched_teacher_turn_requires_clocks_and_shared_menu_prefix(clean, change):
+    from scripts.av2 import earned
+    runs = []
+    for t in clean[0]["branches"][0]["trials"]:
+        if t["phase"] == "paid" or t["variant"] not in ("V0", "V1"):
+            continue
+        r = deepcopy(t)
+        r.pop("observed", None)
+        r.update(phase="stock" if r["phase"] == "stock" else "expanded", payments=[None])
+        runs.append(r)
+    state = runs[0]["steps"][0]["before"]
+    row = dict(trials=runs, state=state, frame=planner(state, state["gold"]))
+    assert all(p["common"] == 1 and p["additional_offers"] == [1]
+               for p in earned._trials(row, [d.END], 0)["pairs"])
+    last = runs[-1]["steps"][0]
+    if change == "order":
+        runs.reverse()
+    elif change == "phase":
+        runs[-1]["phase"] = "stock"
+    elif change == "menu":
+        for run in runs[2:]:
+            run["steps"][0]["menu"][-1] = {"type":"research", "tech":"writing"}
+    elif change == "clock":
+        for run in runs:
+            run["steps"][0]["after"].update(current=0)
+    elif change == "payment":
+        runs[-1]["payments"] = []
+    elif change == "effect":
+        last["after"]["game"] = "f"*16
+    else:
+        last["before"]["view"] = "f"*64
+    with pytest.raises(ValueError):
+        earned._trials(row, [d.END], 0)

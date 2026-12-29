@@ -14,6 +14,27 @@ fn compare(stock: &Env, expanded: &Env, a: &Status, b: &Status, frame: &Value) -
         .iter()
         .map(|r| &r["action"])
         .collect();
+    // Check the treatment against all public actions, independently of
+    // which families Restore enumerates. Purchases span two families.
+    let ctx = expanded.decision().unwrap();
+    let mut expected = stock.candidates().to_vec();
+    if expected.first() == Some(&Action::EndTurn) && ctx.turn.orders < ctx.cfg.order_cap {
+        for action in ctx.view.unwrap().legal_actions(seat) {
+            if matches!(
+                action,
+                Action::Buy { .. }
+                    | Action::BuyPlot { .. }
+                    | Action::BuyBuilding { .. }
+                    | Action::BuyDistrict { .. }
+            ) && !expected.contains(&action)
+                && !ctx.turn.refused.contains(&action)
+                && expected.len() < ctx.cfg.k_max
+            {
+                expected.push(action);
+            }
+        }
+    }
+    assert_eq!(expanded.candidates(), expected);
     let mut trials = vec![];
     for (name, env, status) in [("stock", stock, a), ("expanded", expanded, b)] {
         assert_eq!(&observe(&View::observe(env.game(), seat)), frame);
