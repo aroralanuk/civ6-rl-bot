@@ -275,8 +275,22 @@ impl MenuSource for Restore {
             let public =
                 view.legal_actions_within(ctx.seat, civvis::game::ActionFamilies::PURCHASES);
             for order in public {
-                if matches!(&order, Action::Buy { unit, formation: 0, currency, .. }
-                    if unit.as_str() == "warrior" && currency == "gold")
+                // Keep the entire registered opening unchanged. Only the passive
+                // continuation reaches later turns in this test profile.
+                let allowed = if view.turn <= 17 {
+                    matches!(&order, Action::Buy { unit, formation: 0, currency, .. }
+                        if unit.as_str() == "warrior" && currency == "gold")
+                } else {
+                    matches!(
+                        &order,
+                        Action::Buy { .. }
+                            | Action::BuyPlot { .. }
+                            | Action::BuyBuilding { .. }
+                            | Action::BuyDistrict { .. }
+                    )
+                };
+                if allowed
+                    && out.len() < ctx.cfg.k_max
                     && !ctx.turn.refused.contains(&order)
                     && !out.contains(&order)
                 {

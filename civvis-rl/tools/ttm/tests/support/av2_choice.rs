@@ -10,6 +10,28 @@ use civvis_ttm::lab::observed::{self, View};
 use civvis_ttm::lab::protocol::digest;
 use serde_json::{json, Value};
 
+#[path = "av2_earned.rs"]
+mod earned;
+#[path = "av2_payments.rs"]
+mod payments;
+#[path = "av2_player_diff.rs"]
+mod player_diff;
+
+pub(super) fn search(stock: &Env, expanded: &Env) -> Value {
+    earned::search(stock, expanded)
+}
+
+pub(super) fn take_audits(runs: &mut [Value]) -> Vec<Value> {
+    runs.iter_mut()
+        .filter_map(|row| {
+            let mut audit = row.as_object_mut()?.remove("audit")?;
+            audit["variant"] = row["variant"].clone();
+            audit["phase"] = row["phase"].clone();
+            Some(audit)
+        })
+        .collect()
+}
+
 fn state(game: &Game, seat: usize) -> Value {
     let board = Fingerprint::of(game, seat);
     let view = View::observe(game, seat);
@@ -101,11 +123,20 @@ fn receipt(a: &Attempt) -> Value {
            "before":state(&a.before,a.seat), "after":state(&a.after,a.seat)})
 }
 
-fn run(source: &Env, pending: &Status, variant: &str, settings: Settings) -> Value {
+fn run(
+    source: &Env,
+    pending: &Status,
+    variant: &str,
+    settings: Settings,
+    historical: bool,
+) -> Value {
     let mut env = source.fork();
     let mut status = pending.clone();
     let seat = status.seat.unwrap();
     let turn = env.game().turn;
+    let mut audit =
+        (historical && variant.starts_with('V')).then(|| player_diff::Audit::new(source, seat));
+    let mut charges = vec![];
     let mut teacher = Teacher::new(seat, true, settings).unwrap();
     let mut menu = env.candidates().to_vec();
     let mut steps = vec![];
@@ -120,6 +151,12 @@ fn run(source: &Env, pending: &Status, variant: &str, settings: Settings) -> Val
             assert_eq!(menu[selection.index], a.action);
             assert!(matches!(a.source, Source::Learner { index, menu_len }
             if index == selection.index && menu_len == menu.len()));
+            if let Some(record) = &mut audit {
+                record.step(a);
+            }
+            if !historical {
+                charges.push(payments::payment(a));
+            }
             let mut step = receipt(a);
             step["selection"] = json!(selection);
             step["menu"] = json!(menu);
@@ -155,7 +192,14 @@ fn run(source: &Env, pending: &Status, variant: &str, settings: Settings) -> Val
     for field in ["planning_ns", "replan_ns", "wall_ns"] {
         report.as_object_mut().unwrap().remove(field).unwrap();
     }
-    json!({"variant":variant,"steps":steps,"automatic":automatic,"report":report})
+    let mut out = json!({"variant":variant,"steps":steps,"automatic":automatic,"report":report});
+    if let Some(audit) = audit {
+        out["audit"] = audit.finish(&report);
+    }
+    if !historical {
+        out["payments"] = json!(charges);
+    }
+    out
 }
 
 fn initial(run: &Value) -> Vec<&Value> {
@@ -181,7 +225,7 @@ pub(super) fn phase(name: &str, source: &Env, status: &Status) -> Vec<Value> {
         ("V1", Settings::observed(1)),
         ("V2", Settings::observed(2)),
     ] {
-        let mut row = run(source, status, variant, settings);
+        let mut row = run(source, status, variant, settings, true);
         assert_eq!(row["steps"][0]["before"], origin);
         assert_eq!(row["steps"][0]["menu"], json!(source.candidates()));
         if variant.starts_with('V') {
@@ -199,6 +243,11 @@ pub(super) fn phase(name: &str, source: &Env, status: &Status) -> Vec<Value> {
         runs.push(row);
     }
     assert_eq!(state(source.game(), status.seat.unwrap()), origin);
+    assert!(control["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|r| r["target"].is_null()));
     runs[4]["observed"] = control;
     runs
 }
