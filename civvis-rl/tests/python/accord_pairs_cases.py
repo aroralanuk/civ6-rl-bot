@@ -1,4 +1,4 @@
-"""In-memory V comparisons, collected via test_av2_choice."""
+"""In-memory V comparisons, collected via test_av2_accord."""
 import json
 import unittest
 
