@@ -1,0 +1,3581 @@
+{
+  "base": "c1a143c42b0bde8e689b7a45a9fcb4fc9a5c48e6",
+  "comparison": {
+    "cases": [
+      {
+        "branch": "blocked",
+        "choices": [
+          {
+            "gold": 276.5,
+            "orders": [
+              {
+                "tech": "mining",
+                "type": "research"
+              },
+              {
+                "civic": "code_of_laws",
+                "type": "civic"
+              },
+              {
+                "dedication": "exodus_of_the_evangelists",
+                "type": "choose_dedication"
+              },
+              {
+                "alliance": null,
+                "friendship": false,
+                "give_gold": 0.0,
+                "open_borders": false,
+                "peace": true,
+                "player": 1,
+                "request_gold": 0.0,
+                "type": "propose_deal"
+              },
+              {
+                "city": 5,
+                "item": {
+                  "unit": "scout"
+                },
+                "type": "produce"
+              },
+              {
+                "city": 5,
+                "cost": 25.0,
+                "pos": [
+                  18,
+                  4
+                ],
+                "type": "buy_plot"
+              },
+              {
+                "improvement": "farm",
+                "type": "improve",
+                "unit": 7
+              },
+              {
+                "to": [
+                  16,
+                  5
+                ],
+                "type": "move",
+                "unit": 2
+              },
+              {
+                "type": "end_turn"
+              }
+            ],
+            "pairs": [
+              {
+                "additional_offers": [
+                  20,
+                  20,
+                  20
+                ],
+                "common": 3,
+                "selection_changes": [],
+                "split": null
+              },
+              {
+                "additional_offers": [
+                  20,
+                  20,
+                  20
+                ],
+                "common": 3,
+                "selection_changes": [],
+                "split": null
+              }
+            ],
+            "strategy": "recovery",
+            "trials": [
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "dedication": "exodus_of_the_evangelists",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 1,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        18,
+                        4
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 5,
+                    "plan": 1,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "dedication": "exodus_of_the_evangelists",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 2,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        18,
+                        4
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 5,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        18,
+                        4
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 3,
+                    "plan": 2,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "dedication": "exodus_of_the_evangelists",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 1,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        18,
+                        4
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 5,
+                    "plan": 1,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "dedication": "exodus_of_the_evangelists",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 2,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        18,
+                        4
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 5,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        18,
+                        4
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 3,
+                    "plan": 2,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              }
+            ],
+            "turn": 57,
+            "view": "fcca121ddf2ba0c3b63711e733ecaa101a3ad6d88b4f8ce2802e638fff69a738"
+          },
+          {
+            "gold": 281.0,
+            "orders": [
+              {
+                "tech": "mining",
+                "type": "research"
+              },
+              {
+                "civic": "code_of_laws",
+                "type": "civic"
+              },
+              {
+                "dedication": "exodus_of_the_evangelists",
+                "type": "choose_dedication"
+              },
+              {
+                "alliance": null,
+                "friendship": false,
+                "give_gold": 0.0,
+                "open_borders": false,
+                "peace": true,
+                "player": 1,
+                "request_gold": 0.0,
+                "type": "propose_deal"
+              },
+              {
+                "city": 5,
+                "item": {
+                  "unit": "scout"
+                },
+                "type": "produce"
+              },
+              {
+                "city": 5,
+                "currency": "gold",
+                "formation": 0,
+                "type": "buy",
+                "unit": "builder"
+              },
+              {
+                "to": [
+                  16,
+                  4
+                ],
+                "type": "move",
+                "unit": 1048576
+              },
+              {
+                "improvement": "farm",
+                "type": "improve",
+                "unit": 1048576
+              },
+              {
+                "to": [
+                  16,
+                  5
+                ],
+                "type": "move",
+                "unit": 2
+              },
+              {
+                "type": "end_turn"
+              }
+            ],
+            "pairs": [
+              {
+                "additional_offers": [
+                  20,
+                  20,
+                  20
+                ],
+                "common": 3,
+                "selection_changes": [],
+                "split": null
+              },
+              {
+                "additional_offers": [
+                  20,
+                  20,
+                  20
+                ],
+                "common": 3,
+                "selection_changes": [],
+                "split": null
+              }
+            ],
+            "strategy": "recovery",
+            "trials": [
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "dedication": "exodus_of_the_evangelists",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 1,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "builder"
+                    },
+                    "offset": 5,
+                    "plan": 1,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "dedication": "exodus_of_the_evangelists",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 2,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "builder"
+                    },
+                    "offset": 5,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "builder"
+                    },
+                    "offset": 3,
+                    "plan": 2,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "dedication": "exodus_of_the_evangelists",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 1,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "builder"
+                    },
+                    "offset": 5,
+                    "plan": 1,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "dedication": "exodus_of_the_evangelists",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 2,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "builder"
+                    },
+                    "offset": 5,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "builder"
+                    },
+                    "offset": 3,
+                    "plan": 2,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              }
+            ],
+            "turn": 58,
+            "view": "447a33f3dd4d4cee54ebd6dc34d533ba1438ed9a245a9ffcc5019c8614a4b51f"
+          }
+        ],
+        "closures": [
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "stock",
+            "steps": 4,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "stock",
+            "steps": 4,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "stock",
+            "steps": 4,
+            "variant": "V2"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "one",
+            "steps": 4,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "one",
+            "steps": 4,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "one",
+            "steps": 4,
+            "variant": "V2"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "paid",
+            "steps": 5,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "paid",
+            "steps": 5,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "paid",
+            "steps": 5,
+            "variant": "V2"
+          }
+        ],
+        "frames": 41,
+        "last_gold": 281.0,
+        "last_turn": 58,
+        "seat": 0,
+        "seed": 100123,
+        "stop": "unit",
+        "waits": 41
+      },
+      {
+        "branch": "open",
+        "choices": [
+          {
+            "gold": 276.5,
+            "orders": [
+              {
+                "tech": "mining",
+                "type": "research"
+              },
+              {
+                "civic": "code_of_laws",
+                "type": "civic"
+              },
+              {
+                "dedication": "exodus_of_the_evangelists",
+                "type": "choose_dedication"
+              },
+              {
+                "alliance": null,
+                "friendship": false,
+                "give_gold": 0.0,
+                "open_borders": false,
+                "peace": true,
+                "player": 1,
+                "request_gold": 0.0,
+                "type": "propose_deal"
+              },
+              {
+                "city": 5,
+                "item": {
+                  "unit": "scout"
+                },
+                "type": "produce"
+              },
+              {
+                "city": 5,
+                "cost": 25.0,
+                "pos": [
+                  18,
+                  4
+                ],
+                "type": "buy_plot"
+              },
+              {
+                "improvement": "farm",
+                "type": "improve",
+                "unit": 7
+              },
+              {
+                "to": [
+                  16,
+                  5
+                ],
+                "type": "move",
+                "unit": 2
+              },
+              {
+                "type": "end_turn"
+              }
+            ],
+            "pairs": [
+              {
+                "additional_offers": [
+                  20,
+                  20,
+                  20
+                ],
+                "common": 3,
+                "selection_changes": [],
+                "split": null
+              },
+              {
+                "additional_offers": [
+                  20,
+                  20,
+                  20
+                ],
+                "common": 3,
+                "selection_changes": [],
+                "split": null
+              }
+            ],
+            "strategy": "recovery",
+            "trials": [
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "dedication": "exodus_of_the_evangelists",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 1,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        18,
+                        4
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 5,
+                    "plan": 1,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "dedication": "exodus_of_the_evangelists",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 2,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        18,
+                        4
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 5,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        18,
+                        4
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 3,
+                    "plan": 2,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "dedication": "exodus_of_the_evangelists",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 1,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        18,
+                        4
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 5,
+                    "plan": 1,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "dedication": "exodus_of_the_evangelists",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 2,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        18,
+                        4
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 5,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        18,
+                        4
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 3,
+                    "plan": 2,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              }
+            ],
+            "turn": 57,
+            "view": "c80bf3cb7e04e28d8b05eec9f4ffb33030721f07b6b15c8b80226a78d5c029bf"
+          },
+          {
+            "gold": 299.0,
+            "orders": [
+              {
+                "tech": "mining",
+                "type": "research"
+              },
+              {
+                "civic": "code_of_laws",
+                "type": "civic"
+              },
+              {
+                "dedication": "exodus_of_the_evangelists",
+                "type": "choose_dedication"
+              },
+              {
+                "alliance": null,
+                "friendship": false,
+                "give_gold": 0.0,
+                "open_borders": false,
+                "peace": true,
+                "player": 1,
+                "request_gold": 0.0,
+                "type": "propose_deal"
+              },
+              {
+                "city": 5,
+                "item": {
+                  "unit": "scout"
+                },
+                "type": "produce"
+              },
+              {
+                "city": 5,
+                "currency": "gold",
+                "formation": 0,
+                "type": "buy",
+                "unit": "builder"
+              },
+              {
+                "to": [
+                  15,
+                  6
+                ],
+                "type": "move",
+                "unit": 1048576
+              },
+              {
+                "to": [
+                  15,
+                  6
+                ],
+                "type": "move",
+                "unit": 2
+              },
+              {
+                "type": "end_turn"
+              }
+            ],
+            "pairs": [
+              {
+                "additional_offers": [
+                  20,
+                  20,
+                  20
+                ],
+                "common": 3,
+                "selection_changes": [],
+                "split": null
+              },
+              {
+                "additional_offers": [
+                  20,
+                  20,
+                  20
+                ],
+                "common": 3,
+                "selection_changes": [],
+                "split": null
+              }
+            ],
+            "strategy": "recovery",
+            "trials": [
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "dedication": "exodus_of_the_evangelists",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 1,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "builder"
+                    },
+                    "offset": 5,
+                    "plan": 1,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "dedication": "exodus_of_the_evangelists",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 2,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "builder"
+                    },
+                    "offset": 5,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "builder"
+                    },
+                    "offset": 3,
+                    "plan": 2,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "dedication": "exodus_of_the_evangelists",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 1,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "builder"
+                    },
+                    "offset": 5,
+                    "plan": 1,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "dedication": "exodus_of_the_evangelists",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 2,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "builder"
+                    },
+                    "offset": 5,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "builder"
+                    },
+                    "offset": 3,
+                    "plan": 2,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              }
+            ],
+            "turn": 62,
+            "view": "95f1e644087e653d8a5276904b10aa56271c90d7e075e3eb8065121b652efa50"
+          }
+        ],
+        "closures": [
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "stock",
+            "steps": 4,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "stock",
+            "steps": 4,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "stock",
+            "steps": 4,
+            "variant": "V2"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "one",
+            "steps": 4,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "one",
+            "steps": 4,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "one",
+            "steps": 4,
+            "variant": "V2"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "paid",
+            "steps": 5,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "paid",
+            "steps": 5,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": 0
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "paid",
+            "steps": 5,
+            "variant": "V2"
+          }
+        ],
+        "frames": 45,
+        "last_gold": 299.0,
+        "last_turn": 62,
+        "seat": 0,
+        "seed": 100123,
+        "stop": "unit",
+        "waits": 45
+      },
+      {
+        "branch": "blocked",
+        "choices": [
+          {
+            "gold": 285.0,
+            "orders": [
+              {
+                "tech": "mining",
+                "type": "research"
+              },
+              {
+                "civic": "code_of_laws",
+                "type": "civic"
+              },
+              {
+                "city": 5,
+                "currency": "gold",
+                "formation": 0,
+                "type": "buy",
+                "unit": "settler"
+              },
+              {
+                "dedication": "free_inquiry",
+                "type": "choose_dedication"
+              },
+              {
+                "alliance": null,
+                "friendship": false,
+                "give_gold": 0.0,
+                "open_borders": false,
+                "peace": true,
+                "player": 0,
+                "request_gold": 0.0,
+                "type": "propose_deal"
+              },
+              {
+                "city": 5,
+                "item": {
+                  "unit": "scout"
+                },
+                "type": "produce"
+              },
+              {
+                "to": [
+                  3,
+                  10
+                ],
+                "type": "move_to",
+                "unit": 1048576
+              },
+              {
+                "to": [
+                  1,
+                  11
+                ],
+                "type": "move",
+                "unit": 7
+              },
+              {
+                "to": [
+                  2,
+                  11
+                ],
+                "type": "move",
+                "unit": 4
+              },
+              {
+                "to": [
+                  3,
+                  11
+                ],
+                "type": "move",
+                "unit": 4
+              },
+              {
+                "type": "end_turn"
+              }
+            ],
+            "pairs": [
+              {
+                "additional_offers": [
+                  24,
+                  24,
+                  24
+                ],
+                "common": 2,
+                "selection_changes": [
+                  {
+                    "expanded": 40,
+                    "order": 2,
+                    "stock": 0
+                  }
+                ],
+                "split": [
+                  {
+                    "action": {
+                      "type": "end_turn"
+                    },
+                    "index": 0
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "index": 40
+                  }
+                ]
+              },
+              {
+                "additional_offers": [
+                  24,
+                  24,
+                  24
+                ],
+                "common": 2,
+                "selection_changes": [
+                  {
+                    "expanded": 40,
+                    "order": 2,
+                    "stock": 0
+                  }
+                ],
+                "split": [
+                  {
+                    "action": {
+                      "type": "end_turn"
+                    },
+                    "index": 0
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "index": 40
+                  }
+                ]
+              }
+            ],
+            "strategy": "recovery",
+            "trials": [
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "city": 5,
+                    "currency": "gold",
+                    "formation": 0,
+                    "type": "buy",
+                    "unit": "settler"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 1,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 2,
+                    "plan": 1,
+                    "status": "unoffered"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "city": 5,
+                    "currency": "gold",
+                    "formation": 0,
+                    "type": "buy",
+                    "unit": "settler"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 2,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 2,
+                    "plan": 1,
+                    "status": "unoffered"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 0,
+                    "plan": 2,
+                    "status": "prevented"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "city": 5,
+                    "currency": "gold",
+                    "formation": 0,
+                    "type": "buy",
+                    "unit": "settler"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "sighting"
+                },
+                "indexed": 4,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 1,
+                "purchases": [
+                  {
+                    "order": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "payment": {
+                      "birth": 27,
+                      "city": 5,
+                      "currency": "gold",
+                      "debit": 160.0,
+                      "plot": null,
+                      "population": [
+                        4,
+                        3
+                      ],
+                      "price": 160.0
+                    },
+                    "refused": false,
+                    "selection": {
+                      "expansion": false,
+                      "index": 40,
+                      "offset": 2,
+                      "plan": 1,
+                      "prefix_len": 43,
+                      "synthetic": false
+                    },
+                    "step": 2
+                  }
+                ],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 2,
+                    "plan": 1,
+                    "status": "sighting"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "city": 5,
+                    "currency": "gold",
+                    "formation": 0,
+                    "type": "buy",
+                    "unit": "settler"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "sighting"
+                },
+                "indexed": 4,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 2,
+                "purchases": [
+                  {
+                    "order": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "payment": {
+                      "birth": 27,
+                      "city": 5,
+                      "currency": "gold",
+                      "debit": 160.0,
+                      "plot": null,
+                      "population": [
+                        4,
+                        3
+                      ],
+                      "price": 160.0
+                    },
+                    "refused": false,
+                    "selection": {
+                      "expansion": false,
+                      "index": 40,
+                      "offset": 2,
+                      "plan": 1,
+                      "prefix_len": 43,
+                      "synthetic": false
+                    },
+                    "step": 2
+                  }
+                ],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 2,
+                    "plan": 1,
+                    "status": "sighting"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              }
+            ],
+            "turn": 56,
+            "view": "2462f9e91a66efe32fe61f55ec2d742a7d8a25a414fedbcc830dc359bc454180"
+          }
+        ],
+        "closures": [
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 4
+            },
+            "phase": "stock",
+            "steps": 5,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 4
+            },
+            "phase": "stock",
+            "steps": 5,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 4
+            },
+            "phase": "stock",
+            "steps": 5,
+            "variant": "V2"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 4
+            },
+            "phase": "one",
+            "steps": 5,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 4
+            },
+            "phase": "one",
+            "steps": 5,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 4
+            },
+            "phase": "one",
+            "steps": 5,
+            "variant": "V2"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 6
+            },
+            "phase": "paid",
+            "steps": 7,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 6
+            },
+            "phase": "paid",
+            "steps": 7,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 6
+            },
+            "phase": "paid",
+            "steps": 7,
+            "variant": "V2"
+          }
+        ],
+        "frames": 39,
+        "last_gold": 285.0,
+        "last_turn": 56,
+        "seat": 1,
+        "seed": 100123,
+        "stop": "unit",
+        "waits": 41
+      },
+      {
+        "branch": "open",
+        "choices": [
+          {
+            "gold": 260.0,
+            "orders": [
+              {
+                "tech": "mining",
+                "type": "research"
+              },
+              {
+                "civic": "code_of_laws",
+                "type": "civic"
+              },
+              {
+                "city": 5,
+                "currency": "gold",
+                "formation": 0,
+                "type": "buy",
+                "unit": "settler"
+              },
+              {
+                "dedication": "free_inquiry",
+                "type": "choose_dedication"
+              },
+              {
+                "alliance": null,
+                "friendship": false,
+                "give_gold": 0.0,
+                "open_borders": false,
+                "peace": true,
+                "player": 0,
+                "request_gold": 0.0,
+                "type": "propose_deal"
+              },
+              {
+                "city": 5,
+                "item": {
+                  "unit": "scout"
+                },
+                "type": "produce"
+              },
+              {
+                "to": [
+                  3,
+                  10
+                ],
+                "type": "move_to",
+                "unit": 1048576
+              },
+              {
+                "to": [
+                  2,
+                  11
+                ],
+                "type": "move",
+                "unit": 7
+              },
+              {
+                "to": [
+                  2,
+                  12
+                ],
+                "type": "move",
+                "unit": 7
+              },
+              {
+                "to": [
+                  4,
+                  10
+                ],
+                "type": "move",
+                "unit": 4
+              },
+              {
+                "to": [
+                  5,
+                  9
+                ],
+                "type": "move",
+                "unit": 4
+              },
+              {
+                "type": "end_turn"
+              }
+            ],
+            "pairs": [
+              {
+                "additional_offers": [
+                  24,
+                  24,
+                  24
+                ],
+                "common": 2,
+                "selection_changes": [
+                  {
+                    "expanded": 40,
+                    "order": 2,
+                    "stock": 0
+                  }
+                ],
+                "split": [
+                  {
+                    "action": {
+                      "type": "end_turn"
+                    },
+                    "index": 0
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "index": 40
+                  }
+                ]
+              },
+              {
+                "additional_offers": [
+                  24,
+                  24,
+                  24
+                ],
+                "common": 2,
+                "selection_changes": [
+                  {
+                    "expanded": 40,
+                    "order": 2,
+                    "stock": 0
+                  }
+                ],
+                "split": [
+                  {
+                    "action": {
+                      "type": "end_turn"
+                    },
+                    "index": 0
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "index": 40
+                  }
+                ]
+              }
+            ],
+            "strategy": "recovery",
+            "trials": [
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "city": 5,
+                    "currency": "gold",
+                    "formation": 0,
+                    "type": "buy",
+                    "unit": "settler"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 1,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 2,
+                    "plan": 1,
+                    "status": "unoffered"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "city": 5,
+                    "currency": "gold",
+                    "formation": 0,
+                    "type": "buy",
+                    "unit": "settler"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 2,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 2,
+                    "plan": 1,
+                    "status": "unoffered"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 0,
+                    "plan": 2,
+                    "status": "prevented"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              },
+              {
+                "automatic": 0,
+                "bindings": 1,
+                "first_break": {
+                  "action": {
+                    "dedication": "free_inquiry",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 3,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 4,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 1,
+                "purchases": [
+                  {
+                    "order": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "payment": {
+                      "birth": 26,
+                      "city": 5,
+                      "currency": "gold",
+                      "debit": 160.0,
+                      "plot": null,
+                      "population": [
+                        4,
+                        3
+                      ],
+                      "price": 160.0
+                    },
+                    "refused": false,
+                    "selection": {
+                      "expansion": false,
+                      "index": 40,
+                      "offset": 2,
+                      "plan": 1,
+                      "prefix_len": 43,
+                      "synthetic": false
+                    },
+                    "step": 2
+                  }
+                ],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 2,
+                    "plan": 1,
+                    "status": "exact"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 1,
+                "first_break": {
+                  "action": {
+                    "dedication": "free_inquiry",
+                    "type": "choose_dedication"
+                  },
+                  "offset": 3,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 4,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 2,
+                "purchases": [
+                  {
+                    "order": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "payment": {
+                      "birth": 26,
+                      "city": 5,
+                      "currency": "gold",
+                      "debit": 160.0,
+                      "plot": null,
+                      "population": [
+                        4,
+                        3
+                      ],
+                      "price": 160.0
+                    },
+                    "refused": false,
+                    "selection": {
+                      "expansion": false,
+                      "index": 40,
+                      "offset": 2,
+                      "plan": 1,
+                      "prefix_len": 43,
+                      "synthetic": false
+                    },
+                    "step": 2
+                  }
+                ],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 2,
+                    "plan": 1,
+                    "status": "exact"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              }
+            ],
+            "turn": 51,
+            "view": "1715bc312ee9d5da99c9fe28bd9258f656df6189f51d8d8d11914dfda7e8a792"
+          }
+        ],
+        "closures": [
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 6
+            },
+            "phase": "stock",
+            "steps": 7,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 6
+            },
+            "phase": "stock",
+            "steps": 7,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 6
+            },
+            "phase": "stock",
+            "steps": 7,
+            "variant": "V2"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 6
+            },
+            "phase": "one",
+            "steps": 7,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 6
+            },
+            "phase": "one",
+            "steps": 7,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 6
+            },
+            "phase": "one",
+            "steps": 7,
+            "variant": "V2"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 8
+            },
+            "phase": "paid",
+            "steps": 9,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 8
+            },
+            "phase": "paid",
+            "steps": 9,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 0,
+              "projected": -1
+            },
+            "closing": "closing_player_changed",
+            "fields": [
+              "agenda_view"
+            ],
+            "first": {
+              "fields": [
+                "agenda_view"
+              ],
+              "side": "after",
+              "step": 8
+            },
+            "phase": "paid",
+            "steps": 9,
+            "variant": "V2"
+          }
+        ],
+        "frames": 34,
+        "last_gold": 260.0,
+        "last_turn": 51,
+        "seat": 1,
+        "seed": 100123,
+        "stop": "unit",
+        "waits": 36
+      },
+      {
+        "branch": "blocked",
+        "choices": [
+          {
+            "gold": 260.0,
+            "orders": [
+              {
+                "tech": "mining",
+                "type": "research"
+              },
+              {
+                "civic": "code_of_laws",
+                "type": "civic"
+              },
+              {
+                "belief": "fertility_rites",
+                "type": "choose_pantheon"
+              },
+              {
+                "city": 5,
+                "currency": "gold",
+                "formation": 0,
+                "type": "buy",
+                "unit": "settler"
+              },
+              {
+                "dedication": "exodus_of_the_evangelists",
+                "type": "choose_dedication"
+              },
+              {
+                "alliance": null,
+                "friendship": false,
+                "give_gold": 0.0,
+                "open_borders": false,
+                "peace": true,
+                "player": 1,
+                "request_gold": 0.0,
+                "type": "propose_deal"
+              },
+              {
+                "city": 5,
+                "item": {
+                  "unit": "scout"
+                },
+                "type": "produce"
+              },
+              {
+                "to": [
+                  4,
+                  9
+                ],
+                "type": "move_to",
+                "unit": 1048577
+              },
+              {
+                "to": [
+                  5,
+                  8
+                ],
+                "type": "move",
+                "unit": 1048576
+              },
+              {
+                "to": [
+                  3,
+                  9
+                ],
+                "type": "move",
+                "unit": 2
+              },
+              {
+                "type": "end_turn"
+              }
+            ],
+            "pairs": [
+              {
+                "additional_offers": [
+                  22,
+                  22,
+                  22
+                ],
+                "common": 3,
+                "selection_changes": [],
+                "split": null
+              },
+              {
+                "additional_offers": [
+                  22,
+                  22,
+                  22
+                ],
+                "common": 3,
+                "selection_changes": [],
+                "split": null
+              }
+            ],
+            "strategy": "recovery",
+            "trials": [
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "belief": "fertility_rites",
+                    "type": "choose_pantheon"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 1,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 3,
+                    "plan": 1,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "belief": "fertility_rites",
+                    "type": "choose_pantheon"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 2,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 3,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 1,
+                    "plan": 2,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "belief": "fertility_rites",
+                    "type": "choose_pantheon"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 1,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 3,
+                    "plan": 1,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "belief": "fertility_rites",
+                    "type": "choose_pantheon"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 2,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 3,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 1,
+                    "plan": 2,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              }
+            ],
+            "turn": 51,
+            "view": "65507f7c5412be091c131fae7a37d9b3cb974f9274729a2f04da5d0e3368cfa1"
+          }
+        ],
+        "closures": [
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "stock",
+            "steps": 3,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "stock",
+            "steps": 3,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "stock",
+            "steps": 3,
+            "variant": "V2"
+          },
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "one",
+            "steps": 3,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "one",
+            "steps": 3,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "one",
+            "steps": 3,
+            "variant": "V2"
+          },
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "paid",
+            "steps": 4,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "paid",
+            "steps": 4,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "paid",
+            "steps": 4,
+            "variant": "V2"
+          }
+        ],
+        "frames": 34,
+        "last_gold": 260.0,
+        "last_turn": 51,
+        "seat": 0,
+        "seed": 100139,
+        "stop": "unit",
+        "waits": 34
+      },
+      {
+        "branch": "open",
+        "choices": [
+          {
+            "gold": 275.0,
+            "orders": [
+              {
+                "tech": "mining",
+                "type": "research"
+              },
+              {
+                "civic": "code_of_laws",
+                "type": "civic"
+              },
+              {
+                "belief": "fertility_rites",
+                "type": "choose_pantheon"
+              },
+              {
+                "dedication": "exodus_of_the_evangelists",
+                "type": "choose_dedication"
+              },
+              {
+                "alliance": null,
+                "friendship": false,
+                "give_gold": 0.0,
+                "open_borders": false,
+                "peace": true,
+                "player": 1,
+                "request_gold": 0.0,
+                "type": "propose_deal"
+              },
+              {
+                "city": 5,
+                "item": {
+                  "unit": "scout"
+                },
+                "type": "produce"
+              },
+              {
+                "city": 5,
+                "cost": 25.0,
+                "pos": [
+                  6,
+                  7
+                ],
+                "type": "buy_plot"
+              },
+              {
+                "to": [
+                  2,
+                  9
+                ],
+                "type": "move",
+                "unit": 7
+              },
+              {
+                "to": [
+                  4,
+                  7
+                ],
+                "type": "move",
+                "unit": 2
+              },
+              {
+                "type": "end_turn"
+              }
+            ],
+            "pairs": [
+              {
+                "additional_offers": [
+                  21,
+                  21,
+                  21
+                ],
+                "common": 3,
+                "selection_changes": [],
+                "split": null
+              },
+              {
+                "additional_offers": [
+                  21,
+                  21,
+                  21
+                ],
+                "common": 3,
+                "selection_changes": [],
+                "split": null
+              }
+            ],
+            "strategy": "recovery",
+            "trials": [
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "belief": "fertility_rites",
+                    "type": "choose_pantheon"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 1,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        6,
+                        7
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 6,
+                    "plan": 1,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "belief": "fertility_rites",
+                    "type": "choose_pantheon"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 2,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        6,
+                        7
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 6,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        6,
+                        7
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 4,
+                    "plan": 2,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "belief": "fertility_rites",
+                    "type": "choose_pantheon"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 1,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        6,
+                        7
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 6,
+                    "plan": 1,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "belief": "fertility_rites",
+                    "type": "choose_pantheon"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 2,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        6,
+                        7
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 6,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 25.0,
+                      "pos": [
+                        6,
+                        7
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 4,
+                    "plan": 2,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              }
+            ],
+            "turn": 54,
+            "view": "e48ae9fb05ffa8e032dbd4da73e79a17154904f9848ec51b8555b20fd299393d"
+          },
+          {
+            "gold": 405.0,
+            "orders": [
+              {
+                "tech": "mining",
+                "type": "research"
+              },
+              {
+                "civic": "code_of_laws",
+                "type": "civic"
+              },
+              {
+                "belief": "fertility_rites",
+                "type": "choose_pantheon"
+              },
+              {
+                "city": 5,
+                "cost": 35.0,
+                "pos": [
+                  2,
+                  11
+                ],
+                "type": "buy_plot"
+              },
+              {
+                "dedication": "pen_brush_and_voice",
+                "type": "choose_dedication"
+              },
+              {
+                "choice": "B:melee",
+                "resolution": "military_advisory",
+                "type": "congress_vote",
+                "votes": 1
+              },
+              {
+                "choice": "A:0",
+                "resolution": "border_control_treaty",
+                "type": "congress_vote",
+                "votes": 1
+              },
+              {
+                "alliance": null,
+                "friendship": false,
+                "give_gold": 0.0,
+                "open_borders": false,
+                "peace": true,
+                "player": 1,
+                "request_gold": 0.0,
+                "type": "propose_deal"
+              },
+              {
+                "city": 5,
+                "item": {
+                  "unit": "scout"
+                },
+                "type": "produce"
+              },
+              {
+                "city": 5,
+                "currency": "gold",
+                "formation": 0,
+                "type": "buy",
+                "unit": "settler"
+              },
+              {
+                "to": [
+                  6,
+                  7
+                ],
+                "type": "move_to",
+                "unit": 1048577
+              },
+              {
+                "type": "end_turn"
+              }
+            ],
+            "pairs": [
+              {
+                "additional_offers": [
+                  22,
+                  22,
+                  22
+                ],
+                "common": 3,
+                "selection_changes": [],
+                "split": null
+              },
+              {
+                "additional_offers": [
+                  22,
+                  22,
+                  22
+                ],
+                "common": 3,
+                "selection_changes": [],
+                "split": null
+              }
+            ],
+            "strategy": "recovery",
+            "trials": [
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "belief": "fertility_rites",
+                    "type": "choose_pantheon"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 1,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 35.0,
+                      "pos": [
+                        2,
+                        11
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 3,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 9,
+                    "plan": 1,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "belief": "fertility_rites",
+                    "type": "choose_pantheon"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "stock",
+                "plans": 2,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 35.0,
+                      "pos": [
+                        2,
+                        11
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 3,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 9,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 35.0,
+                      "pos": [
+                        2,
+                        11
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 1,
+                    "plan": 2,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 7,
+                    "plan": 2,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "belief": "fertility_rites",
+                    "type": "choose_pantheon"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 1,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 35.0,
+                      "pos": [
+                        2,
+                        11
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 3,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 9,
+                    "plan": 1,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V0"
+              },
+              {
+                "automatic": 0,
+                "bindings": 0,
+                "first_break": {
+                  "action": {
+                    "belief": "fertility_rites",
+                    "type": "choose_pantheon"
+                  },
+                  "offset": 2,
+                  "plan": 1,
+                  "status": "unoffered"
+                },
+                "indexed": 3,
+                "moves": [],
+                "phase": "expanded",
+                "plans": 2,
+                "purchases": [],
+                "requests": [
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 35.0,
+                      "pos": [
+                        2,
+                        11
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 3,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 9,
+                    "plan": 1,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "cost": 35.0,
+                      "pos": [
+                        2,
+                        11
+                      ],
+                      "type": "buy_plot"
+                    },
+                    "offset": 1,
+                    "plan": 2,
+                    "status": "cancelled"
+                  },
+                  {
+                    "action": {
+                      "city": 5,
+                      "currency": "gold",
+                      "formation": 0,
+                      "type": "buy",
+                      "unit": "settler"
+                    },
+                    "offset": 7,
+                    "plan": 2,
+                    "status": "cancelled"
+                  }
+                ],
+                "synthetic": 1,
+                "variant": "V1"
+              }
+            ],
+            "turn": 80,
+            "view": "dcfad14b81bdf9a12474708e7ddb48a5995dfee8dfd523df8eaff8e41073cedb"
+          }
+        ],
+        "closures": [
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "stock",
+            "steps": 4,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "stock",
+            "steps": 4,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "stock",
+            "steps": 4,
+            "variant": "V2"
+          },
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "one",
+            "steps": 4,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "one",
+            "steps": 4,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "one",
+            "steps": 4,
+            "variant": "V2"
+          },
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "paid",
+            "steps": 5,
+            "variant": "V0"
+          },
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "paid",
+            "steps": 5,
+            "variant": "V1"
+          },
+          {
+            "agenda": {
+              "actual": 1,
+              "projected": 1
+            },
+            "closing": null,
+            "fields": [],
+            "first": null,
+            "phase": "paid",
+            "steps": 5,
+            "variant": "V2"
+          }
+        ],
+        "frames": 63,
+        "last_gold": 405.0,
+        "last_turn": 80,
+        "seat": 0,
+        "seed": 100139,
+        "stop": "unit",
+        "waits": 63
+      },
+      {
+        "branch": "blocked",
+        "seat": 1,
+        "seed": 100139,
+        "stop": "terrain"
+      },
+      {
+        "branch": "open",
+        "seat": 1,
+        "seed": 100139,
+        "stop": "terrain"
+      }
+    ],
+    "choices_sha256": "16ac2d97dd72af0afceed893dad4e47950be48dbdf65e945a5b42a28a137aa9f",
+    "closures": {
+      "automatic": 36,
+      "closing_player_changed": 18
+    },
+    "promotion": "HOLD",
+    "scope": "engineering",
+    "totals": {
+      "bindings": 2,
+      "buy": 4,
+      "extra_plans": 18,
+      "first_unit_histories": 6,
+      "frames": 256,
+      "newborn_steps": 0,
+      "request_histories": 6,
+      "turns": 36,
+      "waits": 260
+    }
+  },
+  "controls": {
+    "archive": "5e482ddc4b66f2a1a42eac22c8ea270e9fc5050d524335d713260b202518301a",
+    "clocks": 393,
+    "events": 479,
+    "historical_controls": 6,
+    "menu_pairs": 12,
+    "opening_records": 8,
+    "purchase_labels": 6,
+    "replay_pairs": 10,
+    "replay_selections": 30
+  },
+  "offline_python": 3530,
+  "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "promotion": "HOLD",
+  "protocol_sha256": "464fc3c1091f273471a8d0703ab9312f5373e7f38aad2bd95c8efb39edbb9e25",
+  "receipts_sha256": "fe8ee303e0c4b81505a47792ec87ce5173e1bb87a9fffab7a11eb26156f7a347",
+  "scope": "engineering",
+  "signed": {
+    "by_seed": {
+      "100123": 159,
+      "100139": 29
+    },
+    "checks_sha256": "bc4f4f96578a073cb47e438d1232bc4be1093ae5a62c8fe982182901a731c21d",
+    "ledger_sha256": "79afbb2aec6eb234a4e550bf9da7ce3b914dd1a7a825b9da7e0c8c5956fc32fe",
+    "python": 2957,
+    "revision": "baade1a4e343a0f8c23a3bf5caf325ab27ef9ada",
+    "rust": 67,
+    "seconds": 1200.344369083,
+    "starts": 188,
+    "targets": 48,
+    "tests": 3024
+  },
+  "source_patch_sha256": "3cebd70da1fdf55cbff333ba2a46be7a81fe089abbc28f6e4e6ab13bb2074cbe"
+}
