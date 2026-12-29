@@ -264,3 +264,36 @@ def test_first_earned_request_does_not_depend_on_execution():
     assert earned.first_requests([[unit, plot]]) == [0]
     assert earned.first_requests([[d.END]]) == []
     assert earned.first_requests([[plot], [d.END]]) == [0]
+
+
+def _wrap():
+    a = dict(projected=-1, actual=0)
+    def part(n):
+        import hashlib
+        val = {"0": n}
+        blob = compact(val)
+        return dict(present=True, value=val, bytes=len(blob), sha256=hashlib.sha256(blob).hexdigest())
+    return dict(view="c"*64, projected_sha256="d"*64, actual_sha256="e"*64,
+                fields=["agenda_view"], agenda_view=a,
+                differences={"agenda_view": {k: part(n) for k,n in a.items()}})
+
+
+@pytest.mark.parametrize("change", ["absent", "digest", "keys", "view", "amount", "equal"])
+def test_closing_mismatch_requires_matching_public_panels(change):
+    from scripts.av2 import earned
+    x = _wrap()
+    earned.check_panel(x, "c"*64, 0)
+    if change == "absent":
+        x["agenda_view"]["actual"] = None
+    elif change == "digest":
+        x["differences"]["agenda_view"]["actual"]["sha256"] = "0"*64
+    elif change == "keys":
+        x["fields"] = []
+    elif change == "view":
+        x["view"] = "b"*64
+    elif change == "equal":
+        x["projected_sha256"] = x["actual_sha256"]
+    else:
+        x["differences"]["agenda_view"]["actual"]["bytes"] += 1
+    with pytest.raises(ValueError):
+        earned.check_panel(x, "c"*64, 0)
