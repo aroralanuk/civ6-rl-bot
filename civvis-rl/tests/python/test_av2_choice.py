@@ -306,7 +306,7 @@ def _waiting():
     after = dict(before, turn=18, gold=85., game="5"*16, view="6"*64,
                  log=boundary.log_after(before["log"], log)[8:], length=36)
     return before, dict(state=after, history=compact(log).decode(),
-                        frame=planner(after, 85), trials=[], stop=None)
+                        frame=planner(after, 85), trials=[])
 
 
 @pytest.mark.parametrize("change", ["end", "prior", "log", "length", "seat", "view", "cash", "menu", "missing"])
@@ -334,3 +334,33 @@ def test_passive_frame_is_a_continuation_of_the_same_opening(change):
         row["frame"]["view" if change == "view" else "gold"] = "7"*64 if change == "view" else 86.
     with pytest.raises(ValueError):
         earned.advance(before, row, 0)
+
+
+def _searched():
+    before, row = _waiting()
+    return dict(origin=before, observations=[row], stop="no_end",
+                exception={"stock": [{"type":"keep_city","city":5}], "expanded": [{"type":"keep_city","city":5}]})
+
+
+@pytest.mark.parametrize("change", ["empty", "no_trial", "more", "fake_stop", "missing_stop", "unmatched"])
+def test_negative_search_preserves_earliest_request_and_stop(change):
+    from scripts.av2 import earned
+    x = _searched()
+    assert earned.search(x, x["origin"], 0)["choices"] == []
+    anchor = deepcopy(x["origin"])
+    row = x["observations"][0]
+    if change == "empty":
+        x["stop"] = "limit"
+        x["exception"] = None
+    elif change == "no_trial":
+        row["frame"]["requests"][0]["action"] = _settler()[0]["action"]
+    elif change == "more":
+        row["trials"].append({})
+    elif change == "fake_stop":
+        x["exception"] = dict(stock=[d.END], expanded=[d.END])
+    elif change == "missing_stop":
+        del x["exception"]
+    else:
+        x["origin"]["game"] = "7"*16
+    with pytest.raises(ValueError):
+        earned.search(x, anchor, 0)
