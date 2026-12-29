@@ -34,13 +34,14 @@ fn one_appended_offer_closes_the_scripted_gap() {
             let mut base = Offers::F.profile();
             base.menu = Arc::new(DominationMenu::default());
             let mut restored = base.clone();
-            restored.menu = Arc::new(Restore(DominationMenu::default()));
+            let profile = Arc::new(Restore::default());
+            restored.menu = profile.clone();
             let stock = start("M", base);
             let one = start("one", restored);
-            cases.push((seed, seat, stock, one));
+            cases.push((seed, seat, stock, one, profile));
         }
     }
-    for (seed, seat, mut stock, mut one) in cases {
+    for (seed, seat, mut stock, mut one, profile) in cases {
         let mut prefix = vec![];
         // The treatment chooses its own actions, without F or M labels.
         let result = discover_from_reset(&mut one.fork(), seat, &mut prefix);
@@ -56,6 +57,7 @@ fn one_appended_offer_closes_the_scripted_gap() {
         let mut trials = vec![];
         let mut choices = vec![];
         let mut earned = vec![];
+        let mut accord = vec![];
         if result["result"] == "deployed" {
             let w = &result["witness"];
             for branch in ["blocked", "open"] {
@@ -96,7 +98,29 @@ fn one_appended_offer_closes_the_scripted_gap() {
                 let balances = choice::balances(&original);
                 let mut runs = choice::paired(&original, &stock_status, &expanded, &one_status);
                 assert_eq!(runs.len(), 14);
-                let search = choice::search(&original, &expanded);
+                let (search, decisions) = choice::search(&original, &expanded, &profile);
+                assert_eq!(
+                    decisions.len(),
+                    search["observations"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .filter(|o| !o["trials"].as_array().unwrap().is_empty())
+                        .count()
+                );
+                for decision in &decisions {
+                    let trials = decision["trials"].as_array().unwrap();
+                    assert_eq!(trials.len(), 16);
+                    for (i, row) in trials.iter().enumerate() {
+                        assert_eq!(row["mask"], i / 2);
+                        assert_eq!(row["variant"], ["V0", "V1"][i % 2]);
+                        assert_eq!(
+                            row["proofs"].as_array().unwrap().len(),
+                            row["steps"].as_array().unwrap().len()
+                        );
+                    }
+                }
+                accord.push(json!({"branch":branch, "decisions":decisions}));
                 assert_eq!(search["origin"], runs[0]["steps"][0]["before"]);
                 assert!(search["observations"].as_array().unwrap().len() <= 80);
                 let (at, paid_status) = super::order_status(&mut expanded, &buy);
@@ -135,6 +159,7 @@ fn one_appended_offer_closes_the_scripted_gap() {
             for branch in ["blocked", "open"] {
                 trials.push(json!({"branch":branch, "setup":[], "trial":null}));
                 earned.push(json!({"branch":branch, "search":null, "audits":[]}));
+                accord.push(json!({"branch":branch, "decisions":[]}));
                 choices
                     .push(json!({"branch":branch, "trials":[], "reason":"terrain","balances":[]}));
             }
@@ -142,6 +167,11 @@ fn one_appended_offer_closes_the_scripted_gap() {
         assert_eq!(trials.len(), 2);
         assert_eq!(choices.len(), 2);
         assert_eq!(earned.len(), 2);
+        assert_eq!(accord.len(), 2);
+        eprintln!(
+            "av2_accord case {}",
+            json!({"seed":seed, "seat":seat, "branches":accord})
+        );
         eprintln!(
             "av2_earned case {}",
             json!({"seed":seed, "seat":seat, "branches":earned})
