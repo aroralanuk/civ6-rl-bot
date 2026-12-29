@@ -9,6 +9,7 @@ from . import boundary, choice, choice_turn, deployment as d
 from .causes import ROOT, compact, decode, require, same, uint
 from .choice_effects import PURCHASES
 from .screen_receipts import _replay_action
+from .turn_receipts import _AUTOPILOT
 
 
 HISTORICAL = ROOT / "results/action_v2/choice-deb5545/receipts.txt.gz"
@@ -132,7 +133,7 @@ def _board(state, seat):
     return d._state(choice._project(state, clock), clock)
 
 
-def _passive(before, row, seat):
+def _passive(before, row, seat, *, terminal=False):
     state = row["state"]
     _board(state, seat)
     orders = decode(row["history"])
@@ -140,19 +141,42 @@ def _passive(before, row, seat):
             and all(uint(actor) and actor < 3 and type(a.get("type")) is str for actor, a in orders)
             and state["length"] == before["length"] + len(orders)
             and boundary.log_after(before["log"], orders) == "fnv1a64:" + state["log"], "broken passive turn")
+    # These are pending, research-unset openings. The next learner choice is
+    # one round away. Only the normal turn-entry policies may precede it.
+    remaining = orders[1:]
+    if terminal:
+        require(not any(actor == seat for actor, _ in remaining), "extra teacher turn before terminal")
+        return
+    for actor in ((1, 2) if seat == 0 else (2, 0)):
+        if actor == 2 and (not remaining or remaining[0][0] != actor):
+            continue
+        end = next((i for i, (_, action) in enumerate(remaining) if action == d.END), None)
+        require(end is not None and all(pid == actor for pid, _ in remaining[:end+1]),
+                "missing or out-of-order opposing turn")
+        remaining = remaining[end+1:]
+    cursor = 0
+    for actor, action in remaining:
+        require(actor == seat and action in _AUTOPILOT[cursor:], "unexpected passive teacher action")
+        cursor = _AUTOPILOT.index(action) + 1
 
 
 def advance(before, row, seat):
     d._fields(row, "state history frame trials")
     _passive(before, row, seat)
     state, frame = row["state"], row["frame"]
-    require(state["current"] == seat and state["turn"] > before["turn"]
+    require(state["current"] == seat and state["turn"] == before["turn"] + 1
             and type(row["trials"]) is list, "passive turn did not advance")
     if state["turn"] <= 17:
         require(frame is None, "early projection")
         return []
     require(frame is not None and frame["view"] == state["view"], "missing or detached treasury view")
     return choice._check_frame(frame, state["gold"])
+
+
+def first_break(ledger):
+    """Expanded arrival stops the frame, while an unused conditional leaves it active."""
+    nonblocking = {"exact", "applied", "cancelled", "condition_false", "synthetic"}
+    return next((e for e in ledger if e["status"] not in nonblocking), None)
 
 
 def _turn(run, state, seat, phase, variant, orders):
@@ -209,14 +233,14 @@ def _turn(run, state, seat, phase, variant, orders):
     ledger = report["ledger"]
     return dict(phase=phase, variant=variant, plans=report["plans"], bindings=report["bindings"],
                 indexed=len(steps), automatic=len(auto), synthetic=report["synthetic"],
-                purchases=purchases, moves=moves, first_break=next((e for e in ledger if e["status"] != "exact"), None),
+                purchases=purchases, moves=moves, first_break=first_break(ledger),
                 requests=[e for e in ledger if e["action"]["type"] in PURCHASES])
 
 
 def _pair(stock, expanded):
     """Compare menus only while both teachers actually face the same history."""
     common = 0
-    extras = []
+    extras, selections = [], []
     paths = [t["steps"] + t["automatic"] for t in (stock, expanded)]
     for left, right in zip(*paths):
         require(same(left["before"], right["before"]), "unmatched common prefix")
@@ -225,14 +249,17 @@ def _pair(stock, expanded):
             require(same(a, b[:len(a)]) and all(x["type"] in PURCHASES for x in b[len(a):]),
                     "another offer changed")
             extras.append(len(b) - len(a))
+        index = [x.get("selection", {}).get("index") for x in (left, right)]
+        if index[0] != index[1]:
+            selections.append(dict(order=common, stock=index[0], expanded=index[1]))
         if not same([left["action"], left["refused"]], [right["action"], right["refused"]]):
-            return dict(common=common, additional_offers=extras,
+            return dict(common=common, additional_offers=extras, selection_changes=selections,
                         split=[dict(action=x["action"], index=x.get("selection", {}).get("index"))
                                for x in (left, right)])
         require(same(left["after"], right["after"]), "changed common effect")
         common += 1
     require(len(paths[0]) == len(paths[1]), "one-sided choice tail")
-    return dict(common=common, additional_offers=extras, split=None)
+    return dict(common=common, additional_offers=extras, selection_changes=selections, split=None)
 
 
 def _trials(row, orders, seat):
@@ -273,7 +300,7 @@ def search(raw, anchor, seat):
         d._fields(exception, "history state terminated truncated")
         require(len(rows) < 80 and same([exception["terminated"], exception["truncated"]], [True, False]),
                 "missing terminal")
-        _passive(before, exception, seat)
+        _passive(before, exception, seat, terminal=True)
     else:
         raise ValueError(f"unmatched search stopped at {stop}, preserve for diagnosis")
     return dict(stop=stop, waits=len(rows) + int(stop == "terminal"),
