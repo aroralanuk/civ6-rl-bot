@@ -5,6 +5,7 @@ use super::{
     config, discover_from_reset, order, Action, DominationMenu, Env, Fingerprint, MenuOutcome,
     MenuSource, Offers, Value,
 };
+use civvis::game::ActionFamilies;
 use civvis_env::plugin::{DecisionCtx, Profile};
 use serde_json::json;
 use std::sync::Arc;
@@ -272,8 +273,14 @@ impl MenuSource for Restore {
             // Fixed treatment for any one-city decision. No witness, actor,
             // true-state eligibility, or post-application result is an input.
             let view = ctx.view.expect("V1 requires the player's view");
-            let public =
-                view.legal_actions_within(ctx.seat, civvis::game::ActionFamilies::PURCHASES);
+            // Faith building purchases also appear in CIVVIS's empire
+            // block. Keep the original Warrior-only opening byte-identical.
+            let families = if view.turn <= 17 {
+                ActionFamilies::PURCHASES
+            } else {
+                ActionFamilies::PURCHASES | ActionFamilies::EMPIRE
+            };
+            let public = view.legal_actions_within(ctx.seat, families);
             for order in public {
                 // Keep the entire registered opening unchanged. Only the passive
                 // continuation reaches later turns in this test profile.
