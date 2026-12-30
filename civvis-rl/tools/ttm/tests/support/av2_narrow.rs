@@ -62,6 +62,7 @@ fn one_appended_offer_closes_the_scripted_gap() {
         let mut choices = vec![];
         let mut earned = vec![];
         let mut accord = vec![];
+        let mut continuation = vec![];
         if result["result"] == "deployed" {
             let w = &result["witness"];
             for branch in ["blocked", "open"] {
@@ -102,7 +103,10 @@ fn one_appended_offer_closes_the_scripted_gap() {
                 let balances = choice::balances(&original);
                 let mut runs = choice::paired(&original, &stock_status, &expanded, &one_status);
                 assert_eq!(runs.len(), 14);
-                let (search, decisions) = choice::search(&original, &expanded, &profile);
+                let (search, decisions, mut observed) =
+                    choice::search(&original, &expanded, &profile);
+                observed["branch"] = json!(branch);
+                continuation.push(observed);
                 assert_eq!(
                     decisions.len(),
                     search["observations"]
@@ -164,6 +168,7 @@ fn one_appended_offer_closes_the_scripted_gap() {
                 trials.push(json!({"branch":branch, "setup":[], "trial":null}));
                 earned.push(json!({"branch":branch, "search":null, "audits":[]}));
                 accord.push(json!({"branch":branch, "decisions":[]}));
+                continuation.push(json!({"branch":branch,"observations":[],"trials":[]}));
                 choices
                     .push(json!({"branch":branch, "trials":[], "reason":"terrain","balances":[]}));
             }
@@ -172,6 +177,11 @@ fn one_appended_offer_closes_the_scripted_gap() {
         assert_eq!(choices.len(), 2);
         assert_eq!(earned.len(), 2);
         assert_eq!(accord.len(), 2);
+        assert_eq!(continuation.len(), 2);
+        eprintln!(
+            "av2_continuation case {}",
+            json!({"seed":seed,"seat":seat,"branches":continuation})
+        );
         eprintln!(
             "av2_accord case {}",
             json!({"seed":seed, "seat":seat, "branches":accord})

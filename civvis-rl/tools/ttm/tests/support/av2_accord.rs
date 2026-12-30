@@ -49,6 +49,49 @@ pub(super) fn compare(
     json!({"turn":origin["turn"],"trials":trials})
 }
 
+// Independent reruns of mask three on the two seat-one openings only.
+pub(super) fn continuation(
+    source: &Env,
+    pending: &Status,
+    profile: &Restore,
+    controls: &Value,
+) -> Vec<Value> {
+    let origin = state(source.game(), 1);
+    let mut rows = vec![];
+    for extra in 0..=1 {
+        let control = &controls["trials"][6 + extra];
+        let mut trial = profile.with_mask(3, || {
+            run(
+                source,
+                pending,
+                control["variant"].as_str().unwrap(),
+                Settings::observed(extra as u8),
+                Study::Continuation,
+            )
+        });
+        trial["phase"] = json!("expanded");
+        assert_eq!(initial(&trial), initial(control));
+        let prefix = control["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|s| s["refused"] == true);
+        if let Some(idx) = prefix {
+            for field in ["steps", "payments", "proofs"] {
+                assert_eq!(
+                    &trial[field].as_array().unwrap()[..=idx],
+                    &control[field].as_array().unwrap()[..=idx]
+                );
+            }
+        } else {
+            assert_eq!(control, &trial);
+        }
+        rows.push(trial);
+    }
+    assert_eq!(state(source.game(), 1), origin);
+    rows
+}
+
 pub(super) struct Audit<'a> {
     cfg: &'a EnvConfig,
     turn: TurnState,

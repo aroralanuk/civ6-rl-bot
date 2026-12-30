@@ -19,7 +19,7 @@ mod payments;
 #[path = "av2_player_diff.rs"]
 mod player_diff;
 
-pub(super) fn search(stock: &Env, expanded: &Env, profile: &Restore) -> (Value, Vec<Value>) {
+pub(super) fn search(stock: &Env, expanded: &Env, profile: &Restore) -> (Value, Vec<Value>, Value) {
     earned::search(stock, expanded, profile)
 }
 
@@ -130,6 +130,7 @@ enum Study {
     Choice,
     Earned,
     Accord(u8),
+    Continuation,
 }
 
 fn run(source: &Env, pending: &Status, variant: &str, settings: Settings, study: Study) -> Value {
@@ -139,6 +140,7 @@ fn run(source: &Env, pending: &Status, variant: &str, settings: Settings, study:
     let turn = env.game().turn;
     let historical = study == Study::Choice;
     let mut panels = match study {
+        Study::Continuation => Some(accord::Audit::new(source, 3)),
         Study::Accord(mask) => Some(accord::Audit::new(source, mask)),
         _ => None,
     };
@@ -146,6 +148,9 @@ fn run(source: &Env, pending: &Status, variant: &str, settings: Settings, study:
         (historical && variant.starts_with('V')).then(|| player_diff::Audit::new(source, seat));
     let mut charges = vec![];
     let mut teacher = Teacher::new(seat, true, settings).unwrap();
+    if study == Study::Continuation {
+        teacher = teacher.continuation_fixture(&env, &status).unwrap();
+    }
     let mut menu = env.candidates().to_vec();
     let mut steps = vec![];
     let mut automatic = vec![];
