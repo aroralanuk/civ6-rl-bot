@@ -24,6 +24,8 @@ use super::protocol::*;
 use super::runner::{Inputs, Plan, TraceSink};
 use super::{Handler, Result};
 
+mod continuation;
+
 pub const HANDLER: Handler = Handler::Ready(plans);
 pub const MAX_MOVES: usize = 16;
 pub const MAX_CAPTURES: u64 = 64;
@@ -256,6 +258,7 @@ pub struct Teacher {
     pub memory: Memory,
     pub coverage: Coverage,
     watchdog: Duration,
+    continuation: Option<String>,
 }
 
 fn ai(fog: bool) -> AdvancedAi {
@@ -282,6 +285,7 @@ impl Teacher {
             memory: Memory::default(),
             coverage: Coverage::default(),
             watchdog: Duration::from_secs(60),
+            continuation: None,
         })
     }
 
@@ -368,10 +372,16 @@ impl Teacher {
         if self.settings.fresh_per_turn {
             self.checkpoint = ai(self.fog);
         }
+        let continuation = match self.continuation.take() {
+            Some(origin) if first.digest() == origin => Some(continuation::Trial::default()),
+            Some(_) => return Err("moved continuation origin".into()),
+            None => None,
+        };
         self.memory.refresh(first);
         self.coverage.turns += 1;
         let mut run = Turn {
             teacher: self,
+            continuation,
             table,
             probe,
             granted: false,
@@ -569,6 +579,7 @@ fn native_proposal(board: &Game, seat: usize, ai: &mut AdvancedAi, mode: Mode) -
 struct Turn<'a, T> {
     teacher: &'a mut Teacher,
     table: &'a mut T,
+    continuation: Option<continuation::Trial>,
     probe: Option<&'a mut RefreshProbe>,
     granted: bool,
     report: Report,
@@ -712,6 +723,9 @@ impl<T: Table> Turn<'_, T> {
             expansion,
         };
         let feedback = self.table.step(&choice)?;
+        if let Some(trial) = &mut self.continuation {
+            trial.observe(&before, &action, &feedback);
+        }
         self.report.attempts.push(Attempt {
             selection: choice,
             action: action.clone(),
@@ -919,6 +933,7 @@ impl<T: Table> Turn<'_, T> {
         let mut projection = initial.game().clone();
         let mut ids = Bindings::new(initial);
         let mut reserve_only = None;
+        let mut resume: Option<(usize, continuation::Birth)> = None;
         let mut broken = frame.requests.is_empty();
         let mut last_actual = None;
         let mut verified_close = false;
@@ -975,6 +990,14 @@ impl<T: Table> Turn<'_, T> {
                     continue;
                 }
             };
+            if let Some((refused, birth)) = resume {
+                if r.target.is_some() || !birth.permits(offset - refused, &action, self.offer()) {
+                    self.report.cancelled += 1;
+                    self.report.record(offset, &r.action, "cancelled");
+                    broken = true;
+                    continue;
+                }
+            }
             // Give V another ordinary plan before closing the turn if
             // production has just opened. Keep verified intervening orders.
             // Neither the planner nor this check can see past the offered K.
@@ -986,7 +1009,7 @@ impl<T: Table> Turn<'_, T> {
                 broken = true;
                 continue;
             }
-            let result = self.execute(&action, offset, reserve_only.is_some())?;
+            let result = self.execute(&action, offset, reserve_only.is_some(), resume.is_some())?;
             let mut reason = result.reason;
             if let Some(after) = result.after {
                 // Verify against the plan only AFTER the real order. The two
@@ -1081,12 +1104,23 @@ impl<T: Table> Turn<'_, T> {
             } else {
                 broken = true;
             }
-            if broken && reason != "prevented" {
+            // The refusal stays in coverage and in the mask. No speculative
+            // apply of the failed deal. A released prefix can never commit.
+            if reason == "refused" && r.target.is_none() && reserve_only.is_none() && self.active()
+            {
+                if let (Some(trial), Some(offer)) = (&mut self.continuation, self.table.offer()) {
+                    if let Some(birth) = trial.refused(&before, &action, offer) {
+                        resume = Some((offset, birth));
+                        broken = false;
+                    }
+                }
+            }
+            if (broken || reason == "refused") && reason != "prevented" {
                 self.failed.push((before.digest(), action));
             }
             self.report.record(offset, &r.action, reason);
         }
-        let complete = !broken && !frame.overflow && reserve_only.is_none();
+        let complete = !broken && !frame.overflow && reserve_only.is_none() && resume.is_none();
         let mut commit = complete && !ids.remapped();
         if commit && !verified_close {
             // A short frame can complete before the synthetic EndTurn.
@@ -1114,7 +1148,13 @@ impl<T: Table> Turn<'_, T> {
         Ok((complete, commit))
     }
 
-    fn execute(&mut self, action: &Action, offset: usize, reserve: bool) -> Result<Execution> {
+    fn execute(
+        &mut self,
+        action: &Action,
+        offset: usize,
+        reserve: bool,
+        single_step: bool,
+    ) -> Result<Execution> {
         if self.blocked(action) {
             self.report.prevented += 1;
             return Ok(Execution::stop("prevented"));
@@ -1167,7 +1207,7 @@ impl<T: Table> Turn<'_, T> {
         };
         let mut moved = false;
         let mut reason = "unoffered";
-        for _ in 0..MAX_MOVES {
+        for _ in 0..if single_step { 1 } else { MAX_MOVES } {
             if !self.active() {
                 break;
             }
