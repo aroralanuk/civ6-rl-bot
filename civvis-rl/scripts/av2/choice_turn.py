@@ -81,7 +81,7 @@ def _unchanged(report, steps):
     require(idle <= report["unchanged"] <= checked - changed, "inconsistent unchanged frames")
 
 
-def _validate(report, steps, seat, turn, variant):
+def _validate(report, steps, seat, turn, variant, after_peace):
     require(uint(seat) and seat < 2 and uint(turn) and 0 < turn < 2**32
             and variant in ("L", "R0", "R1", "R2", "V0", "V1", "V2"), "invalid teacher setting")
     mode, extra = variant[0], 0 if variant == "L" else int(variant[1])
@@ -112,7 +112,11 @@ def _validate(report, steps, seat, turn, variant):
     coverage = dict(requested=Counter(), covered=Counter(), produce=Counter(),
                     move_to_progress=0, capture_fallbacks=0)
     turn_receipts._captures(events, 0, len(events), report, settings)
-    turn_receipts._turn(report, events, menus, settings, coverage)
+    if after_peace is not None:
+        require(seat == 1 and turn in (51, 56) and variant in ("V0", "V1")
+                and type(after_peace) is tuple and len(after_peace) == 2 and all(map(uint, after_peace)),
+                "wrong engineering refusal cut")
+    turn_receipts._turn(report, events, menus, settings, coverage, after_peace=after_peace)
     if mode != "L":
         _unchanged(report, steps)
 
@@ -134,9 +138,9 @@ def _validate(report, steps, seat, turn, variant):
             require(direct not in first["menu"], "expanded an offered MoveTo")
 
 
-def validate(report, steps, *, seat, turn, variant) -> None:
+def validate(report, steps, *, seat, turn, variant, after_peace=None) -> None:
     """Validate an untimed executor::Report and ordered indexed submissions, or raise ValueError."""
     try:
-        _validate(report, steps, seat, turn, variant)
+        _validate(report, steps, seat, turn, variant, after_peace)
     except (KeyError, TypeError, IndexError, AttributeError, OverflowError) as exc:
         raise ValueError(f"malformed choice turn ({exc})") from exc

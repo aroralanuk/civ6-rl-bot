@@ -144,3 +144,30 @@ def test_authenticate_the_preceding_controls_before_decode(tmp_path, monkeypatch
     monkeypatch.setattr(c, "CONTROLS", path)
     with pytest.raises(ValueError, match="changed Accord"):
         c.controls()
+
+
+def predictions():
+    return [dict(turn=t, variant=v,
+                 recheck=dict(purchases=[dict(refused=False, payment=dict(birth=uid))]),
+                 comparison=dict(available=hit, scout_queued=hit, arrived=hit,
+                                 objective=[3, 10], birth=uid, plan=plan))
+            for t, uid, plan in ((56, 27, 2), (51, 26, 1))
+            for v in ("V0", "V1") for hit in [t == 51 or v == "V1"]]
+
+
+@pytest.mark.parametrize("index,field,value", [
+    (1, "available", False), (1, "plan", 1), (2, "scout_queued", False),
+    (0, "available", True), (2, "birth", 27), (3, "objective", [3, 11]), (3, "arrived", False),
+])
+def test_forecast_scored_on_each_assignment(index, field, value):
+    pairs = predictions()
+    assert c._forecast(pairs)["passed"]
+    pairs[index]["comparison"][field] = value
+    score = c._forecast(pairs)
+    assert not score["passed"] and score["by_assignment"].index(False) == index
+
+
+def test_a_second_payment_would_miss_the_prediction():
+    pairs = predictions()
+    pairs[2]["recheck"]["purchases"] *= 2
+    assert not c._forecast(pairs)["passed"]

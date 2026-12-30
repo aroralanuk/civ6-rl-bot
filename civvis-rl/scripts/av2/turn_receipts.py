@@ -419,7 +419,10 @@ def _production_refresh(entry, events, menus, pos, born, plans, settings):
                     and a not in refused for a in menu), "missing open production choice")
 
 
-def _turn(r, events, menus, settings, coverage):
+def _turn(r, events, menus, settings, coverage, *, after_peace=None):
+    # Only the two historical engineering cuts opt in. Refusals remain
+    # failed frames, including for the checkpoint and movement counters.
+    released = None
     mode = settings["mode"]
     legacy = mode == "L"
     plans = r["plans"]
@@ -476,12 +479,30 @@ def _turn(r, events, menus, settings, coverage):
         else:
             if status not in ("exact", "condition_false"):
                 failed.add(plan)
+            if released is not None and plan == released[0]:
+                distance = offset - released[1]
+                if distance > 2:
+                    broken = True
+                elif distance == 1:
+                    require(same(action, dict(type="produce", city=5, item={"unit": "scout"})),
+                            "wrong production after peace refusal")
+                else:
+                    require(kind == "move_to" and same(action["to"], [3, 10]) and
+                            (not group or len(group) == 1 and group[0]["status"].startswith("expansion_")
+                             and same(group[0]["action"]["to"], action["to"])), "wrong post-queue route")
             require((not broken or status in ("advanced", "cancelled"))
-                    and (status != "cancelled" or broken or reserve)
+                    and (status != "cancelled" or broken or reserve or
+                         released is not None and plan == released[0])
                     and (status not in ("condition_false", "invalid_target") or mode == "V")
                     and (status != "reversal" or kind in ("move", "move_to")),
                     "invalid cancellation or conditional suffix")
-            if status in ("unit_changed", "roster_changed") and mode == "V" and kind in (
+            if (plan, offset) == after_peace:
+                require(mode == "V" and status == "refused" and not reserve
+                        and same(action, dict(type="propose_deal", player=0, give_gold=0.0,
+                            request_gold=0.0, open_borders=False, friendship=False, peace=True, alliance=None)),
+                        "continuation without the refused bilateral offer")
+                released = after_peace
+            elif status in ("unit_changed", "roster_changed") and mode == "V" and kind in (
                     "attack", "ranged", "city_strike"):
                 reserve = True  # A surviving target can release a conditional backup.
             elif status not in ("exact", "condition_false"):
@@ -511,6 +532,7 @@ def _turn(r, events, menus, settings, coverage):
         if status in (("applied", "arrival") if legacy else ("exact", "automatic_change")):
             coverage["covered"][kind] += 1
 
+    require(released == after_peace, "missing refusal in continuation")
     require(pos == len(events) and same(r["movements"], movements), "unmatched attempts or movement history")
     counts.update(original_requests=requests[1], replan_requests=sum(requests.values())-requests[1],
                   replan_decisions=sum(steps.values())-steps[1], recovered=len(recovered),
