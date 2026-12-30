@@ -1,0 +1,5 @@
+seed,seat,branch,turn,variant,common_indexed,available,refusal_step,plan,offset,birth,origin,objective,scout_index,move_index_before,scout_status,scout_step,scout_queued,post_scout_menu,move_index_after,move_status,move_step,arrived,later_moves,forecast_met
+100123,1,blocked,56,V0,4,False,,,,,,,,,,,False,False,,,,False,[],True
+100123,1,blocked,56,V1,5,True,4,2,1,27,"[4,10]","[3,10]",20,14,exact,5,True,True,14,step_changed,6,True,[],True
+100123,1,open,51,V0,5,True,4,1,4,26,"[4,10]","[3,10]",20,14,exact,5,True,True,14,arrival,6,True,[],True
+100123,1,open,51,V1,5,True,4,1,4,26,"[4,10]","[3,10]",20,14,exact,5,True,True,14,arrival,6,True,[],True
