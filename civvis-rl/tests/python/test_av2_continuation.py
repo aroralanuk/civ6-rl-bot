@@ -171,3 +171,28 @@ def test_a_second_payment_would_miss_the_prediction():
     pairs = predictions()
     pairs[2]["recheck"]["purchases"] *= 2
     assert not c._forecast(pairs)["passed"]
+
+
+def test_refusal_remains_the_interruption_only_when_released():
+    report, _ = resumed()
+    entries = report["ledger"]
+    assert c._stop(entries, 1, None) == entries[0]
+    assert c._stop(entries, 1, (1, 0)) == entries[2]
+    assert c.earned.first_break(entries) == entries[0]
+
+
+@pytest.mark.parametrize("at,status", [(1, "cancelled"), (1, "sighting"),
+                                       (2, "cancelled"), (2, "step_changed")])
+def test_stop_retains_a_guard_cancellation_or_later_interruption(at, status):
+    report, _ = resumed()
+    entries = report["ledger"]
+    entries[at]["status"] = status
+    for later in entries[at+1:-1]:
+        later["status"] = "cancelled"
+    assert c._stop(entries, 1, (1, 0)) == entries[at]
+
+
+def test_another_plan_does_not_inherit_the_recheck():
+    report, _ = resumed()
+    later = [entry(2, 0, DEAL, "prevented"), entry(2, 1, SCOUT, "cancelled")]
+    assert c._stop(report["ledger"] + later, 2, (1, 0)) == later[0]

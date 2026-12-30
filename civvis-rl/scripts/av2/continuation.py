@@ -48,6 +48,17 @@ def timing(key, observations, search):
     return result
 
 
+def _stop(ledger, plan, cut):
+    """Distinguish the first interruption from where a plan stopped executing."""
+    entries = [e for e in ledger if e["plan"] == plan]
+    if cut is None or plan != cut[0]:
+        return earned.first_break(entries)
+    # A missing permissible offer is recorded as cancelled at the guard.
+    # Preserve that boundary even though a cancelled tail usually has no effect.
+    return next((e for e in entries if e["offset"] > cut[1]
+                 and e["status"] not in ("exact", "condition_false", "synthetic")), None)
+
+
 def _trial(control, trial, key, row, public):
     """The authenticated control, never the treatment, fixes the permitted cut."""
     seat, variant = key["seat"], key["variant"]
@@ -66,8 +77,7 @@ def _trial(control, trial, key, row, public):
                          prevented=r["prevented"], cancelled=r["cancelled"],
                          forgotten_moves=r["forgotten_moves"], ledger=r["ledger"],
                          refused=sum(s["refused"] for s in run["steps"]),
-                         stops=[earned.first_break(e for e in r["ledger"] if e["plan"] == p)
-                                for p in range(1, r["plans"] + 1)])
+                         stops=[_stop(r["ledger"], p, cut) for p in range(1, r["plans"] + 1)])
     out["comparison"] = settler_steps.analyze(control, trial)
     return out
 
