@@ -1,0 +1,9 @@
+seed,seat,branch,turn,variant,mask,stage,used_in_decision,view,failure,field,id,expected,observed,visible_before,visible_after
+100123,1,blocked,56,V1,3,immediate,True,f66f0f7579663049c99c308ec4b188d8af339b4cd83b0b262d5c26e45c243431,roster_changed,units.present,2,"{""kind"":""warrior"",""owner"":0,""pos"":[7,10]}",,"[2,4,7,27]","[4,7,27]"
+100123,1,blocked,56,V1,3,pending,False,f66f0f7579663049c99c308ec4b188d8af339b4cd83b0b262d5c26e45c243431,roster_changed,units.present,2,"{""kind"":""warrior"",""owner"":0,""pos"":[7,10]}",,"[2,4,7,27]","[4,7,27]"
+100123,1,open,51,V0,3,immediate,True,23081fba146dcff8a91856137af62c6da3cb812487581beb0b1a4834e0808233,,,,,,"[2,4,7,26]","[2,4,7,26]"
+100123,1,open,51,V0,3,pending,True,23081fba146dcff8a91856137af62c6da3cb812487581beb0b1a4834e0808233,,,,,,"[2,4,7,26]","[2,4,7,26]"
+100123,1,open,51,V1,3,immediate,True,23081fba146dcff8a91856137af62c6da3cb812487581beb0b1a4834e0808233,,,,,,"[2,4,7,26]","[2,4,7,26]"
+100123,1,open,51,V1,3,pending,True,23081fba146dcff8a91856137af62c6da3cb812487581beb0b1a4834e0808233,,,,,,"[2,4,7,26]","[2,4,7,26]"
+100139,0,blocked,51,V1,7,immediate,True,de47745534466716ad948438ded3768a05eda79abb11198e1bdf6222abf1a90e,,,,,,"[2,4,27,28]","[2,4,27,28]"
+100139,0,blocked,51,V1,7,pending,True,de47745534466716ad948438ded3768a05eda79abb11198e1bdf6222abf1a90e,,,,,,"[2,4,27,28]","[2,4,27,28]"
