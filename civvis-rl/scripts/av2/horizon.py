@@ -3,7 +3,7 @@ from hashlib import sha256
 import gzip
 from itertools import zip_longest
 
-from . import deployment as d, founding, interventions as iv, refresh_controls, turn_receipts
+from . import deployment as d, founding, interventions as iv, refresh_controls, strike, turn_receipts
 from .causes import ROOT, decode, require, same, uint
 
 TAG = "av2_horizon case "
@@ -62,7 +62,9 @@ def _wrap(w, step, previous):
                 and turn_receipts._stamp(state["stamp"]), "invalid first wrap")
         if name in stamps:
             require(same(state["stamp"], stamps[name]), "wrong replay endpoint")
-        coords = [founding._pos(pos) for pos in state["sites"]]
+        require(type(state["sites"]) is list and all(map(strike.position, state["sites"])),
+                "invalid axial coordinates")
+        coords = list(map(tuple, state["sites"]))
         require(coords == sorted(set(coords)) and len(coords) <= state["strikes"], "invalid meteor sites")
     before, actual, normalized, meteor = (w[k] for k in ("before", "actual", "normalized", "meteor"))
     require(same(actual, w["replay"]) and same(before["stamp"], previous["at_three"][0])
@@ -85,7 +87,9 @@ def _wrap(w, step, previous):
 
 def _prediction(seed, seat, score):
     if seed == 100123:
-        return (score["native"] == score["cleared"] == score["model"] == score["projected"] == 5 + seat
+        location, name = [([14, 7], "antiquity_site"), ([4, 8], "aluminum")][seat]
+        return ([(r["pos"], r["name"]) for r in score["resources"]] == [(location, name)]
+                and score["native"] == score["cleared"] == score["model"] == score["projected"] == 5 + seat
                 and score["correction"] == score["remaining"] == 0 and not score["isolated"])
     coal, alternative = [([3, 9], [2, 9]), ([19, 7], [20, 7])][seat]
     return (score["forecast"] and score["isolated"] == [coal]

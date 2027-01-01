@@ -41,3 +41,28 @@ class Match(TestCase):
         for text in ("", "    gate\n    gate\n"):
             with self.assertRaises(ValueError):
                 guard.replace(text, "    gate", "    replacement")
+
+
+class Completion(TestCase):
+    def test_direct_controls_require_a_closed_dispatch(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root / "attempt-01"
+            folder.mkdir()
+            (folder / "coordinator-audit.json").write_text("{}")
+            with self.assertRaises(ValueError):
+                guard.confirm(root)
+            for name in guard.DISPATCH_FILES:
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(b"" if name.endswith(".stderr") else b"result")
+            guard.seal(root)
+            guard.confirm(root)
+            with self.assertRaises(FileExistsError):
+                guard.seal(root)
+            (folder / "resume.stderr").write_text("unexpected start")
+            with self.assertRaises(ValueError):
+                guard.confirm(root)
