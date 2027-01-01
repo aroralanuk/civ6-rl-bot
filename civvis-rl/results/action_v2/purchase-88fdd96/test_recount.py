@@ -225,6 +225,41 @@ class RecountTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 recount(bad)
 
+    def test_missing_replan_with_synthetic_close(self):
+        cases = deepcopy(self.cases)
+        for arm in ("scout", "full"):
+            trial = deepcopy(cases[0]["trials"][0][arm])
+            trial["variant"] = "V1"
+            cases[0]["trials"][1][arm] = trial
+        with self.assertRaisesRegex(ValueError, "replan"):
+            recount(encode(cases))
+
+    def test_released_scout_requires_empty_queue(self):
+        cases = deepcopy(self.cases)
+        for arm in ("scout", "full"):
+            cases[0]["trials"][0][arm]["proofs"][4]["effect"]["before"] = {"unit": "builder"}
+        with self.assertRaisesRegex(ValueError, "empty queue"):
+            recount(encode(cases))
+
+    def test_later_move_has_its_own_history_and_rollback(self):
+        for field, replacement in [("movements", []), ("forgotten_moves", 0), ("bindings", 0)]:
+            with self.subTest(field=field):
+                cases = deepcopy(self.cases)
+                trial = fork(self.controls[5], "scout", later=True)
+                trial["report"][field] = replacement
+                cases[0]["trials"][5]["scout"] = trial
+                with self.assertRaises(ValueError):
+                    recount(encode(cases))
+
+    def test_paid_birth_can_precede_binding(self):
+        cases = deepcopy(self.cases)
+        trial = fork(self.controls[4], "full", "sighting")
+        cases[0]["trials"][4]["full"] = trial
+        self.assertEqual(recount(encode(cases))[14]["birth"], 42)
+        trial["report"]["bindings"] = 1
+        with self.assertRaises(ValueError):
+            recount(encode(cases))
+
     def test_tampering(self):
         for index, path, value in [
             (0, "mask", 7), (0, "phase", "stock"), (0, "variant", "V1"),
@@ -239,7 +274,7 @@ class RecountTest(unittest.TestCase):
             (0, "proofs.5.base", 0), (0, "payments.4", {}), (0, "payments.5.price", 11),
             (0, "payments.5.plot.owner_city.1", 6), (0, "payments.5.plot.owned_tiles.0", True),
             (0, "payments.5.birth", 7), (0, "steps.5.after.gold", 276.5),
-            (4, "payments.5.birth", 2), (4, "steps.5.after.units.1.owner", 1),
+            (4, "report.bindings", 0), (4, "payments.5.birth", 2), (4, "steps.5.after.units.1.owner", 1),
             (4, "steps.5.after.units.1.kind", "scout"), (4, "payments.5.currency", "faith"),
         ]:
             with self.subTest(path=path):

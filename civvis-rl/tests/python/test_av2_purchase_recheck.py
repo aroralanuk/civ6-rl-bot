@@ -134,3 +134,13 @@ def test_score_each_prediction_including_unavailable_and_later(i, key, value):
     assert all(p._forecast(rows).values())
     rows[i][key] = value
     assert not all(p._forecast(rows).values())
+
+
+@pytest.mark.parametrize("index", [0, 1, 2])
+def test_later_payments_falsify_each_applicable_prediction(index):
+    from scripts.av2 import purchase_recheck as p
+    rows = _rows()
+    rows[index]["later_paid"] = 1
+    forecast = p._forecast(rows)
+    assert forecast["unpaid_controls"] is (rows[index]["arm"] == "full")
+    assert not forecast["no_later_payment"]

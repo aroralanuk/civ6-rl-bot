@@ -152,11 +152,12 @@ def test_absent_purchase_and_missing_menu_after_automatic_close(order, decoy, st
     assert not result["paid"]
 
 
-def test_reselecting_the_current_queue_head_is_not_a_recovery():
-    treated = trial(PLOT, "no_effect")
-    treated["proofs"][4]["effect"]["before"] = SCOUT["item"]
-    result = analyze(trial(), treated)
-    assert result["scout_step"] == 4 and not result["scout_queued"] and not result["paid"]
+@pytest.mark.parametrize("before", [SCOUT["item"], {"unit": "builder"}])
+def test_release_requires_an_empty_queue(before):
+    treated = trial(PLOT, "exact")
+    treated["proofs"][4]["effect"]["before"] = before
+    with pytest.raises(ValueError, match="empty queue"):
+        analyze(trial(), treated)
 
 
 @pytest.mark.parametrize("scout,step,index", [("cancelled", 4, 3), ("exact", 5, 2)])
