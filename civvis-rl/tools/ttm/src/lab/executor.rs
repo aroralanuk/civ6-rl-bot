@@ -1683,6 +1683,7 @@ fn play_menu(
     let origin = reset_origin(&reset)?;
     check_initial_position(initial, origin, key.seat)?;
     let mut audit = Audit::new(key, d, sink, origin, &cfg);
+    audit.founding = horizon::Founding::requested(key, d);
     audit.observe(None, &reset)?;
     drop(reset);
     while status.seat == Some(key.seat) && !status.terminated && !status.truncated {
@@ -2130,7 +2131,7 @@ impl<'a> Audit<'a> {
         judge.observe(g, &g.log.iter().cloned().collect::<Vec<_>>());
         Self {
             key,
-            founding: horizon::Founding::requested(key, design),
+            founding: None,
             arm: &design.executor,
             design,
             sink,
