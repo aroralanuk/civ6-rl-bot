@@ -486,6 +486,10 @@ def _turn(r, events, menus, settings, coverage, *, after_peace=None):
                 elif distance == 1:
                     require(same(action, dict(type="produce", city=5, item={"unit": "scout"})),
                             "wrong production after peace refusal")
+                elif events[0]["seat"] == 0 and r["turn"] in (57, 58):
+                    expected = (dict(type="buy_plot", city=5, pos=[18, 4], cost=25.) if r["turn"] == 57
+                                else dict(type="buy", city=5, unit="builder", formation=0, currency="gold"))
+                    require(released == (1, 3) and same(action, expected), "wrong post-queue purchase")
                 else:
                     destination = [3, 10] if events[0]["seat"] else [4, 9]
                     require(kind == "move_to" and same(action["to"], destination) and
