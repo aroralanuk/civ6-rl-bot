@@ -148,3 +148,27 @@ def test_control_must_include_simulator_opponent_batches(cases):
     events.remove(next(e for e in events if e["arm"] == "V" and e["source"] == "ai_log"))
     with pytest.raises(ValueError):
         horizon.verify(text(records()), changed)
+
+
+def test_no_removal_is_not_a_null_result(cases):
+    rows = records()
+    rows[0]["evidence"]["panels"]["candidates"].clear()
+    summary = horizon.verify(text(rows), cases)
+    assert not summary["rows"][0]["prediction"] and not summary["founding_forecast"]
+
+
+@pytest.mark.parametrize("pos", [[-2, 4], [25, 4]])
+def test_axial_coordinates_include_negative_columns(cases, pos):
+    rows = records()
+    for name in ("actual", "replay", "meteor"):
+        rows[1]["wrap"][name]["sites"] = [pos]
+    assert horizon.verify(text(rows), cases)["wrap"]["extra_sites"] == [pos]
+
+
+@pytest.mark.parametrize("pos", [[-3, 4], [26, 4], [0, 18], [False, 0]])
+def test_meteor_must_be_on_the_registered_map(cases, pos):
+    rows = records()
+    for name in ("actual", "replay", "meteor"):
+        rows[1]["wrap"][name]["sites"] = [pos]
+    with pytest.raises(ValueError):
+        horizon.verify(text(rows), cases)
