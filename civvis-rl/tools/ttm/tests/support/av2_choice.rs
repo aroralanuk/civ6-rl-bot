@@ -23,8 +23,9 @@ pub(super) fn search(
     stock: &Env,
     expanded: &Env,
     profile: &Restore,
+    purchases: &mut Vec<Value>,
 ) -> (Value, Vec<Value>, Value, Vec<Value>) {
-    earned::search(stock, expanded, profile)
+    earned::search(stock, expanded, profile, purchases)
 }
 
 pub(super) fn take_audits(runs: &mut [Value]) -> Vec<Value> {
