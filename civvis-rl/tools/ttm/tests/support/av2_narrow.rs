@@ -22,7 +22,7 @@ mod deployment;
 
 #[path = "av2_choice.rs"]
 mod choice;
-#[path = "av2_founding.rs"]
+#[path = "av2_founding_yields.rs"]
 mod founding;
 
 #[test]

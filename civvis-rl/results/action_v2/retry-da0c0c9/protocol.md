@@ -31,3 +31,9 @@ The forecast totals 316 additional gold across repeated forks. These are three s
 ## Separate city production check
 
 Use the four existing stock openings, on independent forks with a fresh observed teacher and zero extra plans. Inspect founding on both maps and seats, before later choices can feed back into discovery. Compare the authoritative and public model, panel correction and worked tile contributions on the same immediate board. Any clone interventions are diagnostic only. Never expose hidden inputs to selection. Predict the two 100139 capitals reproduce the [previous discrepancy](../attribution-a36ae33f3696/README.md) of 5 modeled and 6 observed production. Keep both 100123 comparisons as controls. Preserve the failed historical forecast and rollback even if a yield source is identified.
+
+## Discriminating controls, also before observation
+
+On each selected decision also run the Stop exception with the corresponding peace-disabled mask 1 or 5. These six histories reproduce a prevented repeat after an *unoffered* request. Require identical outcomes to their own prior controls. Exclude them from the eighteen refused pairs.
+
+Test the specific hypothesis that unrevealed resources on owned tiles explain the 100139 corrections. Remove only those resources from an audit clone of the immediate post-founding board. Recompute yields and worked tiles. Restore each candidate separately, comparing both the changed model and the public correction. Predict that removal reduces native production to 5 and correction to zero and that a single restoration reverses both changes on each seat. Report a failure or ambiguous attribution if those conditions fail. This test cannot give the teacher access to the concealed resource.

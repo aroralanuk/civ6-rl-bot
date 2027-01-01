@@ -44,6 +44,24 @@ pub(super) fn compare(
         for key in ["before", "menu"] {
             assert_eq!(trial["steps"][index][key], steps[index][key]);
         }
+        let frames = trial["frames"].as_array().unwrap();
+        assert_eq!(frames.len(), 2);
+        for (i, frame) in frames.iter().enumerate() {
+            assert_eq!(frame["overflow"], false);
+            let entries = expected["ledger"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|e| e["plan"] == i + 1 && e["status"] != "synthetic")
+                .map(|e| &e["action"])
+                .collect::<Vec<_>>();
+            let requests = frame["requests"].as_array().unwrap();
+            assert_eq!(
+                requests.iter().map(|r| &r["action"]).collect::<Vec<_>>(),
+                entries
+            );
+            assert!(requests.iter().all(|r| r["target"].is_null()));
+        }
         let ledger = report["ledger"].as_array().unwrap();
         let original = expected["ledger"].as_array().unwrap();
         let repeat = original.iter().position(|e| e["plan"] == 2).unwrap();
@@ -80,4 +98,36 @@ pub(super) fn compare(
         json!({"view":stop["steps"][0]["before"]["view"],"turn":source.game().turn,
           "mask":mask,"stop":a,"scout":b,"full":c})
     );
+}
+
+pub(super) fn unoffered(
+    source: &Env,
+    pending: &Status,
+    profile: &Restore,
+    mask: u8,
+    control: &Value,
+) {
+    let mut trial = profile.with_mask(mask, || {
+        run(
+            source,
+            pending,
+            "V1",
+            Settings::observed(1),
+            Study::Retry {
+                mask,
+                prefix: RetryPrefix::Stop,
+            },
+        )
+    });
+    trial["phase"] = json!("expanded");
+    assert_eq!(trial["report"]["ledger"][3]["status"], "unoffered");
+    assert_eq!(trial["report"]["prevented"], 1);
+    assert!(trial
+        .as_object_mut()
+        .unwrap()
+        .remove("work")
+        .unwrap()
+        .is_null());
+    trial.as_object_mut().unwrap().remove("frames").unwrap();
+    assert_eq!(&trial, control);
 }

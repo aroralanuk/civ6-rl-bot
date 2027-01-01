@@ -122,6 +122,15 @@ pub(super) fn purchases(
             }
             if extra == 1 {
                 super::retry::compare(source, pending, profile, mask, [control, &scout, &full]);
+                // The disabled offer gives the same prevented repeat, but
+                // there was no indexed refusal. It must never release work.
+                super::retry::unoffered(
+                    source,
+                    pending,
+                    profile,
+                    mask - 2,
+                    &decision["trials"][usize::from(2 * (mask - 2) + 1)],
+                );
             }
             rows.push(json!({"turn":turn, "mask":mask,"variant":variant,
                              "scout":scout,"full":full}));
