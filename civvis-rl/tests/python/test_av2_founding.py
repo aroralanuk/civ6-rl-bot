@@ -90,3 +90,14 @@ def test_only_cap_adjusted_stamps_can_match_the_prior_path():
     assert not founding._match([dict(live, menu=[dict(type="research"), action])], [old])
     with pytest.raises(ValueError):
         founding._match([dict(live, at_three=[dict(stamp(1), log="fnv1a64:0000000000000000"), stamp(2)])], [old])
+
+
+def test_founding_panel_belongs_to_the_archived_settler_and_new_city():
+    paths = {key: site for key, _, site in founding._paths()}
+    assert paths == {(100123, 0): (5, [15, 6]), (100123, 1): (6, [4, 9]),
+                     (100139, 0): (5, [3, 8]), (100139, 1): (5, [19, 8])}
+    panel_case = evidence()
+    assert founding._score(panel_case, site=(5, [5, 6]))["forecast"]
+    for site in ((6, [5, 6]), (5, [19, 8])):
+        with pytest.raises(ValueError, match="archived city"):
+            founding._score(panel_case, site=site)

@@ -324,3 +324,21 @@ def test_a_real_move_by_an_existing_builder_cannot_use_the_purchase_as_proof(fal
     treated["steps"][-1]["before"] = deepcopy(move["after"])
     with pytest.raises(ValueError, match="newborn" if false_birth else "paid Builder"):
         analyze(control, treated, "full")
+
+
+@pytest.mark.parametrize("status", ["no_effect", "partial"])
+def test_unfinished_paid_step_cannot_claim_arrival(status):
+    control = trial("full", BUILDER)
+    treated = trial("full", BUILDER, status)
+    with pytest.raises(ValueError):
+        analyze(control, treated, "full")
+    move, close = treated["steps"][-2:]
+    actor = move["before"]["units"][-1]
+    move["after"]["units"][-1] = dict(actor, moves=actor["moves"] if status == "no_effect" else 1.)
+    close["before"] = deepcopy(move["after"])
+    row = analyze(control, treated, "full")
+    assert row["submitted"] and row["moved"] is None and row["destination"] is None
+    move["after"]["units"][-1]["moves"] = 4.
+    close["before"] = deepcopy(move["after"])
+    with pytest.raises(ValueError):
+        analyze(control, treated, "full")
