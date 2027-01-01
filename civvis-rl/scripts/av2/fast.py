@@ -81,7 +81,7 @@ CHECKS = {
          python_test("accord"), python_test("war_timing"), python_test("settler_steps"),
          python_test("continuation"), python_test("birth_steps"), python_test("step_audit"),
          python_test("purchase_steps"), python_test("purchase_recheck"),
-         python_test("retry_steps"), python_test("retry"), python_test("founding")],
+         python_test("retry_steps"), python_test("retry"), python_test("founding"), python_test("horizon")],
     30: [domain("profile")],
     31: [domain("placement")],
     32: [domain("movement"), rust_test("paths")],
