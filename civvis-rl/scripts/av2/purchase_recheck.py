@@ -39,7 +39,8 @@ def _forecast(rows):
                 plots=len(plots) == 8 and all(r["plot"] and r["debit"] == 25 for r in plots),
                 builders=len(builders) == 4 and all(r["birth"] is not None and r["debit"] == 108
                                                     for r in builders),
-                unpaid_controls=len(controls) == 24 and all(r["debit"] == 0 for r in controls),
+                unpaid_controls=len(controls) == 24 and all(r["debit"] == 0 and r["later_paid"] == 0
+                                                             for r in controls),
                 no_later_payment=len(rows) == 36 and all(r["later_paid"] == 0 for r in rows))
 
 

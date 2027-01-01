@@ -85,6 +85,35 @@ def natural(n):
     return type(n) is int and n >= 0
 
 
+# These dispositions are downstream of successful frame-local identity resolution.
+BOUND = {"exact", "automatic_change", "roster_changed", "unbound_unit", "missing_unit",
+         "unit_changed", "unbound_city", "missing_city", "city_changed", "economy_or_relations_changed"}
+
+
+def check_movements(steps, report):
+    """Rebuild movement memory in observed unit order, including link and point changes."""
+    moves = []
+    forgotten = 0
+    for step in steps:
+        if step["refused"] or step["action"] == END:
+            continue
+        after = {u["id"]: u for u in step["after"]["units"]}
+        before = step["before"]
+        for old in before["units"]:
+            new = after.get(old["id"])
+            if not new or new["kind"] != old["kind"] or old["owner"] != 0 or new["owner"] != 0:
+                continue
+            if all(old[k] == new[k] for k in ("pos", "moves", "linked_to")):
+                continue
+            moves.append({"turn": before["turn"], "unit": old["id"], "kind": old["kind"],
+                          "from": old["pos"], "to": new["pos"], "remaining": new["moves"],
+                          "previous_link": old["linked_to"], "linked_to": new["linked_to"]})
+            if step["selection"]["plan"] < report["plans"] or not report["commits"]:
+                forgotten += old["pos"] != new["pos"]
+    require(same(report["movements"], moves) and same(report["forgotten_moves"], forgotten),
+            "movement history or rollback mismatch")
+
+
 def check_ledger(trial, control):
     """Join each indexed submission to its request, including synthetic ends."""
     report, steps = trial["report"], trial["steps"]
@@ -92,7 +121,10 @@ def check_ledger(trial, control):
     plans = report["plans"]
     require(natural(plans) and 1 <= plans <= (1 if control["variant"] == "V0" else 2),
             "plan budget exceeded")
+    if control["variant"] == "V1" and ledger[-1]["status"] == "synthetic":
+        require(plans == 2, "missing replan before synthetic close")
     counts = [0, 0]
+    bound = 0
     requests = {}
     for i, row in enumerate(ledger):
         plan, offset = row["plan"], row["offset"]
@@ -140,7 +172,9 @@ def check_ledger(trial, control):
         else:
             require(choice["expansion"] is False and key != previous, "repeated request")
             require(same(requested, actual), "wrong submitted action")
-        if actual["type"] == "buy" and status == "exact":
+        if actual["type"] in ("buy", "found_city") and status in BOUND:
+            bound += 1
+        if actual["type"] == "buy" and status in BOUND:
             bindings[(1 << 20) + len(bindings)] = trial["payments"][i]["birth"]
         selected[key] = i
         previous = key
@@ -149,7 +183,8 @@ def check_ledger(trial, control):
         if row["status"] in ("exact", "synthetic", "refused", "sighting", "arrival"):
             require(key in selected, "missing submission")
     statuses = [row["status"] for row in ledger]
-    expected = dict(ai_clones=plans, original_requests=counts[0], replan_requests=counts[1],
+    check_movements(steps, report)
+    expected = dict(ai_clones=plans, bindings=bound, original_requests=counts[0], replan_requests=counts[1],
                     cancelled=statuses.count("cancelled") + statuses.count("advanced"),
                     prevented=statuses.count("prevented"), synthetic=statuses.count("synthetic"),
                     replan_decisions=sum(s["selection"]["plan"] == 2 and
@@ -221,6 +256,10 @@ def check_payment(step, payment):
         else:
             require(all(len(tile[k]) == 2 and same(*tile[k]) for k in ("owner_city", "owned_tiles")),
                     "refused plot changed ownership")
+    elif action["type"] in ("buy_building", "buy_district"):
+        # The excerpt has no buildings or districts. Acquisition is checked in the writer.
+        require(payment["plot"] is None and birth is None and pop == remaining,
+                "unrelated acquisition on city purchase")
     else:
         require(payment["plot"] is None, "unit purchase has plot proof")
         if paid:
@@ -271,7 +310,7 @@ def check_steps(trial, turn):
                 produced.add(action["city"])
         elif i >= 4:
             require(proof["effect"] is None, "unrelated action proof")
-        if action["type"] in ("buy", "buy_plot"):
+        if action["type"] in ("buy", "buy_plot", "buy_building", "buy_district"):
             check_payment(step, payment)
         else:
             require(payment is None and not action["type"].startswith("buy"),
@@ -316,9 +355,10 @@ def measure(key, arm, trial, control):
     require(scout is None or scout == 4, "out-of-order Scout")
     queued = scout is not None and not steps[scout]["refused"]
     offered = None
+    if scout is not None:
+        require(trial["proofs"][scout]["effect"]["before"] is None,
+                "released Scout requires an empty queue")
     if queued:
-        require(trial["proofs"][scout]["effect"]["before"] != SCOUT["item"],
-                "Scout already queued")
         if len(steps) > scout + 1:
             matches = sum(same(a, target) for a in steps[scout + 1]["menu"])
             require(matches <= 1, "duplicate purchase offer")

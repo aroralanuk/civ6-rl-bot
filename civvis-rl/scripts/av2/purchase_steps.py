@@ -103,6 +103,7 @@ def _analyze(control, treated):
         settler._selected(first, scout, scout["action"])
         effect = treated["proofs"][cut+1]["effect"]
         accord.effect(first, effect, 0)
+        require(effect["before"] is None, "released Scout requires an empty queue")
         require(all(same(first["before"][k], first["after"][k]) for k in ("units", "gold", "faith")),
                 "unexpected roster or balance change during production")
         result["scout_step"] = cut+1

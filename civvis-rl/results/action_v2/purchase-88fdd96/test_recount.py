@@ -7,7 +7,7 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
-from recount import recount
+from recount import check_payment, recount
 
 
 END = {"type": "end_turn"}
@@ -88,6 +88,8 @@ def fork(control, arm, outcome="paid", later=False):
         append(request, payment=charge, newborn=unit, error="rejected" if refused else None)
         if not refused:
             menu.remove(purchase)
+        if birth and request["status"] == "exact":
+            report["bindings"] = 1
         if later and birth:
             # The second plan has its own projected handle for the actual birth.
             move = dict(type="move", unit=birth, to=[15, 6])
@@ -96,7 +98,11 @@ def fork(control, arm, outcome="paid", later=False):
             ledger.insert(-1, dict(plan=2, offset=1, status="exact", action=dict(move, unit=1 << 20)))
             append(dict(ledger[-2], action=move))
             trial["steps"][-1]["after"]["units"][-1].update(pos=move["to"], moves=0.0)
-            report.update(replan_requests=3, replan_decisions=3, bindings=1, commits=0, rollbacks=2)
+            movement = {"turn": trial["steps"][-1]["before"]["turn"], "unit": birth,
+                        "kind": "builder", "from": [16, 5], "to": move["to"], "remaining": 0.0,
+                        "previous_link": None, "linked_to": None}
+            report.update(replan_requests=3, replan_decisions=3, commits=0, rollbacks=2,
+                          movements=[movement], forgotten_moves=1)
     if not later:
         ledger.append(close)
     append(ledger[-1])
@@ -224,6 +230,19 @@ class RecountTest(unittest.TestCase):
                     encode([dict(self.cases[0], trials=trials[::-1]), *self.cases[1:]])):
             with self.assertRaises(ValueError):
                 recount(bad)
+
+    def test_city_purchase_records_debit_without_a_unit_or_plot(self):
+        for kind in ("buy_building", "buy_district"):
+            with self.subTest(kind=kind):
+                trial = self.cases[0]["trials"][4]["full"]
+                step, payment = deepcopy((trial["steps"][5], trial["payments"][5]))
+                step["action"] = dict(type=kind, city=5, currency="gold")
+                step["after"]["units"] = deepcopy(step["before"]["units"])
+                payment["birth"] = None
+                check_payment(step, payment)
+                for key, value in [("birth", 42), ("plot", {}), ("debit", 0)]:
+                    with self.assertRaises(ValueError):
+                        check_payment(step, {**payment, key: value})
 
     def test_missing_replan_with_synthetic_close(self):
         cases = deepcopy(self.cases)
