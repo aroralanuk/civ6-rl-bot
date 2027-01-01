@@ -74,3 +74,19 @@ def test_exact_markers():
     for bad in (text.split("\n", 1)[1], text + text, text + "av2_founding stray\n"):
         with pytest.raises(ValueError):
             founding.extract(bad)
+
+
+def stamp(n):
+    return dict(game=f"fnv1a64:{n:016x}", log="fnv1a64:0000000000000010", visible=f"{n:064x}")
+
+
+def test_only_cap_adjusted_stamps_can_match_the_prior_path():
+    action = dict(type="found_city", unit=3)
+    old = dict(turn=1, action=action, index=1, source="learner_attempt",
+               prefix_len=2, menu=[dict(type="end_turn"), action], before=stamp(1), after=stamp(2))
+    live = dict(old, before=stamp(3), after=stamp(4), at_three=[stamp(1), stamp(2)])
+    assert founding._match([live], [old])
+    assert not founding._match([dict(live, at_three=[stamp(2), stamp(1)])], [old])
+    assert not founding._match([dict(live, menu=[dict(type="research"), action])], [old])
+    with pytest.raises(ValueError):
+        founding._match([dict(live, at_three=[dict(stamp(1), log="fnv1a64:0000000000000000"), stamp(2)])], [old])

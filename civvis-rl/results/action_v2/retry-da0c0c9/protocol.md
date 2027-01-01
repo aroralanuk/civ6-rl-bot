@@ -37,3 +37,7 @@ Use the four existing stock openings, on independent forks with a fresh observed
 On each selected decision also run the Stop exception with the corresponding peace-disabled mask 1 or 5. These six histories reproduce a prevented repeat after an *unoffered* request. Require identical outcomes to their own prior controls. Exclude them from the eighteen refused pairs.
 
 Test the specific hypothesis that unrevealed resources on owned tiles explain the 100139 corrections. Remove only those resources from an audit clone of the immediate post-founding board. Recompute yields and worked tiles. Restore each candidate separately, comparing both the changed model and the public correction. Predict that removal reduces native production to 5 and correction to zero and that a single restoration reverses both changes on each seat. Report a failure or ambiguous attribution if those conditions fail. This test cannot give the teacher access to the concealed resource.
+
+## Matching the founding histories
+
+The existing opening Env has a 250-turn cap. The historical V0 comparison had a three-turn cap. Both the public fingerprint and gameplay serialization include that field. Retain the live fingerprints and measure a second pair on diagnostic clones with only `max_turns` set to three. Compare those stamps, unchanged log, seat, indexed actions, complete menus and turn numbers through founding. A disagreement excludes the case from attribution to the original mismatch. Keep every assignment and its result. The teacher always observes the actual 250-turn fork.
