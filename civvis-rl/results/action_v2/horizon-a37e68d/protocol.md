@@ -20,3 +20,7 @@ The historical guard checks a prior exclusion digest. Compare both complete publ
 ## Boundaries
 
 The coordinator owns the Task 28 executor audit and its child module, the two existing Rust test targets that check scheduling and reuse the yield comparison, the Task 29 offline reader and signed registration, the release guard adaptation, this report and the handoff. Independent reviewers own the separate recount and parity checks. Physical construction stays inside the existing schedules. Direct replay of one already submitted order on disposable copies adds no constructor. The earlier three exclusions are historical results. A new match would support attribution at the instant of founding only. It cannot establish safe movement-memory reuse, a subsequent causal effect, strategic value or study approval.
+
+### Correction before dispatch
+
+The long-cap digest `162d988732cf75c7` quoted above is the normalized **pre**-EndTurn state. The published [decision 3](../retry-da0c0c9/paths.csv) has normalized **post**-EndTurn digest `cd918a30f22641b6` and raw `bf6fcfbf1fb20760`. Use those exact endpoints. Preserve the original string above for provenance. The proposed intervention, state comparisons and predictions are unchanged.
