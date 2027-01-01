@@ -326,6 +326,15 @@ def measure(key, arm, trial, control):
     extra = len(steps) - cut - int(not automatic)
     require(extra in (0, 1) and (extra or not automatic), "unexpected attempt count")
     require(extra or trial["work"] is None, "work without an indexed order")
+    # Derive both frames from the original ledger and its actual decision
+    # boundaries, including requests that never reached the board.
+    original = control["report"]["ledger"]
+    split = control["report"]["original_requests"]
+    for start, entries, frame in zip((0, cut), (original[:split], original[split:-1]),
+                                     trial["frames"], strict=True):
+        expected = [dict(action=e["action"], target=None) for e in entries]
+        require(fields(frame, overflow=False, view=control["steps"][start]["before"]["view"],
+                       requests=expected), "wrong frame, proposal or condition")
     check_prefix(trial, control, cut)
     action, status = check_ledger(report, control["report"], extra, automatic)
     row = dict(branch=branch, turn=turn, mask=mask, arm=arm, attempts=len(steps),

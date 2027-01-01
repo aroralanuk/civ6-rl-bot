@@ -39,7 +39,14 @@ def historical_cases():
         case = dict(turn=turn, mask=mask, view=stop["steps"][0]["before"]["view"],
                     stop=stop, scout=pair["scout"], full=pair["full"])
         for arm in ARMS:
-            case[arm]["work"] = None
+            run = case[arm]
+            run["work"] = None
+            run["frames"] = [
+                dict(view=run["steps"][idx]["before"]["view"], overflow=False,
+                     requests=[dict(action=deepcopy(e["action"]), target=None) for e in run["report"]["ledger"]
+                               if e["plan"] == number and e["status"] != "synthetic"])
+                for number, idx in ((1, 0), (2, -1))
+            ]
         cases.append(case)
     return cases
 
@@ -267,6 +274,24 @@ class RecountTest(unittest.TestCase):
                      self.text.replace('"view":"', '"view":"bad', 1)):
             with self.assertRaises(ValueError):
                 recount(text)
+
+    def test_fresh_proposal_metadata_and_cancelled_tail(self):
+        for key in ("absent", "overflow", "reused", "conditional", "changed tail"):
+            cases = deepcopy(self.controls)
+            run = cases[0]["full"]
+            first, second = run["frames"]
+            if key == "absent":
+                del run["frames"]
+            elif key == "overflow":
+                second["overflow"] = True
+            elif key == "reused":
+                second["view"] = first["view"]
+            elif key == "conditional":
+                second["requests"][1]["target"] = 3
+            else:
+                second["requests"].pop()
+            with self.subTest(change=key), self.assertRaises(ValueError):
+                recount(encode(cases))
 
     def test_tampering(self):
         for i, arm, path, bad in [
