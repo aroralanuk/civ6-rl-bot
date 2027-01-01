@@ -1,0 +1,6704 @@
+{
+  "base": "da0c0c92e45661a8ef08cf7e9e69b2285065f4ff",
+  "comparison": {
+    "accord_sha256": "761d5c55018696375577f27e53e88e874c362f2e4a977d5194590ac29aff535c",
+    "forecast": {
+      "builders": true,
+      "farms": true,
+      "gold": true,
+      "movement": true,
+      "plots": true,
+      "queues": true,
+      "submitted": true
+    },
+    "pairs": [
+      {
+        "arm": "stop",
+        "automatic": 0,
+        "branch": "blocked",
+        "commits": 0,
+        "control_attempts": 5,
+        "control_cancelled": 10,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 4,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 5,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 15,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 3,
+        "origin": "fcca121ddf2ba0c3b63711e733ecaa101a3ad6d88b4f8ce2802e638fff69a738",
+        "prevented": 1,
+        "replan": "e4dd7fee62af4a12f52debf9f7e2817fb19b6da6250f3c33a50437776ef3041d",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 57,
+        "work": null
+      },
+      {
+        "arm": "scout",
+        "automatic": 0,
+        "branch": "blocked",
+        "commits": 0,
+        "control_attempts": 6,
+        "control_cancelled": 8,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 4,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 14,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 3,
+        "origin": "fcca121ddf2ba0c3b63711e733ecaa101a3ad6d88b4f8ce2802e638fff69a738",
+        "prevented": 1,
+        "replan": "5a02153d3b05cd087f93113873351e16096a31f3c5a91d229d42b20c5a40993f",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 57,
+        "work": null
+      },
+      {
+        "arm": "full",
+        "automatic": 0,
+        "branch": "blocked",
+        "commits": 0,
+        "control_attempts": 7,
+        "control_cancelled": 6,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 13,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 3,
+        "origin": "fcca121ddf2ba0c3b63711e733ecaa101a3ad6d88b4f8ce2802e638fff69a738",
+        "prevented": 1,
+        "replan": "d705f4279810d3f83228acecd47f57dba5123401f31c8f33e77682c776b12a4b",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 57,
+        "work": {
+          "after": {
+            "charges": 2,
+            "improvement": "farm"
+          },
+          "before": {
+            "charges": 3,
+            "improvement": null
+          },
+          "owner_city": 5,
+          "pos": [
+            13,
+            5
+          ],
+          "unit": 7
+        }
+      },
+      {
+        "arm": "stop",
+        "automatic": 0,
+        "branch": "blocked",
+        "commits": 0,
+        "control_attempts": 5,
+        "control_cancelled": 10,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 4,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 5,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 15,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 7,
+        "origin": "fcca121ddf2ba0c3b63711e733ecaa101a3ad6d88b4f8ce2802e638fff69a738",
+        "prevented": 1,
+        "replan": "e4dd7fee62af4a12f52debf9f7e2817fb19b6da6250f3c33a50437776ef3041d",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 57,
+        "work": null
+      },
+      {
+        "arm": "scout",
+        "automatic": 0,
+        "branch": "blocked",
+        "commits": 0,
+        "control_attempts": 6,
+        "control_cancelled": 8,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 4,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 14,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 7,
+        "origin": "fcca121ddf2ba0c3b63711e733ecaa101a3ad6d88b4f8ce2802e638fff69a738",
+        "prevented": 1,
+        "replan": "5a02153d3b05cd087f93113873351e16096a31f3c5a91d229d42b20c5a40993f",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 57,
+        "work": null
+      },
+      {
+        "arm": "full",
+        "automatic": 0,
+        "branch": "blocked",
+        "commits": 0,
+        "control_attempts": 7,
+        "control_cancelled": 6,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 13,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 7,
+        "origin": "fcca121ddf2ba0c3b63711e733ecaa101a3ad6d88b4f8ce2802e638fff69a738",
+        "prevented": 1,
+        "replan": "d705f4279810d3f83228acecd47f57dba5123401f31c8f33e77682c776b12a4b",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 57,
+        "work": {
+          "after": {
+            "charges": 2,
+            "improvement": "farm"
+          },
+          "before": {
+            "charges": 3,
+            "improvement": null
+          },
+          "owner_city": 5,
+          "pos": [
+            13,
+            5
+          ],
+          "unit": 7
+        }
+      },
+      {
+        "arm": "stop",
+        "automatic": 0,
+        "branch": "blocked",
+        "commits": 0,
+        "control_attempts": 5,
+        "control_cancelled": 12,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "city": 5,
+              "currency": "gold",
+              "formation": 0,
+              "type": "buy",
+              "unit": "builder"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                4
+              ],
+              "type": "move",
+              "unit": 1048576
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 1048576
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 9,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "currency": "gold",
+              "formation": 0,
+              "type": "buy",
+              "unit": "builder"
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                4
+              ],
+              "type": "move",
+              "unit": 1048576
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 1048576
+            },
+            "offset": 4,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 5,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 6,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 17,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 3,
+        "origin": "447a33f3dd4d4cee54ebd6dc34d533ba1438ed9a245a9ffcc5019c8614a4b51f",
+        "prevented": 1,
+        "replan": "e8ae586a10c8a740ff95466d8662ac3d2052681bbe51a64c070bbdbe05419242",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 58,
+        "work": null
+      },
+      {
+        "arm": "scout",
+        "automatic": 0,
+        "branch": "blocked",
+        "commits": 0,
+        "control_attempts": 6,
+        "control_cancelled": 10,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "currency": "gold",
+              "formation": 0,
+              "type": "buy",
+              "unit": "builder"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                4
+              ],
+              "type": "move",
+              "unit": 1048576
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 1048576
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 9,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "city": 5,
+              "currency": "gold",
+              "formation": 0,
+              "type": "buy",
+              "unit": "builder"
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                4
+              ],
+              "type": "move",
+              "unit": 1048576
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 1048576
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 4,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 5,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 16,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 3,
+        "origin": "447a33f3dd4d4cee54ebd6dc34d533ba1438ed9a245a9ffcc5019c8614a4b51f",
+        "prevented": 1,
+        "replan": "824619d99deff2ddc77026a1e2ee40296f239ae06ec11c623cff09b7e7eb6cde",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 58,
+        "work": null
+      },
+      {
+        "arm": "full",
+        "automatic": 0,
+        "branch": "blocked",
+        "commits": 0,
+        "control_attempts": 7,
+        "control_cancelled": 8,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "currency": "gold",
+              "formation": 0,
+              "type": "buy",
+              "unit": "builder"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                4
+              ],
+              "type": "move",
+              "unit": 1048576
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 1048576
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 9,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                4
+              ],
+              "type": "move",
+              "unit": 33
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 33
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 4,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 15,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 3,
+        "origin": "447a33f3dd4d4cee54ebd6dc34d533ba1438ed9a245a9ffcc5019c8614a4b51f",
+        "prevented": 1,
+        "replan": "0737e6b8706620dbaefb7352e66f23fa362e85f0cdae132f834010f0c9a6e8e8",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 58,
+        "work": null
+      },
+      {
+        "arm": "stop",
+        "automatic": 0,
+        "branch": "blocked",
+        "commits": 0,
+        "control_attempts": 5,
+        "control_cancelled": 12,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "city": 5,
+              "currency": "gold",
+              "formation": 0,
+              "type": "buy",
+              "unit": "builder"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                4
+              ],
+              "type": "move",
+              "unit": 1048576
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 1048576
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 9,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "currency": "gold",
+              "formation": 0,
+              "type": "buy",
+              "unit": "builder"
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                4
+              ],
+              "type": "move",
+              "unit": 1048576
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 1048576
+            },
+            "offset": 4,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 5,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 6,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 17,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 7,
+        "origin": "447a33f3dd4d4cee54ebd6dc34d533ba1438ed9a245a9ffcc5019c8614a4b51f",
+        "prevented": 1,
+        "replan": "e8ae586a10c8a740ff95466d8662ac3d2052681bbe51a64c070bbdbe05419242",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 58,
+        "work": null
+      },
+      {
+        "arm": "scout",
+        "automatic": 0,
+        "branch": "blocked",
+        "commits": 0,
+        "control_attempts": 6,
+        "control_cancelled": 10,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "currency": "gold",
+              "formation": 0,
+              "type": "buy",
+              "unit": "builder"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                4
+              ],
+              "type": "move",
+              "unit": 1048576
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 1048576
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 9,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "city": 5,
+              "currency": "gold",
+              "formation": 0,
+              "type": "buy",
+              "unit": "builder"
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                4
+              ],
+              "type": "move",
+              "unit": 1048576
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 1048576
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 4,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 5,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 16,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 7,
+        "origin": "447a33f3dd4d4cee54ebd6dc34d533ba1438ed9a245a9ffcc5019c8614a4b51f",
+        "prevented": 1,
+        "replan": "824619d99deff2ddc77026a1e2ee40296f239ae06ec11c623cff09b7e7eb6cde",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 58,
+        "work": null
+      },
+      {
+        "arm": "full",
+        "automatic": 0,
+        "branch": "blocked",
+        "commits": 0,
+        "control_attempts": 7,
+        "control_cancelled": 8,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "currency": "gold",
+              "formation": 0,
+              "type": "buy",
+              "unit": "builder"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                4
+              ],
+              "type": "move",
+              "unit": 1048576
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 1048576
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 9,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                4
+              ],
+              "type": "move",
+              "unit": 33
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 33
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 4,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 15,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 7,
+        "origin": "447a33f3dd4d4cee54ebd6dc34d533ba1438ed9a245a9ffcc5019c8614a4b51f",
+        "prevented": 1,
+        "replan": "0737e6b8706620dbaefb7352e66f23fa362e85f0cdae132f834010f0c9a6e8e8",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 58,
+        "work": null
+      },
+      {
+        "arm": "stop",
+        "automatic": 0,
+        "branch": "open",
+        "commits": 0,
+        "control_attempts": 5,
+        "control_cancelled": 10,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 4,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 5,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 15,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 3,
+        "origin": "c80bf3cb7e04e28d8b05eec9f4ffb33030721f07b6b15c8b80226a78d5c029bf",
+        "prevented": 1,
+        "replan": "36bf726440a7c7d974b430932ec992d4c3c78d722fba0a6b3c69c2ca4bfed927",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 57,
+        "work": null
+      },
+      {
+        "arm": "scout",
+        "automatic": 0,
+        "branch": "open",
+        "commits": 0,
+        "control_attempts": 6,
+        "control_cancelled": 8,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 4,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 14,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 3,
+        "origin": "c80bf3cb7e04e28d8b05eec9f4ffb33030721f07b6b15c8b80226a78d5c029bf",
+        "prevented": 1,
+        "replan": "9ab7fc2a79c9d65aec6f29ce64700d0617041e952b46050a449e272fbf34258b",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 57,
+        "work": null
+      },
+      {
+        "arm": "full",
+        "automatic": 0,
+        "branch": "open",
+        "commits": 0,
+        "control_attempts": 7,
+        "control_cancelled": 6,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 13,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 3,
+        "origin": "c80bf3cb7e04e28d8b05eec9f4ffb33030721f07b6b15c8b80226a78d5c029bf",
+        "prevented": 1,
+        "replan": "aa063b3d08fdadc135f8a9a8e0c412fd40c3fb3356348b394319ff5f8ac59994",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 57,
+        "work": {
+          "after": {
+            "charges": 2,
+            "improvement": "farm"
+          },
+          "before": {
+            "charges": 3,
+            "improvement": null
+          },
+          "owner_city": 5,
+          "pos": [
+            14,
+            5
+          ],
+          "unit": 7
+        }
+      },
+      {
+        "arm": "stop",
+        "automatic": 0,
+        "branch": "open",
+        "commits": 0,
+        "control_attempts": 5,
+        "control_cancelled": 10,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 4,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 5,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 15,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 7,
+        "origin": "c80bf3cb7e04e28d8b05eec9f4ffb33030721f07b6b15c8b80226a78d5c029bf",
+        "prevented": 1,
+        "replan": "36bf726440a7c7d974b430932ec992d4c3c78d722fba0a6b3c69c2ca4bfed927",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 57,
+        "work": null
+      },
+      {
+        "arm": "scout",
+        "automatic": 0,
+        "branch": "open",
+        "commits": 0,
+        "control_attempts": 6,
+        "control_cancelled": 8,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 4,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 14,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 7,
+        "origin": "c80bf3cb7e04e28d8b05eec9f4ffb33030721f07b6b15c8b80226a78d5c029bf",
+        "prevented": 1,
+        "replan": "9ab7fc2a79c9d65aec6f29ce64700d0617041e952b46050a449e272fbf34258b",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 57,
+        "work": null
+      },
+      {
+        "arm": "full",
+        "automatic": 0,
+        "branch": "open",
+        "commits": 0,
+        "control_attempts": 7,
+        "control_cancelled": 6,
+        "ledger": [
+          {
+            "action": {
+              "tech": "mining",
+              "type": "research"
+            },
+            "offset": 0,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "civic": "code_of_laws",
+              "type": "civic"
+            },
+            "offset": 1,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "dedication": "exodus_of_the_evangelists",
+              "type": "choose_dedication"
+            },
+            "offset": 2,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 3,
+            "plan": 1,
+            "status": "refused"
+          },
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "scout"
+              },
+              "type": "produce"
+            },
+            "offset": 4,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "city": 5,
+              "cost": 25.0,
+              "pos": [
+                18,
+                4
+              ],
+              "type": "buy_plot"
+            },
+            "offset": 5,
+            "plan": 1,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 6,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 7,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 8,
+            "plan": 1,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "alliance": null,
+              "friendship": false,
+              "give_gold": 0.0,
+              "open_borders": false,
+              "peace": true,
+              "player": 1,
+              "request_gold": 0.0,
+              "type": "propose_deal"
+            },
+            "offset": 0,
+            "plan": 2,
+            "status": "prevented"
+          },
+          {
+            "action": {
+              "improvement": "farm",
+              "type": "improve",
+              "unit": 7
+            },
+            "offset": 1,
+            "plan": 2,
+            "status": "exact"
+          },
+          {
+            "action": {
+              "to": [
+                16,
+                5
+              ],
+              "type": "move",
+              "unit": 2
+            },
+            "offset": 2,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 3,
+            "plan": 2,
+            "status": "cancelled"
+          },
+          {
+            "action": {
+              "type": "end_turn"
+            },
+            "offset": 13,
+            "plan": 2,
+            "status": "synthetic"
+          }
+        ],
+        "mask": 7,
+        "origin": "c80bf3cb7e04e28d8b05eec9f4ffb33030721f07b6b15c8b80226a78d5c029bf",
+        "prevented": 1,
+        "replan": "aa063b3d08fdadc135f8a9a8e0c412fd40c3fb3356348b394319ff5f8ac59994",
+        "rollbacks": 2,
+        "synthetic": 1,
+        "turn": 57,
+        "work": {
+          "after": {
+            "charges": 2,
+            "improvement": "farm"
+          },
+          "before": {
+            "charges": 3,
+            "improvement": null
+          },
+          "owner_city": 5,
+          "pos": [
+            14,
+            5
+          ],
+          "unit": 7
+        }
+      }
+    ],
+    "promotion": "HOLD",
+    "purchases_sha256": "46f898528d3526b50dd0c58960d92ab5a5ae38d5dbe9013680d6edde71fb7525",
+    "rows": [
+      {
+        "action": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "arm": "stop",
+        "attempts": 6,
+        "birth": null,
+        "branch": "blocked",
+        "cancelled": 9,
+        "debit": 0,
+        "destination": null,
+        "farm": null,
+        "index": 15,
+        "mask": 3,
+        "moved": null,
+        "plot": null,
+        "recovered": 1,
+        "scout_queued": true,
+        "status": "exact",
+        "submitted": true,
+        "turn": 57
+      },
+      {
+        "action": {
+          "city": 5,
+          "cost": 25.0,
+          "pos": [
+            18,
+            4
+          ],
+          "type": "buy_plot"
+        },
+        "arm": "scout",
+        "attempts": 7,
+        "birth": null,
+        "branch": "blocked",
+        "cancelled": 7,
+        "debit": 25.0,
+        "destination": null,
+        "farm": null,
+        "index": 28,
+        "mask": 3,
+        "moved": null,
+        "plot": [
+          18,
+          4
+        ],
+        "recovered": 1,
+        "scout_queued": false,
+        "status": "exact",
+        "submitted": true,
+        "turn": 57
+      },
+      {
+        "action": {
+          "improvement": "farm",
+          "type": "improve",
+          "unit": 7
+        },
+        "arm": "full",
+        "attempts": 8,
+        "birth": null,
+        "branch": "blocked",
+        "cancelled": 5,
+        "debit": 0,
+        "destination": null,
+        "farm": [
+          13,
+          5
+        ],
+        "index": 13,
+        "mask": 3,
+        "moved": null,
+        "plot": null,
+        "recovered": 1,
+        "scout_queued": false,
+        "status": "exact",
+        "submitted": true,
+        "turn": 57
+      },
+      {
+        "action": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "arm": "stop",
+        "attempts": 6,
+        "birth": null,
+        "branch": "blocked",
+        "cancelled": 9,
+        "debit": 0,
+        "destination": null,
+        "farm": null,
+        "index": 15,
+        "mask": 7,
+        "moved": null,
+        "plot": null,
+        "recovered": 1,
+        "scout_queued": true,
+        "status": "exact",
+        "submitted": true,
+        "turn": 57
+      },
+      {
+        "action": {
+          "city": 5,
+          "cost": 25.0,
+          "pos": [
+            18,
+            4
+          ],
+          "type": "buy_plot"
+        },
+        "arm": "scout",
+        "attempts": 7,
+        "birth": null,
+        "branch": "blocked",
+        "cancelled": 7,
+        "debit": 25.0,
+        "destination": null,
+        "farm": null,
+        "index": 28,
+        "mask": 7,
+        "moved": null,
+        "plot": [
+          18,
+          4
+        ],
+        "recovered": 1,
+        "scout_queued": false,
+        "status": "exact",
+        "submitted": true,
+        "turn": 57
+      },
+      {
+        "action": {
+          "improvement": "farm",
+          "type": "improve",
+          "unit": 7
+        },
+        "arm": "full",
+        "attempts": 8,
+        "birth": null,
+        "branch": "blocked",
+        "cancelled": 5,
+        "debit": 0,
+        "destination": null,
+        "farm": [
+          13,
+          5
+        ],
+        "index": 13,
+        "mask": 7,
+        "moved": null,
+        "plot": null,
+        "recovered": 1,
+        "scout_queued": false,
+        "status": "exact",
+        "submitted": true,
+        "turn": 57
+      },
+      {
+        "action": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "arm": "stop",
+        "attempts": 6,
+        "birth": null,
+        "branch": "blocked",
+        "cancelled": 11,
+        "debit": 0,
+        "destination": null,
+        "farm": null,
+        "index": 8,
+        "mask": 3,
+        "moved": null,
+        "plot": null,
+        "recovered": 1,
+        "scout_queued": true,
+        "status": "exact",
+        "submitted": true,
+        "turn": 58
+      },
+      {
+        "action": {
+          "city": 5,
+          "currency": "gold",
+          "formation": 0,
+          "type": "buy",
+          "unit": "builder"
+        },
+        "arm": "scout",
+        "attempts": 7,
+        "birth": 33,
+        "branch": "blocked",
+        "cancelled": 9,
+        "debit": 108.0,
+        "destination": null,
+        "farm": null,
+        "index": 23,
+        "mask": 3,
+        "moved": null,
+        "plot": null,
+        "recovered": 1,
+        "scout_queued": false,
+        "status": "exact",
+        "submitted": true,
+        "turn": 58
+      },
+      {
+        "action": {
+          "to": [
+            16,
+            4
+          ],
+          "type": "move",
+          "unit": 33
+        },
+        "arm": "full",
+        "attempts": 8,
+        "birth": null,
+        "branch": "blocked",
+        "cancelled": 7,
+        "debit": 0,
+        "destination": [
+          16,
+          4
+        ],
+        "farm": null,
+        "index": 8,
+        "mask": 3,
+        "moved": 33,
+        "plot": null,
+        "recovered": 1,
+        "scout_queued": false,
+        "status": "exact",
+        "submitted": true,
+        "turn": 58
+      },
+      {
+        "action": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "arm": "stop",
+        "attempts": 6,
+        "birth": null,
+        "branch": "blocked",
+        "cancelled": 11,
+        "debit": 0,
+        "destination": null,
+        "farm": null,
+        "index": 8,
+        "mask": 7,
+        "moved": null,
+        "plot": null,
+        "recovered": 1,
+        "scout_queued": true,
+        "status": "exact",
+        "submitted": true,
+        "turn": 58
+      },
+      {
+        "action": {
+          "city": 5,
+          "currency": "gold",
+          "formation": 0,
+          "type": "buy",
+          "unit": "builder"
+        },
+        "arm": "scout",
+        "attempts": 7,
+        "birth": 33,
+        "branch": "blocked",
+        "cancelled": 9,
+        "debit": 108.0,
+        "destination": null,
+        "farm": null,
+        "index": 23,
+        "mask": 7,
+        "moved": null,
+        "plot": null,
+        "recovered": 1,
+        "scout_queued": false,
+        "status": "exact",
+        "submitted": true,
+        "turn": 58
+      },
+      {
+        "action": {
+          "to": [
+            16,
+            4
+          ],
+          "type": "move",
+          "unit": 33
+        },
+        "arm": "full",
+        "attempts": 8,
+        "birth": null,
+        "branch": "blocked",
+        "cancelled": 7,
+        "debit": 0,
+        "destination": [
+          16,
+          4
+        ],
+        "farm": null,
+        "index": 8,
+        "mask": 7,
+        "moved": 33,
+        "plot": null,
+        "recovered": 1,
+        "scout_queued": false,
+        "status": "exact",
+        "submitted": true,
+        "turn": 58
+      },
+      {
+        "action": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "arm": "stop",
+        "attempts": 6,
+        "birth": null,
+        "branch": "open",
+        "cancelled": 9,
+        "debit": 0,
+        "destination": null,
+        "farm": null,
+        "index": 15,
+        "mask": 3,
+        "moved": null,
+        "plot": null,
+        "recovered": 1,
+        "scout_queued": true,
+        "status": "exact",
+        "submitted": true,
+        "turn": 57
+      },
+      {
+        "action": {
+          "city": 5,
+          "cost": 25.0,
+          "pos": [
+            18,
+            4
+          ],
+          "type": "buy_plot"
+        },
+        "arm": "scout",
+        "attempts": 7,
+        "birth": null,
+        "branch": "open",
+        "cancelled": 7,
+        "debit": 25.0,
+        "destination": null,
+        "farm": null,
+        "index": 28,
+        "mask": 3,
+        "moved": null,
+        "plot": [
+          18,
+          4
+        ],
+        "recovered": 1,
+        "scout_queued": false,
+        "status": "exact",
+        "submitted": true,
+        "turn": 57
+      },
+      {
+        "action": {
+          "improvement": "farm",
+          "type": "improve",
+          "unit": 7
+        },
+        "arm": "full",
+        "attempts": 8,
+        "birth": null,
+        "branch": "open",
+        "cancelled": 5,
+        "debit": 0,
+        "destination": null,
+        "farm": [
+          14,
+          5
+        ],
+        "index": 13,
+        "mask": 3,
+        "moved": null,
+        "plot": null,
+        "recovered": 1,
+        "scout_queued": false,
+        "status": "exact",
+        "submitted": true,
+        "turn": 57
+      },
+      {
+        "action": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "arm": "stop",
+        "attempts": 6,
+        "birth": null,
+        "branch": "open",
+        "cancelled": 9,
+        "debit": 0,
+        "destination": null,
+        "farm": null,
+        "index": 15,
+        "mask": 7,
+        "moved": null,
+        "plot": null,
+        "recovered": 1,
+        "scout_queued": true,
+        "status": "exact",
+        "submitted": true,
+        "turn": 57
+      },
+      {
+        "action": {
+          "city": 5,
+          "cost": 25.0,
+          "pos": [
+            18,
+            4
+          ],
+          "type": "buy_plot"
+        },
+        "arm": "scout",
+        "attempts": 7,
+        "birth": null,
+        "branch": "open",
+        "cancelled": 7,
+        "debit": 25.0,
+        "destination": null,
+        "farm": null,
+        "index": 28,
+        "mask": 7,
+        "moved": null,
+        "plot": [
+          18,
+          4
+        ],
+        "recovered": 1,
+        "scout_queued": false,
+        "status": "exact",
+        "submitted": true,
+        "turn": 57
+      },
+      {
+        "action": {
+          "improvement": "farm",
+          "type": "improve",
+          "unit": 7
+        },
+        "arm": "full",
+        "attempts": 8,
+        "birth": null,
+        "branch": "open",
+        "cancelled": 5,
+        "debit": 0,
+        "destination": null,
+        "farm": [
+          14,
+          5
+        ],
+        "index": 13,
+        "mask": 7,
+        "moved": null,
+        "plot": null,
+        "recovered": 1,
+        "scout_queued": false,
+        "status": "exact",
+        "submitted": true,
+        "turn": 57
+      }
+    ],
+    "scope": "engineering",
+    "tails": [
+      {
+        "action": {
+          "city": 5,
+          "cost": 25.0,
+          "pos": [
+            18,
+            4
+          ],
+          "type": "buy_plot"
+        },
+        "arm": "stop",
+        "branch": "blocked",
+        "forgotten_moves": 0,
+        "literal": [
+          28
+        ],
+        "mask": 3,
+        "paid_actor": null,
+        "same_destination": null,
+        "status": "cancelled",
+        "turn": 57
+      },
+      {
+        "action": {
+          "improvement": "farm",
+          "type": "improve",
+          "unit": 7
+        },
+        "arm": "scout",
+        "branch": "blocked",
+        "forgotten_moves": 0,
+        "literal": [
+          13
+        ],
+        "mask": 3,
+        "paid_actor": null,
+        "same_destination": null,
+        "status": "cancelled",
+        "turn": 57
+      },
+      {
+        "action": {
+          "to": [
+            16,
+            5
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "arm": "full",
+        "branch": "blocked",
+        "forgotten_moves": 0,
+        "literal": [
+          5
+        ],
+        "mask": 3,
+        "paid_actor": null,
+        "same_destination": [
+          [
+            5,
+            2
+          ]
+        ],
+        "status": "cancelled",
+        "turn": 57
+      },
+      {
+        "action": {
+          "city": 5,
+          "cost": 25.0,
+          "pos": [
+            18,
+            4
+          ],
+          "type": "buy_plot"
+        },
+        "arm": "stop",
+        "branch": "blocked",
+        "forgotten_moves": 0,
+        "literal": [
+          28
+        ],
+        "mask": 7,
+        "paid_actor": null,
+        "same_destination": null,
+        "status": "cancelled",
+        "turn": 57
+      },
+      {
+        "action": {
+          "improvement": "farm",
+          "type": "improve",
+          "unit": 7
+        },
+        "arm": "scout",
+        "branch": "blocked",
+        "forgotten_moves": 0,
+        "literal": [
+          13
+        ],
+        "mask": 7,
+        "paid_actor": null,
+        "same_destination": null,
+        "status": "cancelled",
+        "turn": 57
+      },
+      {
+        "action": {
+          "to": [
+            16,
+            5
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "arm": "full",
+        "branch": "blocked",
+        "forgotten_moves": 0,
+        "literal": [
+          5
+        ],
+        "mask": 7,
+        "paid_actor": null,
+        "same_destination": [
+          [
+            5,
+            2
+          ]
+        ],
+        "status": "cancelled",
+        "turn": 57
+      },
+      {
+        "action": {
+          "city": 5,
+          "currency": "gold",
+          "formation": 0,
+          "type": "buy",
+          "unit": "builder"
+        },
+        "arm": "stop",
+        "branch": "blocked",
+        "forgotten_moves": 0,
+        "literal": [
+          23
+        ],
+        "mask": 3,
+        "paid_actor": null,
+        "same_destination": null,
+        "status": "cancelled",
+        "turn": 58
+      },
+      {
+        "action": {
+          "to": [
+            16,
+            4
+          ],
+          "type": "move",
+          "unit": 1048576
+        },
+        "arm": "scout",
+        "branch": "blocked",
+        "forgotten_moves": 0,
+        "literal": [],
+        "mask": 3,
+        "paid_actor": [
+          8
+        ],
+        "same_destination": [
+          [
+            4,
+            2
+          ],
+          [
+            8,
+            33
+          ]
+        ],
+        "status": "cancelled",
+        "turn": 58
+      },
+      {
+        "action": {
+          "improvement": "farm",
+          "type": "improve",
+          "unit": 33
+        },
+        "arm": "full",
+        "branch": "blocked",
+        "forgotten_moves": 1,
+        "literal": [
+          10
+        ],
+        "mask": 3,
+        "paid_actor": null,
+        "same_destination": null,
+        "status": "cancelled",
+        "turn": 58
+      },
+      {
+        "action": {
+          "city": 5,
+          "currency": "gold",
+          "formation": 0,
+          "type": "buy",
+          "unit": "builder"
+        },
+        "arm": "stop",
+        "branch": "blocked",
+        "forgotten_moves": 0,
+        "literal": [
+          23
+        ],
+        "mask": 7,
+        "paid_actor": null,
+        "same_destination": null,
+        "status": "cancelled",
+        "turn": 58
+      },
+      {
+        "action": {
+          "to": [
+            16,
+            4
+          ],
+          "type": "move",
+          "unit": 1048576
+        },
+        "arm": "scout",
+        "branch": "blocked",
+        "forgotten_moves": 0,
+        "literal": [],
+        "mask": 7,
+        "paid_actor": [
+          8
+        ],
+        "same_destination": [
+          [
+            4,
+            2
+          ],
+          [
+            8,
+            33
+          ]
+        ],
+        "status": "cancelled",
+        "turn": 58
+      },
+      {
+        "action": {
+          "improvement": "farm",
+          "type": "improve",
+          "unit": 33
+        },
+        "arm": "full",
+        "branch": "blocked",
+        "forgotten_moves": 1,
+        "literal": [
+          10
+        ],
+        "mask": 7,
+        "paid_actor": null,
+        "same_destination": null,
+        "status": "cancelled",
+        "turn": 58
+      },
+      {
+        "action": {
+          "city": 5,
+          "cost": 25.0,
+          "pos": [
+            18,
+            4
+          ],
+          "type": "buy_plot"
+        },
+        "arm": "stop",
+        "branch": "open",
+        "forgotten_moves": 0,
+        "literal": [
+          28
+        ],
+        "mask": 3,
+        "paid_actor": null,
+        "same_destination": null,
+        "status": "cancelled",
+        "turn": 57
+      },
+      {
+        "action": {
+          "improvement": "farm",
+          "type": "improve",
+          "unit": 7
+        },
+        "arm": "scout",
+        "branch": "open",
+        "forgotten_moves": 0,
+        "literal": [
+          13
+        ],
+        "mask": 3,
+        "paid_actor": null,
+        "same_destination": null,
+        "status": "cancelled",
+        "turn": 57
+      },
+      {
+        "action": {
+          "to": [
+            16,
+            5
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "arm": "full",
+        "branch": "open",
+        "forgotten_moves": 0,
+        "literal": [
+          5
+        ],
+        "mask": 3,
+        "paid_actor": null,
+        "same_destination": [
+          [
+            5,
+            2
+          ]
+        ],
+        "status": "cancelled",
+        "turn": 57
+      },
+      {
+        "action": {
+          "city": 5,
+          "cost": 25.0,
+          "pos": [
+            18,
+            4
+          ],
+          "type": "buy_plot"
+        },
+        "arm": "stop",
+        "branch": "open",
+        "forgotten_moves": 0,
+        "literal": [
+          28
+        ],
+        "mask": 7,
+        "paid_actor": null,
+        "same_destination": null,
+        "status": "cancelled",
+        "turn": 57
+      },
+      {
+        "action": {
+          "improvement": "farm",
+          "type": "improve",
+          "unit": 7
+        },
+        "arm": "scout",
+        "branch": "open",
+        "forgotten_moves": 0,
+        "literal": [
+          13
+        ],
+        "mask": 7,
+        "paid_actor": null,
+        "same_destination": null,
+        "status": "cancelled",
+        "turn": 57
+      },
+      {
+        "action": {
+          "to": [
+            16,
+            5
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "arm": "full",
+        "branch": "open",
+        "forgotten_moves": 0,
+        "literal": [
+          5
+        ],
+        "mask": 7,
+        "paid_actor": null,
+        "same_destination": [
+          [
+            5,
+            2
+          ]
+        ],
+        "status": "cancelled",
+        "turn": 57
+      }
+    ]
+  },
+  "controls": {
+    "archive": "5e482ddc4b66f2a1a42eac22c8ea270e9fc5050d524335d713260b202518301a",
+    "clocks": 393,
+    "events": 479,
+    "historical_controls": 6,
+    "menu_pairs": 12,
+    "opening_records": 8,
+    "purchase_labels": 6,
+    "replay_pairs": 10,
+    "replay_selections": 30
+  },
+  "cross_check": {
+    "adjacent": [
+      {
+        "branch": "blocked",
+        "earlier": "scout",
+        "fresh": "stop",
+        "mask": 3,
+        "same_before": true,
+        "same_effect": true,
+        "same_offer": true,
+        "source_offset": 4,
+        "turn": 57
+      },
+      {
+        "branch": "blocked",
+        "earlier": "full",
+        "fresh": "scout",
+        "mask": 3,
+        "same_before": true,
+        "same_effect": true,
+        "same_offer": true,
+        "source_offset": 5,
+        "turn": 57
+      },
+      {
+        "branch": "blocked",
+        "earlier": "scout",
+        "fresh": "stop",
+        "mask": 7,
+        "same_before": true,
+        "same_effect": true,
+        "same_offer": true,
+        "source_offset": 4,
+        "turn": 57
+      },
+      {
+        "branch": "blocked",
+        "earlier": "full",
+        "fresh": "scout",
+        "mask": 7,
+        "same_before": true,
+        "same_effect": true,
+        "same_offer": true,
+        "source_offset": 5,
+        "turn": 57
+      },
+      {
+        "branch": "blocked",
+        "earlier": "scout",
+        "fresh": "stop",
+        "mask": 3,
+        "same_before": true,
+        "same_effect": true,
+        "same_offer": true,
+        "source_offset": 4,
+        "turn": 58
+      },
+      {
+        "branch": "blocked",
+        "earlier": "full",
+        "fresh": "scout",
+        "mask": 3,
+        "same_before": true,
+        "same_effect": true,
+        "same_offer": true,
+        "source_offset": 5,
+        "turn": 58
+      },
+      {
+        "branch": "blocked",
+        "earlier": "scout",
+        "fresh": "stop",
+        "mask": 7,
+        "same_before": true,
+        "same_effect": true,
+        "same_offer": true,
+        "source_offset": 4,
+        "turn": 58
+      },
+      {
+        "branch": "blocked",
+        "earlier": "full",
+        "fresh": "scout",
+        "mask": 7,
+        "same_before": true,
+        "same_effect": true,
+        "same_offer": true,
+        "source_offset": 5,
+        "turn": 58
+      },
+      {
+        "branch": "open",
+        "earlier": "scout",
+        "fresh": "stop",
+        "mask": 3,
+        "same_before": true,
+        "same_effect": true,
+        "same_offer": true,
+        "source_offset": 4,
+        "turn": 57
+      },
+      {
+        "branch": "open",
+        "earlier": "full",
+        "fresh": "scout",
+        "mask": 3,
+        "same_before": true,
+        "same_effect": true,
+        "same_offer": true,
+        "source_offset": 5,
+        "turn": 57
+      },
+      {
+        "branch": "open",
+        "earlier": "scout",
+        "fresh": "stop",
+        "mask": 7,
+        "same_before": true,
+        "same_effect": true,
+        "same_offer": true,
+        "source_offset": 4,
+        "turn": 57
+      },
+      {
+        "branch": "open",
+        "earlier": "full",
+        "fresh": "scout",
+        "mask": 7,
+        "same_before": true,
+        "same_effect": true,
+        "same_offer": true,
+        "source_offset": 5,
+        "turn": 57
+      }
+    ],
+    "unoffered": [
+      {
+        "branch": "blocked",
+        "disabled": 1,
+        "mask": 3,
+        "same_after": true,
+        "same_before": true,
+        "same_menu": true,
+        "turn": 57
+      },
+      {
+        "branch": "blocked",
+        "disabled": 5,
+        "mask": 7,
+        "same_after": true,
+        "same_before": true,
+        "same_menu": true,
+        "turn": 57
+      },
+      {
+        "branch": "blocked",
+        "disabled": 1,
+        "mask": 3,
+        "same_after": true,
+        "same_before": true,
+        "same_menu": true,
+        "turn": 58
+      },
+      {
+        "branch": "blocked",
+        "disabled": 5,
+        "mask": 7,
+        "same_after": true,
+        "same_before": true,
+        "same_menu": true,
+        "turn": 58
+      },
+      {
+        "branch": "open",
+        "disabled": 1,
+        "mask": 3,
+        "same_after": true,
+        "same_before": true,
+        "same_menu": true,
+        "turn": 57
+      },
+      {
+        "branch": "open",
+        "disabled": 5,
+        "mask": 7,
+        "same_after": true,
+        "same_before": true,
+        "same_menu": true,
+        "turn": 57
+      }
+    ]
+  },
+  "development": {
+    "archive": "25df87924de83b9742dac72d8c97734b50a4f3dd763b27803e89e6a319e4a249",
+    "confirmation": "HOLD",
+    "decision": "accepted for closed Task 27 development diagnosis only",
+    "promotion": "HOLD",
+    "published_evidence": {
+      "acceptance": "HOLD",
+      "chains_sha256": "a8c9ede75c37307684eab70df3f8d613c2e2b020bb6ace6a24e7b99c9d3aab31",
+      "chains_source": "published matrix digest only",
+      "comparative_timing": "excluded",
+      "confirmation": "HOLD",
+      "coverage": {
+        "fog": {
+          "covered": 347383,
+          "effect": 9244,
+          "exact_applied": 344116,
+          "requested": 1323085,
+          "requested.produce": 31635
+        },
+        "full": {
+          "covered": 344773,
+          "effect": 8590,
+          "exact_applied": 341622,
+          "requested": 1034961,
+          "requested.produce": 27747
+        }
+      },
+      "historical_controls_sha256": "e5fd489a7786e5d7a6b5061a247cb06567a3488c9a6a6cd9b14ffe09680a0747",
+      "historical_fog_pairs": 100,
+      "interventions": {
+        "changed_summaries": 8,
+        "changed_winners": 0,
+        "government": 55,
+        "move_to": 145
+      },
+      "limits": [
+        "The public Task 24 comparison has per-key melee counts only for fog. Full mode uses Task 27 alone.",
+        "Historical unit_missing combines absent and rival-owned IDs after turn, K and refusal checks. Only misses have individual rows. Covered requests use per-case totals.",
+        "Full records are required to check precedence, terminal hashes and producer links. Private AI attempts remain unknown. Projected IDs and later misses cannot establish births or causes of losses.",
+        "Only native, unrestricted and legacy win keys are compared with Task 29. Upstream clearance requires independent review. No screen, learning or confirmation is authorized."
+      ],
+      "matrix_sha256": "112f09edb77bfb6660c0ddb41e3f40dca8e65f78efbe93cb1266f1c13ca087e7",
+      "modes": {
+        "fog": {
+          "cases": 100,
+          "melee": {
+            "absent": 677,
+            "absent_cases": 46,
+            "absent_maps": 36,
+            "absent_origins": {
+              "faith": 618,
+              "gold": 55,
+              "move": 4
+            },
+            "absent_purchases": 673,
+            "covered": 731,
+            "missed": 687,
+            "no_moves": 4,
+            "other": 6,
+            "purchase_linked_misses": 674,
+            "requested": 1418,
+            "unit_missing": 677
+          }
+        },
+        "full": {
+          "cases": 100,
+          "melee": {
+            "absent": 268,
+            "absent_cases": 37,
+            "absent_maps": 28,
+            "absent_origins": {
+              "faith": 242,
+              "gold": 26
+            },
+            "absent_purchases": 268,
+            "covered": 414,
+            "missed": 284,
+            "no_moves": 4,
+            "other": 12,
+            "purchase_linked_misses": 268,
+            "requested": 698,
+            "unit_missing": 268
+          }
+        }
+      },
+      "pairs": 200,
+      "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+      "prior_report_sha256": "b01bc9d14135090086e5829c1bb0896ecd9d03935ba5f138666da2ded8f98b8f",
+      "private_ai_attempts": "unknown",
+      "promotion": "HOLD",
+      "reference": {
+        "batches": 26,
+        "comparisons": 62,
+        "decisions": 12542240,
+        "joins": 1800,
+        "later": {
+          "executable_unlisted": 56,
+          "view_unavailable": 6
+        },
+        "mechanisms": {
+          "deferred_visibility": 60,
+          "deferred_visibility_and_gameplay": 2,
+          "executable_unlisted": 1366,
+          "script_identity": 200,
+          "view_unavailable": 172
+        },
+        "orders": 404,
+        "timing": "excluded",
+        "visibility_sha256": "64d75e7fb952187a3e41392ff3cb2ef5afbe371f27e5df956c0ccd6332305b3f"
+      },
+      "release": "68e86142104732705b328d71abfa6fdf9ba2c795",
+      "residuals": {
+        "absent_move_origins": [
+          {
+            "later_actor": 65,
+            "seat": 0,
+            "seed": 10005,
+            "turn": 62,
+            "unit_id": 67
+          },
+          {
+            "later_actor": null,
+            "seat": 1,
+            "seed": 10028,
+            "turn": 250,
+            "unit_id": 197
+          },
+          {
+            "later_actor": 70,
+            "seat": 0,
+            "seed": 10033,
+            "turn": 79,
+            "unit_id": 72
+          },
+          {
+            "later_actor": null,
+            "seat": 1,
+            "seed": 10049,
+            "turn": 159,
+            "unit_id": 148
+          }
+        ],
+        "collision": {
+          "observed_unit": "builder",
+          "planned_unit": "cuirassier",
+          "seat": 0,
+          "seed": 10039,
+          "turn": 185,
+          "unit_id": 140
+        },
+        "missing_purchase_probes": {
+          "fog": 214,
+          "full": 26
+        },
+        "nonpurchase_without_recorded_consumer": {
+          "fog": 7,
+          "full": 16
+        },
+        "standalone_purchase_probes": {
+          "fog": 460,
+          "full": 242
+        }
+      },
+      "retention": {
+        "fully_covered": 5,
+        "lost": 14,
+        "lost_melee_misses": 41,
+        "lost_purchase_misses": 40,
+        "maps": 50,
+        "menu_military": 1,
+        "native_military": 14,
+        "no_requests": 3,
+        "pairs": 100,
+        "replacement": 1,
+        "replacement_keys": [
+          [
+            10020,
+            1
+          ]
+        ],
+        "retained": 0,
+        "with_misses": 6,
+        "zero_misses": 8
+      },
+      "run_sha256": "078e38dd0d4b7e6f75cf9895aefc80d150e035016bff340d072428ddcb152092",
+      "schema": "task27.development/1",
+      "scope": "published Task 27 development diagnosis",
+      "starts": 600,
+      "strategic_causality": "unproven",
+      "summary_sha256": "873e70043b08fee85a772c41080947caaf944f07604d90e83395cceca22daf60",
+      "upstream_clearance": "unverified"
+    },
+    "reviewed_at": "da0c0c92e45661a8ef08cf7e9e69b2285065f4ff",
+    "schema": "av2.development-disposition/1",
+    "screening": "HOLD",
+    "timing": "excluded",
+    "upstream": "Tasks 24\u201326 reconciled for this run"
+  },
+  "founding": {
+    "archive_sha256": "75117ee4912b25e3fd5d9539d7551a2a7b88c1e88d769a320612a03222ecbbd7",
+    "forecast": false,
+    "paths": [
+      {
+        "action": {
+          "tech": "mining",
+          "type": "research"
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:d1a681645d8fb1b8",
+          "log": "fnv1a64:91652fd4f2eb944c",
+          "visible": "8d5fa2ac524f9eca5b265b338c29965507b2f56b0f0f1d1b29f6941b9bc60737"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:7848b69d66dcf11b",
+          "log": "fnv1a64:0000000000000000",
+          "visible": "f3191e7b9028f33e4b600df65f26552f02b948b18b036501e60025109703c7b9"
+        },
+        "archived_after": {
+          "game": "fnv1a64:d1a681645d8fb1b8",
+          "log": "fnv1a64:91652fd4f2eb944c",
+          "visible": "8d5fa2ac524f9eca5b265b338c29965507b2f56b0f0f1d1b29f6941b9bc60737"
+        },
+        "archived_before": {
+          "game": "fnv1a64:7848b69d66dcf11b",
+          "log": "fnv1a64:0000000000000000",
+          "visible": "f3191e7b9028f33e4b600df65f26552f02b948b18b036501e60025109703c7b9"
+        },
+        "archived_center": [
+          15,
+          6
+        ],
+        "archived_city": 5,
+        "differences": [],
+        "index": 16,
+        "seat": 0,
+        "seed": 100123,
+        "step": 0,
+        "through_step": true,
+        "turn": 1
+      },
+      {
+        "action": {
+          "civic": "code_of_laws",
+          "type": "civic"
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:1d8e66f6d4c5c1ba",
+          "log": "fnv1a64:392b61a45776aa42",
+          "visible": "239ad51f3a07298afd74bda2b91a6fb5244d12f649f1422a80538c84c7fe1eeb"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:d1a681645d8fb1b8",
+          "log": "fnv1a64:91652fd4f2eb944c",
+          "visible": "8d5fa2ac524f9eca5b265b338c29965507b2f56b0f0f1d1b29f6941b9bc60737"
+        },
+        "archived_after": {
+          "game": "fnv1a64:1d8e66f6d4c5c1ba",
+          "log": "fnv1a64:392b61a45776aa42",
+          "visible": "239ad51f3a07298afd74bda2b91a6fb5244d12f649f1422a80538c84c7fe1eeb"
+        },
+        "archived_before": {
+          "game": "fnv1a64:d1a681645d8fb1b8",
+          "log": "fnv1a64:91652fd4f2eb944c",
+          "visible": "8d5fa2ac524f9eca5b265b338c29965507b2f56b0f0f1d1b29f6941b9bc60737"
+        },
+        "archived_center": [
+          15,
+          6
+        ],
+        "archived_city": 5,
+        "differences": [],
+        "index": 14,
+        "seat": 0,
+        "seed": 100123,
+        "step": 1,
+        "through_step": true,
+        "turn": 1
+      },
+      {
+        "action": {
+          "to": [
+            15,
+            6
+          ],
+          "type": "move",
+          "unit": 1
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:4a650927b6489061",
+          "log": "fnv1a64:b19ad79f15d16ac2",
+          "visible": "8b96c759268e93fa85fdaa7da6a82f3e920e09c49da2f8c9ec3a46c23c854db6"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:1d8e66f6d4c5c1ba",
+          "log": "fnv1a64:392b61a45776aa42",
+          "visible": "239ad51f3a07298afd74bda2b91a6fb5244d12f649f1422a80538c84c7fe1eeb"
+        },
+        "archived_after": {
+          "game": "fnv1a64:4a650927b6489061",
+          "log": "fnv1a64:b19ad79f15d16ac2",
+          "visible": "8b96c759268e93fa85fdaa7da6a82f3e920e09c49da2f8c9ec3a46c23c854db6"
+        },
+        "archived_before": {
+          "game": "fnv1a64:1d8e66f6d4c5c1ba",
+          "log": "fnv1a64:392b61a45776aa42",
+          "visible": "239ad51f3a07298afd74bda2b91a6fb5244d12f649f1422a80538c84c7fe1eeb"
+        },
+        "archived_center": [
+          15,
+          6
+        ],
+        "archived_city": 5,
+        "differences": [],
+        "index": 3,
+        "seat": 0,
+        "seed": 100123,
+        "step": 2,
+        "through_step": true,
+        "turn": 1
+      },
+      {
+        "action": {
+          "type": "end_turn"
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:c178bcc55b73c800",
+          "log": "fnv1a64:a8e6ec0628ed4229",
+          "visible": "ed4e9a9d79be1ac1d7f676d02123e9d18c9f8c27ac063967f7f76ce5a32b8e69"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:4a650927b6489061",
+          "log": "fnv1a64:b19ad79f15d16ac2",
+          "visible": "8b96c759268e93fa85fdaa7da6a82f3e920e09c49da2f8c9ec3a46c23c854db6"
+        },
+        "archived_after": {
+          "game": "fnv1a64:c178bcc55b73c800",
+          "log": "fnv1a64:a8e6ec0628ed4229",
+          "visible": "ed4e9a9d79be1ac1d7f676d02123e9d18c9f8c27ac063967f7f76ce5a32b8e69"
+        },
+        "archived_before": {
+          "game": "fnv1a64:4a650927b6489061",
+          "log": "fnv1a64:b19ad79f15d16ac2",
+          "visible": "8b96c759268e93fa85fdaa7da6a82f3e920e09c49da2f8c9ec3a46c23c854db6"
+        },
+        "archived_center": [
+          15,
+          6
+        ],
+        "archived_city": 5,
+        "differences": [],
+        "index": 0,
+        "seat": 0,
+        "seed": 100123,
+        "step": 3,
+        "through_step": true,
+        "turn": 1
+      },
+      {
+        "action": {
+          "type": "found_city",
+          "unit": 1
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:919a50b38d3c25f8",
+          "log": "fnv1a64:ba5d9a0c7b36b2db",
+          "visible": "9a5e7cdd597bf2815d1e2985f4e7fa7e3591c1f3020f301236072480cfead429"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:2912bf740d5c5968",
+          "log": "fnv1a64:04e11504ee6f0df5",
+          "visible": "6003838e40afbebf230758d75be0698d0a1617d944865181163483a3cd93e225"
+        },
+        "archived_after": {
+          "game": "fnv1a64:ac16a063a8b0488b",
+          "log": "fnv1a64:ba5d9a0c7b36b2db",
+          "visible": "ae9cf7e64271f294d4ca19b525f6bd19c4cc84f55f2b52e474c48a61776aed56"
+        },
+        "archived_before": {
+          "game": "fnv1a64:d8fcfa8161aede65",
+          "log": "fnv1a64:04e11504ee6f0df5",
+          "visible": "4539d5a58a758d44afcfcc1995ba03d72cd8f4a290731994a39d6fddd0913e36"
+        },
+        "archived_center": [
+          15,
+          6
+        ],
+        "archived_city": 5,
+        "differences": [
+          "after.game",
+          "after.visible",
+          "before.game",
+          "before.visible"
+        ],
+        "index": 13,
+        "seat": 0,
+        "seed": 100123,
+        "step": 4,
+        "through_step": false,
+        "turn": 2
+      },
+      {
+        "action": {
+          "tech": "mining",
+          "type": "research"
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:caba522ffe9482c0",
+          "log": "fnv1a64:948644f1e19244df",
+          "visible": "1321e7432e44e9909ff46424101528d8b0fa8dc960953b972a2469671ddbf237"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:9871408a769c6069",
+          "log": "fnv1a64:536b581a793cc051",
+          "visible": "31c4ab216b8e3c1fb5f31d7983ba20fcec95f92201961064a2b0603b5e0dabd0"
+        },
+        "archived_after": {
+          "game": "fnv1a64:caba522ffe9482c0",
+          "log": "fnv1a64:948644f1e19244df",
+          "visible": "1321e7432e44e9909ff46424101528d8b0fa8dc960953b972a2469671ddbf237"
+        },
+        "archived_before": {
+          "game": "fnv1a64:9871408a769c6069",
+          "log": "fnv1a64:536b581a793cc051",
+          "visible": "31c4ab216b8e3c1fb5f31d7983ba20fcec95f92201961064a2b0603b5e0dabd0"
+        },
+        "archived_center": [
+          4,
+          9
+        ],
+        "archived_city": 6,
+        "differences": [],
+        "index": 16,
+        "seat": 1,
+        "seed": 100123,
+        "step": 0,
+        "through_step": true,
+        "turn": 1
+      },
+      {
+        "action": {
+          "civic": "code_of_laws",
+          "type": "civic"
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:cf15aed464985b6a",
+          "log": "fnv1a64:b49e1a1da3e7662e",
+          "visible": "74d47b79d609d50a53bbf528adc1d0e7366821c52b6348c80b9bc77951a66d3f"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:caba522ffe9482c0",
+          "log": "fnv1a64:948644f1e19244df",
+          "visible": "1321e7432e44e9909ff46424101528d8b0fa8dc960953b972a2469671ddbf237"
+        },
+        "archived_after": {
+          "game": "fnv1a64:cf15aed464985b6a",
+          "log": "fnv1a64:b49e1a1da3e7662e",
+          "visible": "74d47b79d609d50a53bbf528adc1d0e7366821c52b6348c80b9bc77951a66d3f"
+        },
+        "archived_before": {
+          "game": "fnv1a64:caba522ffe9482c0",
+          "log": "fnv1a64:948644f1e19244df",
+          "visible": "1321e7432e44e9909ff46424101528d8b0fa8dc960953b972a2469671ddbf237"
+        },
+        "archived_center": [
+          4,
+          9
+        ],
+        "archived_city": 6,
+        "differences": [],
+        "index": 14,
+        "seat": 1,
+        "seed": 100123,
+        "step": 1,
+        "through_step": true,
+        "turn": 1
+      },
+      {
+        "action": {
+          "to": [
+            5,
+            9
+          ],
+          "type": "move",
+          "unit": 3
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:162d988732cf75c7",
+          "log": "fnv1a64:9ac341d3f6f5c556",
+          "visible": "06fd666cb71ee630dba820cf1841ad084d136a0ec87ef7cae2eff85a72634beb"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:cf15aed464985b6a",
+          "log": "fnv1a64:b49e1a1da3e7662e",
+          "visible": "74d47b79d609d50a53bbf528adc1d0e7366821c52b6348c80b9bc77951a66d3f"
+        },
+        "archived_after": {
+          "game": "fnv1a64:162d988732cf75c7",
+          "log": "fnv1a64:9ac341d3f6f5c556",
+          "visible": "06fd666cb71ee630dba820cf1841ad084d136a0ec87ef7cae2eff85a72634beb"
+        },
+        "archived_before": {
+          "game": "fnv1a64:cf15aed464985b6a",
+          "log": "fnv1a64:b49e1a1da3e7662e",
+          "visible": "74d47b79d609d50a53bbf528adc1d0e7366821c52b6348c80b9bc77951a66d3f"
+        },
+        "archived_center": [
+          4,
+          9
+        ],
+        "archived_city": 6,
+        "differences": [],
+        "index": 4,
+        "seat": 1,
+        "seed": 100123,
+        "step": 2,
+        "through_step": true,
+        "turn": 1
+      },
+      {
+        "action": {
+          "type": "end_turn"
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:cd918a30f22641b6",
+          "log": "fnv1a64:01bf9e3c2d9fd75a",
+          "visible": "8e39d5d5a0c37d39d9f5884e7ec5cc76c5776c4e39ca67d6690004ed57ef944f"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:162d988732cf75c7",
+          "log": "fnv1a64:9ac341d3f6f5c556",
+          "visible": "06fd666cb71ee630dba820cf1841ad084d136a0ec87ef7cae2eff85a72634beb"
+        },
+        "archived_after": {
+          "game": "fnv1a64:cf4f1d275be6b163",
+          "log": "fnv1a64:01bf9e3c2d9fd75a",
+          "visible": "36aeede5236ab903b405cd0fd7b9e684768d0720a5391eab512906f3b47dddc1"
+        },
+        "archived_before": {
+          "game": "fnv1a64:162d988732cf75c7",
+          "log": "fnv1a64:9ac341d3f6f5c556",
+          "visible": "06fd666cb71ee630dba820cf1841ad084d136a0ec87ef7cae2eff85a72634beb"
+        },
+        "archived_center": [
+          4,
+          9
+        ],
+        "archived_city": 6,
+        "differences": [
+          "after.game",
+          "after.visible"
+        ],
+        "index": 0,
+        "seat": 1,
+        "seed": 100123,
+        "step": 3,
+        "through_step": false,
+        "turn": 1
+      },
+      {
+        "action": {
+          "to": [
+            4,
+            9
+          ],
+          "type": "move",
+          "unit": 3
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:48840a3391a36a84",
+          "log": "fnv1a64:8dfe9efd9a7095ca",
+          "visible": "79a29277a37b092e0b049e1e090d57c84584809e8834660945eb2c1098fcdb36"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:af9c1f3dff3f06f1",
+          "log": "fnv1a64:e6fc9356004d714f",
+          "visible": "42ecaf1ff9bfd950fbcc36e50327f14dbc98001fbf70e9f40f63de5bf6e32c3a"
+        },
+        "archived_after": {
+          "game": "fnv1a64:b9cc411f9fb6df79",
+          "log": "fnv1a64:8dfe9efd9a7095ca",
+          "visible": "59f46cf9384a70b5b65e01a371980253026acfa3a9d6e863f3b99370a68743f8"
+        },
+        "archived_before": {
+          "game": "fnv1a64:0e728f7b22772efa",
+          "log": "fnv1a64:e6fc9356004d714f",
+          "visible": "fc726a6de3a12bf9893f296692ddf43b334e6c5c99c99f912f4ed685dd3f28fa"
+        },
+        "archived_center": [
+          4,
+          9
+        ],
+        "archived_city": 6,
+        "differences": [
+          "after.game",
+          "after.visible",
+          "before.game",
+          "before.visible"
+        ],
+        "index": 1,
+        "seat": 1,
+        "seed": 100123,
+        "step": 4,
+        "through_step": false,
+        "turn": 2
+      },
+      {
+        "action": {
+          "type": "end_turn"
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:fc78d343fe2cb1e3",
+          "log": "fnv1a64:b68a57837c5edab4",
+          "visible": "569bd8505005ebae2dc74010f497b98a36dfcb2c57e0f7f9999acb1e36a799b1"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:48840a3391a36a84",
+          "log": "fnv1a64:8dfe9efd9a7095ca",
+          "visible": "79a29277a37b092e0b049e1e090d57c84584809e8834660945eb2c1098fcdb36"
+        },
+        "archived_after": {
+          "game": "fnv1a64:4084e841a7d3fd3b",
+          "log": "fnv1a64:b68a57837c5edab4",
+          "visible": "1984083f858b83ff4b3f238a3fdddcbea91c35fd5821b32b2324298d8c7c604a"
+        },
+        "archived_before": {
+          "game": "fnv1a64:b9cc411f9fb6df79",
+          "log": "fnv1a64:8dfe9efd9a7095ca",
+          "visible": "59f46cf9384a70b5b65e01a371980253026acfa3a9d6e863f3b99370a68743f8"
+        },
+        "archived_center": [
+          4,
+          9
+        ],
+        "archived_city": 6,
+        "differences": [
+          "after.game",
+          "after.visible",
+          "before.game",
+          "before.visible"
+        ],
+        "index": 0,
+        "seat": 1,
+        "seed": 100123,
+        "step": 5,
+        "through_step": false,
+        "turn": 2
+      },
+      {
+        "action": {
+          "type": "found_city",
+          "unit": 3
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:14e9329566d6f3d8",
+          "log": "fnv1a64:02d43683c705cd80",
+          "visible": "a4bca217407920d59e4a7d00c1ff10d4402b90d5f5974db8b8ed75f8beb8c958"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:e25514edd87640d8",
+          "log": "fnv1a64:d3b1c61d682d5c99",
+          "visible": "6ad248c0f55afca24938c60b013c72928e4bb9f75fa8e4204732f1dbf3e95715"
+        },
+        "archived_after": {
+          "game": "fnv1a64:b1ace00d53b0b9ac",
+          "log": "fnv1a64:02d43683c705cd80",
+          "visible": "31f3fdb256fd491d61674aa530240c8ab65292ee73662463ebc7749ac61e86ff"
+        },
+        "archived_before": {
+          "game": "fnv1a64:ea72006baa429f04",
+          "log": "fnv1a64:d3b1c61d682d5c99",
+          "visible": "a879a6b098f9c3e95ff22a7793ca285079fe0bc98017a9e0833fd7c64c54a2ac"
+        },
+        "archived_center": [
+          4,
+          9
+        ],
+        "archived_city": 6,
+        "differences": [
+          "after.game",
+          "after.visible",
+          "before.game",
+          "before.visible"
+        ],
+        "index": 13,
+        "seat": 1,
+        "seed": 100123,
+        "step": 6,
+        "through_step": false,
+        "turn": 3
+      },
+      {
+        "action": {
+          "tech": "mining",
+          "type": "research"
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:7753577f3b6aa20b",
+          "log": "fnv1a64:91652fd4f2eb944c",
+          "visible": "74d277f4724bd7202daf67565a4b09323fe516398caa626d49c15ea613c5d55a"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:fda8319022f21048",
+          "log": "fnv1a64:0000000000000000",
+          "visible": "91d823c3cc87efe0b6d9eff7fedeee9aead2d79fb796a439f99e2471c123b935"
+        },
+        "archived_after": {
+          "game": "fnv1a64:7753577f3b6aa20b",
+          "log": "fnv1a64:91652fd4f2eb944c",
+          "visible": "74d277f4724bd7202daf67565a4b09323fe516398caa626d49c15ea613c5d55a"
+        },
+        "archived_before": {
+          "game": "fnv1a64:fda8319022f21048",
+          "log": "fnv1a64:0000000000000000",
+          "visible": "91d823c3cc87efe0b6d9eff7fedeee9aead2d79fb796a439f99e2471c123b935"
+        },
+        "archived_center": [
+          3,
+          8
+        ],
+        "archived_city": 5,
+        "differences": [],
+        "index": 16,
+        "seat": 0,
+        "seed": 100139,
+        "step": 0,
+        "through_step": true,
+        "turn": 1
+      },
+      {
+        "action": {
+          "civic": "code_of_laws",
+          "type": "civic"
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:377850d6ad543d01",
+          "log": "fnv1a64:392b61a45776aa42",
+          "visible": "eeda2ffc795b7b12759bfbdef5c45b349f30860be6df490fda37ff81ad7260c6"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:7753577f3b6aa20b",
+          "log": "fnv1a64:91652fd4f2eb944c",
+          "visible": "74d277f4724bd7202daf67565a4b09323fe516398caa626d49c15ea613c5d55a"
+        },
+        "archived_after": {
+          "game": "fnv1a64:377850d6ad543d01",
+          "log": "fnv1a64:392b61a45776aa42",
+          "visible": "eeda2ffc795b7b12759bfbdef5c45b349f30860be6df490fda37ff81ad7260c6"
+        },
+        "archived_before": {
+          "game": "fnv1a64:7753577f3b6aa20b",
+          "log": "fnv1a64:91652fd4f2eb944c",
+          "visible": "74d277f4724bd7202daf67565a4b09323fe516398caa626d49c15ea613c5d55a"
+        },
+        "archived_center": [
+          3,
+          8
+        ],
+        "archived_city": 5,
+        "differences": [],
+        "index": 14,
+        "seat": 0,
+        "seed": 100139,
+        "step": 1,
+        "through_step": true,
+        "turn": 1
+      },
+      {
+        "action": {
+          "to": [
+            3,
+            8
+          ],
+          "type": "move",
+          "unit": 1
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:a72d55916ef3218a",
+          "log": "fnv1a64:8040d0da603f3613",
+          "visible": "2c2aa1793aa84e00142af682f7ea88dac3cf80bc0dad72468f1d9f8209e13950"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:377850d6ad543d01",
+          "log": "fnv1a64:392b61a45776aa42",
+          "visible": "eeda2ffc795b7b12759bfbdef5c45b349f30860be6df490fda37ff81ad7260c6"
+        },
+        "archived_after": {
+          "game": "fnv1a64:a72d55916ef3218a",
+          "log": "fnv1a64:8040d0da603f3613",
+          "visible": "2c2aa1793aa84e00142af682f7ea88dac3cf80bc0dad72468f1d9f8209e13950"
+        },
+        "archived_before": {
+          "game": "fnv1a64:377850d6ad543d01",
+          "log": "fnv1a64:392b61a45776aa42",
+          "visible": "eeda2ffc795b7b12759bfbdef5c45b349f30860be6df490fda37ff81ad7260c6"
+        },
+        "archived_center": [
+          3,
+          8
+        ],
+        "archived_city": 5,
+        "differences": [],
+        "index": 2,
+        "seat": 0,
+        "seed": 100139,
+        "step": 2,
+        "through_step": true,
+        "turn": 1
+      },
+      {
+        "action": {
+          "type": "end_turn"
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:6bdc1343a5aa33f9",
+          "log": "fnv1a64:5371df392cdf8456",
+          "visible": "69b3e818a8ca8d47ada9f301ff81f3735d3cc4b0ef40a7f5c994951c7a5bcab7"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:a72d55916ef3218a",
+          "log": "fnv1a64:8040d0da603f3613",
+          "visible": "2c2aa1793aa84e00142af682f7ea88dac3cf80bc0dad72468f1d9f8209e13950"
+        },
+        "archived_after": {
+          "game": "fnv1a64:6bdc1343a5aa33f9",
+          "log": "fnv1a64:5371df392cdf8456",
+          "visible": "69b3e818a8ca8d47ada9f301ff81f3735d3cc4b0ef40a7f5c994951c7a5bcab7"
+        },
+        "archived_before": {
+          "game": "fnv1a64:a72d55916ef3218a",
+          "log": "fnv1a64:8040d0da603f3613",
+          "visible": "2c2aa1793aa84e00142af682f7ea88dac3cf80bc0dad72468f1d9f8209e13950"
+        },
+        "archived_center": [
+          3,
+          8
+        ],
+        "archived_city": 5,
+        "differences": [],
+        "index": 0,
+        "seat": 0,
+        "seed": 100139,
+        "step": 3,
+        "through_step": true,
+        "turn": 1
+      },
+      {
+        "action": {
+          "type": "found_city",
+          "unit": 1
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:80bfe2bed68437cf",
+          "log": "fnv1a64:4bf9fdbf9fdce223",
+          "visible": "461f34ef2128def5675e5b45ea8c572e3a889e20c96da2deb42f9960dacfd2b9"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:1b46b993a5d88209",
+          "log": "fnv1a64:1830661265f22e1e",
+          "visible": "acb4d619be3c7c86bbb3eacdc4f2d5a53b95fe15fe02598b2215bbb229c9d581"
+        },
+        "archived_after": {
+          "game": "fnv1a64:c7f5261baf6718d5",
+          "log": "fnv1a64:4bf9fdbf9fdce223",
+          "visible": "f550c4d048db33c37a67e8c904c65da6ea839e2aaa06cd871ccccdbeb95a37f5"
+        },
+        "archived_before": {
+          "game": "fnv1a64:862c7424018d72c9",
+          "log": "fnv1a64:1830661265f22e1e",
+          "visible": "a207a1ffd23f920537b8cda609af0efffb7b04a818f5026a1fdf855008af7cc3"
+        },
+        "archived_center": [
+          3,
+          8
+        ],
+        "archived_city": 5,
+        "differences": [
+          "after.game",
+          "after.visible",
+          "before.game",
+          "before.visible"
+        ],
+        "index": 13,
+        "seat": 0,
+        "seed": 100139,
+        "step": 4,
+        "through_step": false,
+        "turn": 2
+      },
+      {
+        "action": {
+          "tech": "mining",
+          "type": "research"
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:1e5318d32e27052d",
+          "log": "fnv1a64:dff8359b14266371",
+          "visible": "e9ec7461bb1efdccf6aaf9dd063925b6d274240d1aac838e473183abdc578eda"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:7fdaebd223fcebbe",
+          "log": "fnv1a64:4bc655ae510e0ceb",
+          "visible": "5c1902bcb9e9d330a0199577f4a19668684fbdcfc922f56def0d882d7baf0783"
+        },
+        "archived_after": {
+          "game": "fnv1a64:1e5318d32e27052d",
+          "log": "fnv1a64:dff8359b14266371",
+          "visible": "e9ec7461bb1efdccf6aaf9dd063925b6d274240d1aac838e473183abdc578eda"
+        },
+        "archived_before": {
+          "game": "fnv1a64:7fdaebd223fcebbe",
+          "log": "fnv1a64:4bc655ae510e0ceb",
+          "visible": "5c1902bcb9e9d330a0199577f4a19668684fbdcfc922f56def0d882d7baf0783"
+        },
+        "archived_center": [
+          19,
+          8
+        ],
+        "archived_city": 5,
+        "differences": [],
+        "index": 12,
+        "seat": 1,
+        "seed": 100139,
+        "step": 0,
+        "through_step": true,
+        "turn": 1
+      },
+      {
+        "action": {
+          "civic": "code_of_laws",
+          "type": "civic"
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:110d0ff788899e3f",
+          "log": "fnv1a64:917ca725e9de1e34",
+          "visible": "b257127d01ece532d18dcad72208a8a4c252b0ea387f5dcf7eee090cbfe13de9"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:1e5318d32e27052d",
+          "log": "fnv1a64:dff8359b14266371",
+          "visible": "e9ec7461bb1efdccf6aaf9dd063925b6d274240d1aac838e473183abdc578eda"
+        },
+        "archived_after": {
+          "game": "fnv1a64:110d0ff788899e3f",
+          "log": "fnv1a64:917ca725e9de1e34",
+          "visible": "b257127d01ece532d18dcad72208a8a4c252b0ea387f5dcf7eee090cbfe13de9"
+        },
+        "archived_before": {
+          "game": "fnv1a64:1e5318d32e27052d",
+          "log": "fnv1a64:dff8359b14266371",
+          "visible": "e9ec7461bb1efdccf6aaf9dd063925b6d274240d1aac838e473183abdc578eda"
+        },
+        "archived_center": [
+          19,
+          8
+        ],
+        "archived_city": 5,
+        "differences": [],
+        "index": 10,
+        "seat": 1,
+        "seed": 100139,
+        "step": 1,
+        "through_step": true,
+        "turn": 1
+      },
+      {
+        "action": {
+          "type": "found_city",
+          "unit": 3
+        },
+        "adjusted_after": {
+          "game": "fnv1a64:ab32575172f723f1",
+          "log": "fnv1a64:f6330647d7bd5d8f",
+          "visible": "3b4f84ccdd200629917ffe27b55e4fa82555b3825239f21d23788b92f619a22c"
+        },
+        "adjusted_before": {
+          "game": "fnv1a64:110d0ff788899e3f",
+          "log": "fnv1a64:917ca725e9de1e34",
+          "visible": "b257127d01ece532d18dcad72208a8a4c252b0ea387f5dcf7eee090cbfe13de9"
+        },
+        "archived_after": {
+          "game": "fnv1a64:ab32575172f723f1",
+          "log": "fnv1a64:f6330647d7bd5d8f",
+          "visible": "3b4f84ccdd200629917ffe27b55e4fa82555b3825239f21d23788b92f619a22c"
+        },
+        "archived_before": {
+          "game": "fnv1a64:110d0ff788899e3f",
+          "log": "fnv1a64:917ca725e9de1e34",
+          "visible": "b257127d01ece532d18dcad72208a8a4c252b0ea387f5dcf7eee090cbfe13de9"
+        },
+        "archived_center": [
+          19,
+          8
+        ],
+        "archived_city": 5,
+        "differences": [],
+        "index": 9,
+        "seat": 1,
+        "seed": 100139,
+        "step": 2,
+        "through_step": true,
+        "turn": 1
+      }
+    ],
+    "promotion": "HOLD",
+    "rows": [
+      {
+        "center": [
+          15,
+          6
+        ],
+        "city": 5,
+        "cleared": 5.0,
+        "cleared_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                16,
+                6
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "closing": "exact",
+        "correction": 0.0,
+        "forecast": null,
+        "indices": [
+          16,
+          14,
+          3,
+          0,
+          13
+        ],
+        "isolated": [],
+        "matched": false,
+        "model": 5.0,
+        "native": 5.0,
+        "native_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                16,
+                6
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "observed": 5.0,
+        "projected": 5.0,
+        "public_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                16,
+                6
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "remaining": 0.0,
+        "resources": [
+          {
+            "alone": 5.0,
+            "alone_correction": 0.0,
+            "bare": 1.0,
+            "name": "antiquity_site",
+            "pos": [
+              14,
+              7
+            ],
+            "production": 1.0,
+            "without": 5.0,
+            "without_correction": 0.0
+          }
+        ],
+        "seat": 0,
+        "seed": 100123,
+        "turn": 2
+      },
+      {
+        "center": [
+          4,
+          9
+        ],
+        "city": 6,
+        "cleared": 6.0,
+        "cleared_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 2.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                4,
+                8
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "closing": "closing_player_changed",
+        "correction": 0.0,
+        "forecast": null,
+        "indices": [
+          16,
+          14,
+          4,
+          0,
+          1,
+          0,
+          13
+        ],
+        "isolated": [],
+        "matched": false,
+        "model": 6.0,
+        "native": 6.0,
+        "native_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 2.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                4,
+                8
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 1.0
+              }
+            ]
+          ]
+        },
+        "observed": 6.0,
+        "projected": 6.0,
+        "public_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 2.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                4,
+                8
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "remaining": 0.0,
+        "resources": [
+          {
+            "alone": 6.0,
+            "alone_correction": 0.0,
+            "bare": 2.0,
+            "name": "aluminum",
+            "pos": [
+              4,
+              8
+            ],
+            "production": 2.0,
+            "without": 6.0,
+            "without_correction": 0.0
+          }
+        ],
+        "seat": 1,
+        "seed": 100123,
+        "turn": 3
+      },
+      {
+        "center": [
+          3,
+          8
+        ],
+        "city": 5,
+        "cleared": 5.0,
+        "cleared_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                2,
+                9
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "closing": "city_changed",
+        "correction": 1.0,
+        "forecast": false,
+        "indices": [
+          16,
+          14,
+          2,
+          0,
+          13
+        ],
+        "isolated": [
+          [
+            3,
+            9
+          ]
+        ],
+        "matched": false,
+        "model": 5.0,
+        "native": 6.0,
+        "native_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                3,
+                9
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 3.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "observed": 6.0,
+        "projected": 5.0,
+        "public_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                2,
+                9
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "remaining": 0.0,
+        "resources": [
+          {
+            "alone": 6.0,
+            "alone_correction": 1.0,
+            "bare": 1.0,
+            "name": "coal",
+            "pos": [
+              3,
+              9
+            ],
+            "production": 3.0,
+            "without": 5.0,
+            "without_correction": 0.0
+          }
+        ],
+        "seat": 0,
+        "seed": 100139,
+        "turn": 2
+      },
+      {
+        "center": [
+          19,
+          8
+        ],
+        "city": 5,
+        "cleared": 5.0,
+        "cleared_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                20,
+                7
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "closing": "city_changed",
+        "correction": 1.0,
+        "forecast": true,
+        "indices": [
+          12,
+          10,
+          9
+        ],
+        "isolated": [
+          [
+            19,
+            7
+          ]
+        ],
+        "matched": true,
+        "model": 5.0,
+        "native": 6.0,
+        "native_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                19,
+                7
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 3.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "observed": 6.0,
+        "projected": 5.0,
+        "public_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                20,
+                7
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "remaining": 0.0,
+        "resources": [
+          {
+            "alone": 6.0,
+            "alone_correction": 1.0,
+            "bare": 1.0,
+            "name": "coal",
+            "pos": [
+              19,
+              7
+            ],
+            "production": 3.0,
+            "without": 5.0,
+            "without_correction": 0.0
+          }
+        ],
+        "seat": 1,
+        "seed": 100139,
+        "turn": 1
+      }
+    ],
+    "scope": "engineering"
+  },
+  "founding_sha256": "2ba0619fb1ef66f1bb32d2eb98a1ecc268ade7c06e95fa30a22a0638fee96b7e",
+  "independent": [
+    {
+      "action": {
+        "city": 5,
+        "item": {
+          "unit": "scout"
+        },
+        "type": "produce"
+      },
+      "arm": "stop",
+      "attempts": 6,
+      "birth": null,
+      "branch": "blocked",
+      "cancelled": 9,
+      "debit": 0,
+      "destination": null,
+      "farm": null,
+      "index": 15,
+      "mask": 3,
+      "moved": null,
+      "plot": null,
+      "recovered": 1,
+      "scout_queued": true,
+      "status": "exact",
+      "submitted": true,
+      "turn": 57
+    },
+    {
+      "action": {
+        "city": 5,
+        "cost": 25.0,
+        "pos": [
+          18,
+          4
+        ],
+        "type": "buy_plot"
+      },
+      "arm": "scout",
+      "attempts": 7,
+      "birth": null,
+      "branch": "blocked",
+      "cancelled": 7,
+      "debit": 25.0,
+      "destination": null,
+      "farm": null,
+      "index": 28,
+      "mask": 3,
+      "moved": null,
+      "plot": [
+        18,
+        4
+      ],
+      "recovered": 1,
+      "scout_queued": false,
+      "status": "exact",
+      "submitted": true,
+      "turn": 57
+    },
+    {
+      "action": {
+        "improvement": "farm",
+        "type": "improve",
+        "unit": 7
+      },
+      "arm": "full",
+      "attempts": 8,
+      "birth": null,
+      "branch": "blocked",
+      "cancelled": 5,
+      "debit": 0,
+      "destination": null,
+      "farm": [
+        13,
+        5
+      ],
+      "index": 13,
+      "mask": 3,
+      "moved": null,
+      "plot": null,
+      "recovered": 1,
+      "scout_queued": false,
+      "status": "exact",
+      "submitted": true,
+      "turn": 57
+    },
+    {
+      "action": {
+        "city": 5,
+        "item": {
+          "unit": "scout"
+        },
+        "type": "produce"
+      },
+      "arm": "stop",
+      "attempts": 6,
+      "birth": null,
+      "branch": "blocked",
+      "cancelled": 9,
+      "debit": 0,
+      "destination": null,
+      "farm": null,
+      "index": 15,
+      "mask": 7,
+      "moved": null,
+      "plot": null,
+      "recovered": 1,
+      "scout_queued": true,
+      "status": "exact",
+      "submitted": true,
+      "turn": 57
+    },
+    {
+      "action": {
+        "city": 5,
+        "cost": 25.0,
+        "pos": [
+          18,
+          4
+        ],
+        "type": "buy_plot"
+      },
+      "arm": "scout",
+      "attempts": 7,
+      "birth": null,
+      "branch": "blocked",
+      "cancelled": 7,
+      "debit": 25.0,
+      "destination": null,
+      "farm": null,
+      "index": 28,
+      "mask": 7,
+      "moved": null,
+      "plot": [
+        18,
+        4
+      ],
+      "recovered": 1,
+      "scout_queued": false,
+      "status": "exact",
+      "submitted": true,
+      "turn": 57
+    },
+    {
+      "action": {
+        "improvement": "farm",
+        "type": "improve",
+        "unit": 7
+      },
+      "arm": "full",
+      "attempts": 8,
+      "birth": null,
+      "branch": "blocked",
+      "cancelled": 5,
+      "debit": 0,
+      "destination": null,
+      "farm": [
+        13,
+        5
+      ],
+      "index": 13,
+      "mask": 7,
+      "moved": null,
+      "plot": null,
+      "recovered": 1,
+      "scout_queued": false,
+      "status": "exact",
+      "submitted": true,
+      "turn": 57
+    },
+    {
+      "action": {
+        "city": 5,
+        "item": {
+          "unit": "scout"
+        },
+        "type": "produce"
+      },
+      "arm": "stop",
+      "attempts": 6,
+      "birth": null,
+      "branch": "blocked",
+      "cancelled": 11,
+      "debit": 0,
+      "destination": null,
+      "farm": null,
+      "index": 8,
+      "mask": 3,
+      "moved": null,
+      "plot": null,
+      "recovered": 1,
+      "scout_queued": true,
+      "status": "exact",
+      "submitted": true,
+      "turn": 58
+    },
+    {
+      "action": {
+        "city": 5,
+        "currency": "gold",
+        "formation": 0,
+        "type": "buy",
+        "unit": "builder"
+      },
+      "arm": "scout",
+      "attempts": 7,
+      "birth": 33,
+      "branch": "blocked",
+      "cancelled": 9,
+      "debit": 108.0,
+      "destination": null,
+      "farm": null,
+      "index": 23,
+      "mask": 3,
+      "moved": null,
+      "plot": null,
+      "recovered": 1,
+      "scout_queued": false,
+      "status": "exact",
+      "submitted": true,
+      "turn": 58
+    },
+    {
+      "action": {
+        "to": [
+          16,
+          4
+        ],
+        "type": "move",
+        "unit": 33
+      },
+      "arm": "full",
+      "attempts": 8,
+      "birth": null,
+      "branch": "blocked",
+      "cancelled": 7,
+      "debit": 0,
+      "destination": [
+        16,
+        4
+      ],
+      "farm": null,
+      "index": 8,
+      "mask": 3,
+      "moved": 33,
+      "plot": null,
+      "recovered": 1,
+      "scout_queued": false,
+      "status": "exact",
+      "submitted": true,
+      "turn": 58
+    },
+    {
+      "action": {
+        "city": 5,
+        "item": {
+          "unit": "scout"
+        },
+        "type": "produce"
+      },
+      "arm": "stop",
+      "attempts": 6,
+      "birth": null,
+      "branch": "blocked",
+      "cancelled": 11,
+      "debit": 0,
+      "destination": null,
+      "farm": null,
+      "index": 8,
+      "mask": 7,
+      "moved": null,
+      "plot": null,
+      "recovered": 1,
+      "scout_queued": true,
+      "status": "exact",
+      "submitted": true,
+      "turn": 58
+    },
+    {
+      "action": {
+        "city": 5,
+        "currency": "gold",
+        "formation": 0,
+        "type": "buy",
+        "unit": "builder"
+      },
+      "arm": "scout",
+      "attempts": 7,
+      "birth": 33,
+      "branch": "blocked",
+      "cancelled": 9,
+      "debit": 108.0,
+      "destination": null,
+      "farm": null,
+      "index": 23,
+      "mask": 7,
+      "moved": null,
+      "plot": null,
+      "recovered": 1,
+      "scout_queued": false,
+      "status": "exact",
+      "submitted": true,
+      "turn": 58
+    },
+    {
+      "action": {
+        "to": [
+          16,
+          4
+        ],
+        "type": "move",
+        "unit": 33
+      },
+      "arm": "full",
+      "attempts": 8,
+      "birth": null,
+      "branch": "blocked",
+      "cancelled": 7,
+      "debit": 0,
+      "destination": [
+        16,
+        4
+      ],
+      "farm": null,
+      "index": 8,
+      "mask": 7,
+      "moved": 33,
+      "plot": null,
+      "recovered": 1,
+      "scout_queued": false,
+      "status": "exact",
+      "submitted": true,
+      "turn": 58
+    },
+    {
+      "action": {
+        "city": 5,
+        "item": {
+          "unit": "scout"
+        },
+        "type": "produce"
+      },
+      "arm": "stop",
+      "attempts": 6,
+      "birth": null,
+      "branch": "open",
+      "cancelled": 9,
+      "debit": 0,
+      "destination": null,
+      "farm": null,
+      "index": 15,
+      "mask": 3,
+      "moved": null,
+      "plot": null,
+      "recovered": 1,
+      "scout_queued": true,
+      "status": "exact",
+      "submitted": true,
+      "turn": 57
+    },
+    {
+      "action": {
+        "city": 5,
+        "cost": 25.0,
+        "pos": [
+          18,
+          4
+        ],
+        "type": "buy_plot"
+      },
+      "arm": "scout",
+      "attempts": 7,
+      "birth": null,
+      "branch": "open",
+      "cancelled": 7,
+      "debit": 25.0,
+      "destination": null,
+      "farm": null,
+      "index": 28,
+      "mask": 3,
+      "moved": null,
+      "plot": [
+        18,
+        4
+      ],
+      "recovered": 1,
+      "scout_queued": false,
+      "status": "exact",
+      "submitted": true,
+      "turn": 57
+    },
+    {
+      "action": {
+        "improvement": "farm",
+        "type": "improve",
+        "unit": 7
+      },
+      "arm": "full",
+      "attempts": 8,
+      "birth": null,
+      "branch": "open",
+      "cancelled": 5,
+      "debit": 0,
+      "destination": null,
+      "farm": [
+        14,
+        5
+      ],
+      "index": 13,
+      "mask": 3,
+      "moved": null,
+      "plot": null,
+      "recovered": 1,
+      "scout_queued": false,
+      "status": "exact",
+      "submitted": true,
+      "turn": 57
+    },
+    {
+      "action": {
+        "city": 5,
+        "item": {
+          "unit": "scout"
+        },
+        "type": "produce"
+      },
+      "arm": "stop",
+      "attempts": 6,
+      "birth": null,
+      "branch": "open",
+      "cancelled": 9,
+      "debit": 0,
+      "destination": null,
+      "farm": null,
+      "index": 15,
+      "mask": 7,
+      "moved": null,
+      "plot": null,
+      "recovered": 1,
+      "scout_queued": true,
+      "status": "exact",
+      "submitted": true,
+      "turn": 57
+    },
+    {
+      "action": {
+        "city": 5,
+        "cost": 25.0,
+        "pos": [
+          18,
+          4
+        ],
+        "type": "buy_plot"
+      },
+      "arm": "scout",
+      "attempts": 7,
+      "birth": null,
+      "branch": "open",
+      "cancelled": 7,
+      "debit": 25.0,
+      "destination": null,
+      "farm": null,
+      "index": 28,
+      "mask": 7,
+      "moved": null,
+      "plot": [
+        18,
+        4
+      ],
+      "recovered": 1,
+      "scout_queued": false,
+      "status": "exact",
+      "submitted": true,
+      "turn": 57
+    },
+    {
+      "action": {
+        "improvement": "farm",
+        "type": "improve",
+        "unit": 7
+      },
+      "arm": "full",
+      "attempts": 8,
+      "birth": null,
+      "branch": "open",
+      "cancelled": 5,
+      "debit": 0,
+      "destination": null,
+      "farm": [
+        14,
+        5
+      ],
+      "index": 13,
+      "mask": 7,
+      "moved": null,
+      "plot": null,
+      "recovered": 1,
+      "scout_queued": false,
+      "status": "exact",
+      "submitted": true,
+      "turn": 57
+    }
+  ],
+  "offline_python": 4105,
+  "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "promotion": "HOLD",
+  "protocol_sha256": "7f13e193e6c7e5495cd9f9ab62b9469333c92a57dbd38c69b927160603e70b14",
+  "receipts_sha256": "ed6f39606d91721bcbec6e374dc05b9ac17d4423cf243086d53893383568416b",
+  "scope": "engineering",
+  "signed": {
+    "by_seed": {
+      "100123": 159,
+      "100139": 29
+    },
+    "checks_sha256": "44c28bbd4c689c7d4c97a4c7dd856eec733d8700d7bc2319169e930851ea7093",
+    "ledger_sha256": "1409c95ae1c663d6ac418832d2d623eb7d816b61fc0e71744bf0ca8ffe593243",
+    "python": 3532,
+    "revision": "7a6eafc78a3acf7fff9e67989655daf8be920b4a",
+    "rust": 67,
+    "seconds": 702.2684138750192,
+    "starts": 188,
+    "targets": 59,
+    "tests": 3599
+  },
+  "source_patch_sha256": "4750c2703ce31d55a128e536dd979e7d7533aa2d1f0f36f4b3de7e645396d14f"
+}
