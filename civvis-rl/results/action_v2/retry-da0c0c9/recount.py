@@ -1,6 +1,7 @@
 """Recount six caller-authenticated retry lines against the published V1 forks.
 
-Steps, attempts, proofs, payments and work share the indexed attempt order.
+Steps, attempts, proofs and payments share the indexed attempt order.
+A single work receipt belongs exclusively to the rechecked improvement.
 Only the request at plan 2 offset 1 can earn credit. The synthetic or automatic
 EndTurn provides the boundary after its immediate feedback.
 """
@@ -84,8 +85,7 @@ def check_prefix(trial, control, cut):
     steps = trial["steps"]
     for k in ("steps", "proofs", "payments"):
         require(same(trial[k][:cut], control[k][:cut]), f"changed {k} prefix")
-    require(same(trial["report"]["attempts"][:cut], control["report"]["attempts"][:cut])
-            and all(w is None for w in trial["work"][:cut]), "changed indexed prefix")
+    require(same(trial["report"]["attempts"][:cut], control["report"]["attempts"][:cut]), "changed indexed prefix")
     boundary = control["steps"][cut]
     require(boundary["selection"]["synthetic"] and
             fields(steps[cut], before=boundary["before"], menu=boundary["menu"]),
@@ -249,7 +249,7 @@ def check_builder(step, work, purchase, row):
 
 def effects(trial, i, row):
     step, proof = trial["steps"][i], trial["proofs"][i]
-    payment, work = trial["payments"][i], trial["work"][i]
+    payment, work = trial["payments"][i], trial["work"]
     action = row["action"]
     kind = action["type"]
     require((payment is not None) == (kind in ("buy", "buy_plot"))
@@ -273,8 +273,7 @@ def check_close(trial, previous, turn, automatic):
     else:
         close = trial["steps"][-1]
         indexed(trial, -1, END, len(trial["report"]["ledger"]) - 1, False)
-        require(trial["proofs"][-1]["effect"] is None and trial["payments"][-1] is None
-                and trial["work"][-1] is None, "effect on synthetic close")
+        require(trial["proofs"][-1]["effect"] is None and trial["payments"][-1] is None, "effect on synthetic close")
         for step in trial["steps"][3:-1]:
             action = step["action"]
             if step["refused"]:
@@ -322,10 +321,11 @@ def measure(key, arm, trial, control):
     require(fields(trial, phase="expanded", variant="V1", mask=mask), "wrong treatment")
     require(isinstance(trial["automatic"], list) and len(trial["automatic"]) <= 1 and all(
         isinstance(items, list) and len(items) == len(steps)
-        for items in (steps, report["attempts"], trial["proofs"], trial["payments"], trial["work"])
+        for items in (steps, report["attempts"], trial["proofs"], trial["payments"])
     ), "misaligned indexed evidence")
     extra = len(steps) - cut - int(not automatic)
     require(extra in (0, 1) and (extra or not automatic), "unexpected attempt count")
+    require(extra or trial["work"] is None, "work without an indexed order")
     check_prefix(trial, control, cut)
     action, status = check_ledger(report, control["report"], extra, automatic)
     row = dict(branch=branch, turn=turn, mask=mask, arm=arm, attempts=len(steps),

@@ -39,7 +39,7 @@ def historical_cases():
         case = dict(turn=turn, mask=mask, view=stop["steps"][0]["before"]["view"],
                     stop=stop, scout=pair["scout"], full=pair["full"])
         for arm in ARMS:
-            case[arm]["work"] = [None] * len(case[arm]["steps"])
+            case[arm]["work"] = None
         cases.append(case)
     return cases
 
@@ -65,7 +65,7 @@ def retry(control, status="exact", *, automatic=False, last_charge=False):
     frame = t["steps"].pop()
     before, menu = frame["before"], frame["menu"]
     after = deepcopy(before) if failed else post(before)
-    for records in (t["payments"], t["proofs"], t["work"], report["attempts"]):
+    for records in (t["payments"], t["proofs"], report["attempts"]):
         records.pop()
 
     def add(request, old, new, error=None, effect=None, payment=None, work=None):
@@ -76,7 +76,8 @@ def retry(control, status="exact", *, automatic=False, last_charge=False):
         t["steps"].append(dict(attempt, before=old, after=new, menu=menu))
         t["proofs"].append(dict(base=len(menu), eligible=[], error=error, effect=effect))
         t["payments"].append(payment)
-        t["work"].append(work)
+        if work is not None:
+            t["work"] = work
 
     effect = payment = work = None
     report.update(replan_decisions=1, unusable=0, recovered=int(status == "exact"),
@@ -186,7 +187,7 @@ class RecountTest(unittest.TestCase):
                                (0, "full", "sighting"), (2, "scout", "ambiguous_buy"),
                                (2, "full", "roster_changed"), (3, "scout", "roster_changed")]:
             cases[i][arm] = retry(cases[i][arm], status, automatic=True, last_charge=True)
-        cases[0]["full"]["work"][-1]["after"]["extra"] = 1
+        cases[0]["full"]["work"]["after"]["extra"] = 1
         cases[0]["scout"]["extra"] = {"debit": 999}
         rows = recount(encode(cases))
         for i in (0, 1, 2, 7, 8, 10):
@@ -241,7 +242,7 @@ class RecountTest(unittest.TestCase):
                 new["gold"] = step["before"]["gold"]
                 t["payments"][-2].update(price=0.0, debit=0.0)
             else:
-                t["work"][-2]["after"] = dict(improvement=None, charges=2)
+                t["work"]["after"] = dict(improvement=None, charges=2)
             close["after"] = post(new, current=1)
             with self.subTest(change=change), self.assertRaises(ValueError):
                 recount(encode(cases))
@@ -272,7 +273,7 @@ class RecountTest(unittest.TestCase):
             (0, "stop", "mask", 7), (0, "stop", "phase", "stock"), (0, "scout", "variant", "V0"),
             (0, "full", "steps.3.refused", False), (0, "scout", "proofs.3.effect.after.at_war", False),
             (0, "full", "report.attempts.3.selection.index", 0), (0, "stop", "proofs.3.error", None),
-            (0, "full", "payments.5.debit", 0), (0, "full", "work.5", {}),
+            (0, "full", "payments.5.debit", 0), (0, "full", "work", {}),
             (0, "scout", "steps.5.before.view", "wrong"), (0, "stop", "steps.4.menu.0", {}),
             (0, "stop", "report.ledger.9.status", "refused"), (0, "full", "report.ledger.7.action.unit", 8),
             (0, "full", "report.ledger.11.action.unit", 8), (0, "full", "report.ledger.11.status", "exact"),
@@ -287,16 +288,16 @@ class RecountTest(unittest.TestCase):
             (0, "scout", "payments.5.price", 1), (0, "scout", "payments.5.plot.owned_tiles.1", 1),
             (0, "scout", "payments.5.plot.owner_city.1", 4), (0, "scout", "payments.5.birth", 7),
             (0, "scout", "steps.5.after.faith", 1), (0, "scout", "payments.5.currency", "faith"),
-            (0, "full", "work.6.before.charges", True), (0, "full", "work.6.after.charges", None),
-            (0, "full", "work.6.after.improvement", "mine"), (0, "full", "work.6.owner_city", 6),
-            (0, "full", "work.6.unit", 2), (0, "full", "work.6.pos", [14, 5]),
+            (0, "full", "work.before.charges", True), (0, "full", "work.after.charges", None),
+            (0, "full", "work.after.improvement", "mine"), (0, "full", "work.owner_city", 6),
+            (0, "full", "work.unit", 2), (0, "full", "work.pos", [14, 5]),
             (0, "full", "report.movements", []), (0, "full", "report.forgotten_moves", 1),
             (2, "scout", "payments.5.birth", 2), (2, "scout", "report.bindings", 0),
             (2, "scout", "steps.5.after.units.1.owner", 1), (2, "scout", "steps.5.after.units.1.kind", "scout"),
             (2, "full", "report.movements.0.unit", 2), (2, "full", "report.forgotten_moves", 0),
             (2, "full", "steps.6.after.units.1.pos", [16, 5]), (2, "full", "steps.6.action.unit", 1048576),
             (2, "full", "steps.7.before.log", "wrong"), (2, "full", "steps.7.after.units.1.pos", [16, 5]),
-            (2, "full", "payments.7", {}), (2, "full", "proofs.7.effect", {}), (2, "full", "work.7", {}),
+            (2, "full", "payments.7", {}), (2, "full", "proofs.7.effect", {}), (2, "full", "work", {}),
         ]:
             with self.subTest(arm=arm, path=path):
                 cases = [json.loads(line.split(" ", 2)[2]) for line in self.text.splitlines()]
@@ -308,12 +309,18 @@ class RecountTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     recount(encode(cases))
 
+    def test_work_must_belong_to_an_indexed_improvement(self):
+        cases = deepcopy(self.controls)
+        cases[0]["full"]["work"] = retry(cases[0]["full"])["work"]
+        with self.assertRaises(ValueError):
+            recount(encode(cases))
+
     def test_extra_attempt_or_second_close(self):
         for change in ("retry", "automatic", "peace", "mask"):
             cases = deepcopy(self.controls)
             t = cases[2]["scout"] = retry(cases[2]["scout"])
             if change == "retry":
-                for records in (t["steps"], t["payments"], t["proofs"], t["work"], t["report"]["attempts"]):
+                for records in (t["steps"], t["payments"], t["proofs"], t["report"]["attempts"]):
                     records.insert(-1, records[-2])
             elif change == "automatic":
                 t["automatic"].append(t["steps"][-1])
