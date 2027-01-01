@@ -46,7 +46,7 @@ def test_negative_and_physical_only_outcomes(status):
 
 
 @pytest.mark.parametrize("changes", [dict(after_repeat=1), dict(after_repeat=False), dict(seat=1),
-                                     dict(variant="V2"), dict(variant="R1"), dict(after_peace=(1, 3))])
+                                     dict(variant="V2"), dict(variant="R1"), dict(after_peace=(1, 2))])
 def test_scope(changes):
     with pytest.raises(ValueError):
         validate(repeat(), **changes)

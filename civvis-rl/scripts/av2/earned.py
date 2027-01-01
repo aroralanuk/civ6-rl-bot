@@ -179,12 +179,13 @@ def first_break(ledger):
     return next((e for e in ledger if e["status"] not in nonblocking), None)
 
 
-def _turn(run, state, seat, phase, variant, orders, *, after_peace=None):
+def _turn(run, state, seat, phase, variant, orders, *, after_peace=None, after_repeat=False):
     d._fields(run, "variant phase steps automatic report payments")
     require((phase, variant) == (run["phase"], run["variant"]), "wrong trial")
     steps, report, auto = run["steps"], run["report"], run["automatic"]
     turn = state["turn"]
-    choice_turn.validate(report, steps, seat=seat, turn=turn, variant=variant, after_peace=after_peace)
+    choice_turn.validate(report, steps, seat=seat, turn=turn, variant=variant,
+                         after_peace=after_peace, after_repeat=after_repeat)
     require(same(choice._first(report), orders), "proposal changed before execution")
     require(type(auto) is list and len(auto) <= 1, "invalid automatic count")
     if auto:

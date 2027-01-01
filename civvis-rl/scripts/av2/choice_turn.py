@@ -81,7 +81,7 @@ def _unchanged(report, steps):
     require(idle <= report["unchanged"] <= checked - changed, "inconsistent unchanged frames")
 
 
-def _validate(report, steps, seat, turn, variant, after_peace):
+def _validate(report, steps, seat, turn, variant, after_peace, after_repeat):
     require(uint(seat) and seat < 2 and uint(turn) and 0 < turn < 2**32
             and variant in ("L", "R0", "R1", "R2", "V0", "V1", "V2"), "invalid teacher setting")
     mode, extra = variant[0], 0 if variant == "L" else int(variant[1])
@@ -121,7 +121,12 @@ def _validate(report, steps, seat, turn, variant, after_peace):
         require((original or two_births or purchase) and type(after_peace) is tuple
                 and len(after_peace) == 2 and all(map(uint, after_peace)),
                 "wrong engineering refusal cut")
-    turn_receipts._turn(report, events, menus, settings, coverage, after_peace=after_peace)
+    require(type(after_repeat) is bool and (not after_repeat or
+            (seat == 0 and turn in (57, 58) and variant == "V1" and plans == 2
+             and after_peace in (None, (1, 3)) and not report["commits"])),
+            "wrong masked-repeat comparison")
+    turn_receipts._turn(report, events, menus, settings, coverage,
+                        after_peace=after_peace, after_repeat=after_repeat)
     if mode != "L":
         _unchanged(report, steps)
 
@@ -143,9 +148,9 @@ def _validate(report, steps, seat, turn, variant, after_peace):
             require(direct not in first["menu"], "expanded an offered MoveTo")
 
 
-def validate(report, steps, *, seat, turn, variant, after_peace=None) -> None:
+def validate(report, steps, *, seat, turn, variant, after_peace=None, after_repeat=False) -> None:
     """Validate an untimed executor::Report and ordered indexed submissions, or raise ValueError."""
     try:
-        _validate(report, steps, seat, turn, variant, after_peace)
+        _validate(report, steps, seat, turn, variant, after_peace, after_repeat)
     except (KeyError, TypeError, IndexError, AttributeError, OverflowError) as exc:
         raise ValueError(f"malformed choice turn ({exc})") from exc
