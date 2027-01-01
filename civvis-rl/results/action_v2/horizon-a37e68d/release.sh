@@ -1,6 +1,7 @@
 #!/bin/bash
 # Invoke via av2_build run under the frozen release lock. Engineering only.
 set -euo pipefail
+set -C
 test "$AV2_WORKERS" = 1
 test "$CARGO_BUILD_JOBS" = 1
 test "$RAYON_NUM_THREADS" = 1
@@ -47,6 +48,7 @@ python "$here/guard.py" check "$W/guards" | cmp "$W/guard.log" -
 runner="$W/guards/release28.py"
 case "$1" in
   tests)
+    mkdir "$W/tests-started"
     python "$runner" test | tee "$W/suite.log"
     python -m scripts.av2.custody reconcile --root "$AV2_RUN28"
     python -O -m scripts.av2.interventions --faith-continuations --root "$AV2_RUN28" > "$W/report.json"
@@ -55,6 +57,7 @@ case "$1" in
     cmp "$W/branches.txt" results/action_v2/purchase-recovery-78428ba008d7/branches.txt
     ;;
   dispatch)
+    mkdir "$W/dispatch-started"
     cmp "$W/branches.txt" results/action_v2/purchase-recovery-78428ba008d7/branches.txt
     python -m scripts.av2.interventions --faith-continuations --root "$AV2_RUN28" | cmp "$W/report.json" -
     python "$runner" init > "$W/init.log"
@@ -72,9 +75,11 @@ case "$1" in
     test -s "$AV2_RUN28/coordinator-audit.json"
     test -s "$W/interventions.json"
     python -O -m scripts.av2.interventions --engineering --root "$AV2_RUN28" | cmp - "$W/interventions.json"
+    python -c 'import guard,os; from pathlib import Path; from scripts.av2 import interventions as iv; iv.audited_cases(Path(os.environ["AV2_RUN28"])); guard.seal(Path(os.environ["W"]))'
     ;;
   direct)
-    test -s "$AV2_RUN28/coordinator-audit.json"
+    python -c 'import guard,os; from pathlib import Path; from scripts.av2 import interventions as iv; guard.confirm(Path(os.environ["W"])); iv.audited_cases(Path(os.environ["AV2_RUN28"]))'
+    python -m scripts.av2.interventions --engineering --root "$AV2_RUN28" | cmp - "$W/interventions.json"
     python "$W/guards/direct.py" "$W/direct-01" av2_native_paths "$rev"
     ;;
   *) exit 2 ;;

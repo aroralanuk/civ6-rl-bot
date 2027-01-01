@@ -16,6 +16,34 @@ DISPATCH = "10c084db681140651e320f9a7d0943ded5758bdc66d9e39649e920478ecdfef6"
 DIRECT = "30d7350a1837dc437eced2812f602b56a86908ad989caf0627f5cab3bb7f9fa9"
 
 
+DISPATCH_FILES = ("attempt-01/ledger.jsonl", "attempt-01/coordinator-audit.json",
+                  "attempt-01/stdout.jsonl", "attempt-01/resume.jsonl", "attempt-01/resume.stderr",
+                  "attempt-01/executor/bounds.json", "attempt-01/executor/fixtures.jsonl",
+                  "interventions.json", "verify.log", "dispatch.log",
+                  *(f"horizon/{seed}-{seat}.jsonl" for seed in (100123, 100139) for seat in (0, 1)))
+
+
+def _receipt(root):
+    for name in DISPATCH_FILES:
+        file = root / name
+        require(file.is_file() and not file.is_symlink() and
+                (file.stat().st_size == 0) == name.endswith(".stderr"), "incomplete dispatch")
+    actual = {name: c.sha(root / name) for name in DISPATCH_FILES}
+    require(actual["attempt-01/stdout.jsonl"] == actual["attempt-01/resume.jsonl"]
+            == actual["attempt-01/executor/fixtures.jsonl"], "changed dispatcher stdout")
+    return actual
+
+
+def seal(root):
+    b.write_json(root / "completed.json", _receipt(root))
+
+
+def confirm(root):
+    file = root / "completed.json"
+    require(file.is_file() and not file.is_symlink() and same(c.read(file), _receipt(root)),
+            "missing or altered dispatch completion")
+
+
 def equivalent(old, new):
     require(old["exclusions_sha256"] == PREVIOUS[1]
             and same(new, dict(old, exclusions_sha256=CURRENT[1]))
