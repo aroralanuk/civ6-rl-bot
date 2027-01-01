@@ -487,7 +487,8 @@ def _turn(r, events, menus, settings, coverage, *, after_peace=None):
                     require(same(action, dict(type="produce", city=5, item={"unit": "scout"})),
                             "wrong production after peace refusal")
                 else:
-                    require(kind == "move_to" and same(action["to"], [3, 10]) and
+                    destination = [3, 10] if events[0]["seat"] else [4, 9]
+                    require(kind == "move_to" and same(action["to"], destination) and
                             (not group or len(group) == 1 and group[0]["status"].startswith("expansion_")
                              and same(group[0]["action"]["to"], action["to"])), "wrong post-queue route")
             require((not broken or status in ("advanced", "cancelled"))
@@ -498,7 +499,7 @@ def _turn(r, events, menus, settings, coverage, *, after_peace=None):
                     "invalid cancellation or conditional suffix")
             if (plan, offset) == after_peace:
                 require(mode == "V" and status == "refused" and not reserve
-                        and same(action, dict(type="propose_deal", player=0, give_gold=0.0,
+                        and same(action, dict(type="propose_deal", player=1-events[0]["seat"], give_gold=0.0,
                             request_gold=0.0, open_borders=False, friendship=False, peace=True, alliance=None)),
                         "continuation without the refused bilateral offer")
                 released = after_peace

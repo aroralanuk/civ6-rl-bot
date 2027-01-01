@@ -2,7 +2,7 @@
 import gzip
 from hashlib import sha256
 
-from . import accord, choice, deployment as d, earned, settler_steps, war_timing
+from . import accord, birth_steps, choice, deployment as d, earned, settler_steps, war_timing
 from .causes import ROOT, decode, require, same
 
 TAG = "av2_continuation case "
@@ -62,7 +62,10 @@ def _stop(ledger, plan, cut):
 def _trial(control, trial, key, row, public):
     """The authenticated control, never the treatment, fixes the permitted cut."""
     seat, variant = key["seat"], key["variant"]
-    require(same([trial["mask"], trial["variant"]], [3, variant]), "misassigned comparison")
+    two_births = key == dict(seed=100139, seat=0, branch="blocked", turn=51, variant="V1")
+    mask = 7 if two_births else 3
+    require((seat == 1 or two_births) and same([trial["mask"], trial["variant"]], [mask, variant])
+            and same([control["mask"], control["variant"]], [mask, variant]), "misassigned comparison")
     cuts = [(s["selection"]["plan"], s["selection"]["offset"]) for s in control["steps"]
             if s["refused"] and s["action"]["type"] == "propose_deal" and s["action"]["peace"]]
     require(len(cuts) <= 1, "ambiguous control cut")
@@ -78,7 +81,8 @@ def _trial(control, trial, key, row, public):
                          forgotten_moves=r["forgotten_moves"], ledger=r["ledger"],
                          refused=sum(s["refused"] for s in run["steps"]),
                          stops=[_stop(r["ledger"], p, cut) for p in range(1, r["plans"] + 1)])
-    out["comparison"] = settler_steps.analyze(control, trial)
+    scorer = birth_steps if two_births else settler_steps
+    out["comparison"] = scorer.analyze(control, trial)
     return out
 
 

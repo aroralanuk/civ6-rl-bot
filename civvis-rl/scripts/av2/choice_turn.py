@@ -113,8 +113,10 @@ def _validate(report, steps, seat, turn, variant, after_peace):
                     move_to_progress=0, capture_fallbacks=0)
     turn_receipts._captures(events, 0, len(events), report, settings)
     if after_peace is not None:
-        require(seat == 1 and turn in (51, 56) and variant in ("V0", "V1")
-                and type(after_peace) is tuple and len(after_peace) == 2 and all(map(uint, after_peace)),
+        # The caller binds the exact public origin and full control history.
+        original = seat == 1 and turn in (51, 56) and variant in ("V0", "V1")
+        two_births = (seat, turn, variant, after_peace) == (0, 51, "V1", (2, 2))
+        require((original or two_births) and type(after_peace) is tuple and len(after_peace) == 2 and all(map(uint, after_peace)),
                 "wrong engineering refusal cut")
     turn_receipts._turn(report, events, menus, settings, coverage, after_peace=after_peace)
     if mode != "L":
