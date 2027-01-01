@@ -135,6 +135,7 @@ def test_intervention_slot_covers_replay_and_purchase_witnesses(doc):
         fast.python_test("accord"), fast.python_test("war_timing"), fast.python_test("settler_steps"),
         fast.python_test("continuation"), fast.python_test("birth_steps"), fast.python_test("step_audit"),
         fast.python_test("purchase_steps"), fast.python_test("purchase_recheck"),
+        fast.python_test("retry_steps"), fast.python_test("retry"), fast.python_test("founding"),
     ]
 
 

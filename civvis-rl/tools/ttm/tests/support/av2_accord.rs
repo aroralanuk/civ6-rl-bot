@@ -61,9 +61,12 @@ pub(super) fn purchases(
     let turn = source.game().turn;
     let teacher = |extra| super::Teacher::new(seat, true, Settings::observed(extra)).unwrap();
     if seat != 0 || !matches!(turn, 57 | 58) {
+        super::retry::deny(source, pending, 1);
         assert!(teacher(0).purchase_fixture(source, pending, true).is_err());
         return vec![];
     }
+    super::retry::deny(source, pending, 0);
+    super::retry::deny(source, pending, 2);
     assert!(teacher(2).purchase_fixture(source, pending, true).is_err());
     assert!(teacher(0).continuation_fixture(source, pending).is_err());
 
@@ -116,6 +119,9 @@ pub(super) fn purchases(
             }
             for field in ["before", "menu"] {
                 assert_eq!(scout["steps"][5][field], full["steps"][5][field]);
+            }
+            if extra == 1 {
+                super::retry::compare(source, pending, profile, mask, [control, &scout, &full]);
             }
             rows.push(json!({"turn":turn, "mask":mask,"variant":variant,
                              "scout":scout,"full":full}));

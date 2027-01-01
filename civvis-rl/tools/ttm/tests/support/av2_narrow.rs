@@ -22,6 +22,8 @@ mod deployment;
 
 #[path = "av2_choice.rs"]
 mod choice;
+#[path = "av2_founding.rs"]
+mod founding;
 
 #[test]
 fn one_appended_offer_closes_the_scripted_gap() {
@@ -32,7 +34,17 @@ fn one_appended_offer_closes_the_scripted_gap() {
             let start = |arm: &str, profile: Profile| {
                 let mut env = Env::try_new(config(seat), profile).unwrap();
                 eprintln!("av2_narrow start {seed} seat={seat} arm={arm}");
-                assert_eq!(env.try_reset(seed).unwrap().seat, Some(seat));
+                let status = env.try_reset(seed).unwrap();
+                assert_eq!(status.seat, Some(seat));
+                if arm == "M" {
+                    let prior = Fingerprint::of(env.game(), seat);
+                    let evidence = founding::audit(&env, status);
+                    assert_eq!(Fingerprint::of(env.game(), seat), prior);
+                    eprintln!(
+                        "av2_founding case {}",
+                        json!({"seed":seed,"seat":seat,"evidence":evidence})
+                    );
+                }
                 env
             };
             let mut base = Offers::F.profile();

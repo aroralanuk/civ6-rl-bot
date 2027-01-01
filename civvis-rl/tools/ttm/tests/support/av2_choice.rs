@@ -18,6 +18,8 @@ mod earned;
 mod payments;
 #[path = "av2_player_diff.rs"]
 mod player_diff;
+#[path = "av2_retry.rs"]
+mod retry;
 
 pub(super) fn search(
     stock: &Env,
@@ -136,7 +138,14 @@ enum Study {
     Earned,
     Accord(u8),
     Continuation(u8),
-    Purchase { mask: u8, allow_buy: bool },
+    Purchase {
+        mask: u8,
+        allow_buy: bool,
+    },
+    Retry {
+        mask: u8,
+        prefix: civvis_ttm::lab::executor::RetryPrefix,
+    },
 }
 
 fn run(source: &Env, pending: &Status, variant: &str, settings: Settings, study: Study) -> Value {
@@ -146,9 +155,10 @@ fn run(source: &Env, pending: &Status, variant: &str, settings: Settings, study:
     let turn = env.game().turn;
     let historical = study == Study::Choice;
     let mut panels = match study {
-        Study::Continuation(mask) | Study::Accord(mask) | Study::Purchase { mask, .. } => {
-            Some(accord::Audit::new(source, mask))
-        }
+        Study::Continuation(mask)
+        | Study::Accord(mask)
+        | Study::Purchase { mask, .. }
+        | Study::Retry { mask, .. } => Some(accord::Audit::new(source, mask)),
         _ => None,
     };
     let mut audit =
@@ -157,6 +167,9 @@ fn run(source: &Env, pending: &Status, variant: &str, settings: Settings, study:
     let mut teacher = Teacher::new(seat, true, settings).unwrap();
     if matches!(study, Study::Continuation(_)) {
         teacher = teacher.continuation_fixture(&env, &status).unwrap();
+    }
+    if let Study::Retry { prefix, .. } = study {
+        teacher = teacher.retry_fixture(&env, &status, prefix).unwrap();
     }
     if let Study::Purchase { allow_buy, .. } = study {
         teacher = teacher.purchase_fixture(&env, &status, allow_buy).unwrap();
