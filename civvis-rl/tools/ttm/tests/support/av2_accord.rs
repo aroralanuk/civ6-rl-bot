@@ -49,6 +49,82 @@ pub(super) fn compare(
     json!({"turn":origin["turn"],"trials":trials})
 }
 
+// The same passive source supplies the ordinary Accord control and both
+// rechecks. Only the second request's authorization differs between forks.
+pub(super) fn purchases(
+    source: &Env,
+    pending: &Status,
+    profile: &Restore,
+    decision: &Value,
+) -> Vec<Value> {
+    let seat = pending.seat.unwrap();
+    let turn = source.game().turn;
+    let teacher = |extra| super::Teacher::new(seat, true, Settings::observed(extra)).unwrap();
+    if seat != 0 || !matches!(turn, 57 | 58) {
+        assert!(teacher(0).purchase_fixture(source, pending, true).is_err());
+        return vec![];
+    }
+    assert!(teacher(2).purchase_fixture(source, pending, true).is_err());
+    assert!(teacher(0).continuation_fixture(source, pending).is_err());
+
+    let origin = state(source.game(), seat);
+    let mut rows = vec![];
+    for mask in [3u8, 7] {
+        for extra in 0..=1u8 {
+            let control = &decision["trials"][usize::from(2 * mask + extra)];
+            let variant = control["variant"].as_str().unwrap();
+            let refusal = &control["steps"][3];
+            assert_eq!(refusal["action"]["peace"], true);
+            assert_eq!(refusal["refused"], true);
+            let arm = |allow_buy| {
+                let mut trial = profile.with_mask(mask, || {
+                    run(
+                        source,
+                        pending,
+                        variant,
+                        Settings::observed(extra),
+                        Study::Purchase { mask, allow_buy },
+                    )
+                });
+                trial["phase"] = json!("expanded");
+                assert_eq!(initial(&trial), initial(control));
+                for field in ["steps", "payments", "proofs"] {
+                    assert_eq!(
+                        &trial[field].as_array().unwrap()[..4],
+                        &control[field].as_array().unwrap()[..4]
+                    );
+                }
+                assert_eq!(trial["steps"][4]["menu"], control["steps"][4]["menu"]);
+                assert!(trial["report"]["rollbacks"].as_u64().unwrap() >= 1);
+                assert!(trial["steps"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|s| s["selection"]["synthetic"] == true
+                        || s["selection"]["plan"] != 1
+                        || s["selection"]["offset"].as_u64().unwrap()
+                            <= if allow_buy { 5 } else { 4 }));
+                trial
+            };
+            let scout = arm(false);
+            let full = arm(true);
+            for field in ["steps", "payments", "proofs"] {
+                assert_eq!(
+                    &scout[field].as_array().unwrap()[..5],
+                    &full[field].as_array().unwrap()[..5]
+                );
+            }
+            for field in ["before", "menu"] {
+                assert_eq!(scout["steps"][5][field], full["steps"][5][field]);
+            }
+            rows.push(json!({"turn":turn, "mask":mask,"variant":variant,
+                             "scout":scout,"full":full}));
+        }
+    }
+    assert_eq!(origin, state(source.game(), seat));
+    rows
+}
+
 // Preserve the original four continuations verbatim, and emit the
 // independent diagnostics and the single additional fork separately.
 pub(super) fn continuation(

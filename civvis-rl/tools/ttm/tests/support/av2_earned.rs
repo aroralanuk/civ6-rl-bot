@@ -74,6 +74,7 @@ pub(super) fn search(
     stock: &Env,
     expanded: &Env,
     profile: &Restore,
+    purchases: &mut Vec<Value>,
 ) -> (Value, Vec<Value>, Value, Vec<Value>) {
     let mut decisions = vec![];
     let seat = stock.decision().unwrap().seat;
@@ -155,6 +156,12 @@ pub(super) fn search(
             if unit || (any && !seen_purchase) {
                 trials = compare(&stock, &expanded, &a, &b, &frame);
                 decisions.push(accord::compare(&expanded, &b, profile, &trials[2..]));
+                purchases.extend(accord::purchases(
+                    &expanded,
+                    &b,
+                    profile,
+                    decisions.last().unwrap(),
+                ));
                 if (seat == 1 && matches!(game.turn, 51 | 56))
                     || (seat == 0 && game.turn == 51 && unit)
                 {
