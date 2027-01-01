@@ -25,8 +25,11 @@ use super::runner::{Inputs, Plan, TraceSink};
 use super::{Handler, Result};
 
 mod continuation;
+mod horizon;
 #[doc(hidden)]
 pub use continuation::RetryPrefix;
+#[doc(hidden)]
+pub use horizon::{founding_case, founding_panels};
 
 pub const HANDLER: Handler = Handler::Ready(plans);
 pub const MAX_MOVES: usize = 16;
@@ -2093,6 +2096,7 @@ fn order_cap_counts_the_same_for_explicit_and_automatic_singletons() {
 }
 
 struct Audit<'a> {
+    founding: Option<horizon::Founding>,
     cfg: &'a EnvConfig,
     design: &'a Design,
     aliases: Option<Vec<bool>>,
@@ -2126,6 +2130,7 @@ impl<'a> Audit<'a> {
         judge.observe(g, &g.log.iter().cloned().collect::<Vec<_>>());
         Self {
             key,
+            founding: horizon::Founding::requested(key, design),
             arm: &design.executor,
             design,
             sink,
@@ -2301,12 +2306,18 @@ impl<'a> Audit<'a> {
                 let clock = native::SeatClock::capture(self.key, a, b);
                 append_seat_clock(&mut record, clock.as_ref())?;
             }
+            if let Some(founder) = &mut self.founding {
+                founder.observe(&record, a, b)?;
+            }
             self.emit(record)?;
         }
         Ok(())
     }
 
     fn report(&mut self, r: &Report, g: &Game) -> Result<()> {
+        if let Some(founder) = &mut self.founding {
+            founder.report(r);
+        }
         self.replans += r.plans - 1;
         *self
             .counters
@@ -2381,6 +2392,9 @@ impl<'a> Audit<'a> {
             counters: self.counters,
             snapshots,
         };
+        if let Some(founder) = self.founding {
+            founder.write(self.key)?;
+        }
         Ok((summary, arm))
     }
 }
