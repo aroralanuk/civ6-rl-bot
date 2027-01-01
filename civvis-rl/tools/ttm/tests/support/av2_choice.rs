@@ -19,7 +19,11 @@ mod payments;
 #[path = "av2_player_diff.rs"]
 mod player_diff;
 
-pub(super) fn search(stock: &Env, expanded: &Env, profile: &Restore) -> (Value, Vec<Value>, Value) {
+pub(super) fn search(
+    stock: &Env,
+    expanded: &Env,
+    profile: &Restore,
+) -> (Value, Vec<Value>, Value, Vec<Value>) {
     earned::search(stock, expanded, profile)
 }
 
@@ -130,7 +134,7 @@ enum Study {
     Choice,
     Earned,
     Accord(u8),
-    Continuation,
+    Continuation(u8),
 }
 
 fn run(source: &Env, pending: &Status, variant: &str, settings: Settings, study: Study) -> Value {
@@ -140,15 +144,14 @@ fn run(source: &Env, pending: &Status, variant: &str, settings: Settings, study:
     let turn = env.game().turn;
     let historical = study == Study::Choice;
     let mut panels = match study {
-        Study::Continuation => Some(accord::Audit::new(source, 3)),
-        Study::Accord(mask) => Some(accord::Audit::new(source, mask)),
+        Study::Continuation(mask) | Study::Accord(mask) => Some(accord::Audit::new(source, mask)),
         _ => None,
     };
     let mut audit =
         (historical && variant.starts_with('V')).then(|| player_diff::Audit::new(source, seat));
     let mut charges = vec![];
     let mut teacher = Teacher::new(seat, true, settings).unwrap();
-    if study == Study::Continuation {
+    if matches!(study, Study::Continuation(_)) {
         teacher = teacher.continuation_fixture(&env, &status).unwrap();
     }
     let mut menu = env.candidates().to_vec();
@@ -204,11 +207,19 @@ fn run(source: &Env, pending: &Status, variant: &str, settings: Settings, study:
         assert_eq!(json!(attempt.selection), step["selection"]);
         assert_eq!(attempt.refused, step["refused"]);
     }
+    let projection = report.continuation_audit.as_ref();
+    assert_eq!(
+        projection.is_some(),
+        matches!(study, Study::Continuation(_))
+    );
     let mut report = json!(report);
     for field in ["planning_ns", "replan_ns", "wall_ns"] {
         report.as_object_mut().unwrap().remove(field).unwrap();
     }
     let mut out = json!({"variant":variant,"steps":steps,"automatic":automatic,"report":report});
+    if let Some(projection) = projection {
+        out["projection"] = projection.clone();
+    }
     if let Some(audit) = audit {
         out["audit"] = audit.finish(&report);
     }

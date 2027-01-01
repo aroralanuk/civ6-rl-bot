@@ -49,26 +49,35 @@ pub(super) fn compare(
     json!({"turn":origin["turn"],"trials":trials})
 }
 
-// Independent reruns of mask three on the two seat-one openings only.
+// Preserve the original four continuations verbatim, and emit the
+// independent diagnostics and the single additional fork separately.
 pub(super) fn continuation(
     source: &Env,
     pending: &Status,
     profile: &Restore,
     controls: &Value,
-) -> Vec<Value> {
-    let origin = state(source.game(), 1);
+) -> (Vec<Value>, Vec<Value>) {
+    let seat = pending.seat.unwrap();
+    let origin = state(source.game(), seat);
+    let mask = if seat == 1 { 3 } else { 7 };
     let mut rows = vec![];
-    for extra in 0..=1 {
-        let control = &controls["trials"][6 + extra];
-        let mut trial = profile.with_mask(3, || {
+    let mut checks = vec![];
+    if seat == 0 {
+        let denied = super::Teacher::new(seat, true, Settings::observed(0)).unwrap();
+        assert!(denied.continuation_fixture(source, pending).is_err());
+    }
+    for extra in usize::from(seat == 0)..=1 {
+        let control = &controls["trials"][2 * usize::from(mask) + extra];
+        let mut trial = profile.with_mask(mask, || {
             run(
                 source,
                 pending,
                 control["variant"].as_str().unwrap(),
                 Settings::observed(extra as u8),
-                Study::Continuation,
+                Study::Continuation(mask),
             )
         });
+        let projection = trial.as_object_mut().unwrap().remove("projection").unwrap();
         trial["phase"] = json!("expanded");
         assert_eq!(initial(&trial), initial(control));
         let prefix = control["steps"]
@@ -86,10 +95,17 @@ pub(super) fn continuation(
         } else {
             assert_eq!(control, &trial);
         }
-        rows.push(trial);
+        let mut check = json!({"variant":trial["variant"], "turn":origin["turn"],
+            "mask":mask, "projection":projection});
+        if seat == 1 {
+            rows.push(trial);
+        } else {
+            check["trial"] = trial;
+        }
+        checks.push(check);
     }
-    assert_eq!(state(source.game(), 1), origin);
-    rows
+    assert_eq!(state(source.game(), seat), origin);
+    (rows, checks)
 }
 
 pub(super) struct Audit<'a> {

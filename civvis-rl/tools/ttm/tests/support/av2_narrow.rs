@@ -63,6 +63,7 @@ fn one_appended_offer_closes_the_scripted_gap() {
         let mut earned = vec![];
         let mut accord = vec![];
         let mut continuation = vec![];
+        let mut steps = vec![];
         if result["result"] == "deployed" {
             let w = &result["witness"];
             for branch in ["blocked", "open"] {
@@ -103,9 +104,19 @@ fn one_appended_offer_closes_the_scripted_gap() {
                 let balances = choice::balances(&original);
                 let mut runs = choice::paired(&original, &stock_status, &expanded, &one_status);
                 assert_eq!(runs.len(), 14);
-                let (search, decisions, mut observed) =
+                let (search, decisions, mut observed, checks) =
                     choice::search(&original, &expanded, &profile);
                 observed["branch"] = json!(branch);
+                let expected = match (seed, seat, branch) {
+                    (100123, 1, _) => 2,
+                    (100139, 0, "blocked") => 1,
+                    _ => 0,
+                };
+                assert_eq!(checks.len(), expected);
+                for mut check in checks {
+                    check["branch"] = json!(branch);
+                    steps.push(check);
+                }
                 continuation.push(observed);
                 assert_eq!(
                     decisions.len(),
@@ -178,6 +189,18 @@ fn one_appended_offer_closes_the_scripted_gap() {
         assert_eq!(earned.len(), 2);
         assert_eq!(accord.len(), 2);
         assert_eq!(continuation.len(), 2);
+        assert_eq!(
+            steps.len(),
+            match (seed, seat) {
+                (100123, 1) => 4,
+                (100139, 0) => 1,
+                _ => 0,
+            }
+        );
+        eprintln!(
+            "av2_step case {}",
+            json!({"seed":seed, "seat":seat, "checks":steps})
+        );
         eprintln!(
             "av2_continuation case {}",
             json!({"seed":seed,"seat":seat,"branches":continuation})

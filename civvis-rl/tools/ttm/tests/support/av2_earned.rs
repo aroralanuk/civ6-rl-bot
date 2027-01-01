@@ -70,12 +70,17 @@ fn timing(view: &View) -> Value {
         "received_dow":game.players[seat].counters.get("received_dow").copied().unwrap_or_default()})
 }
 
-pub(super) fn search(stock: &Env, expanded: &Env, profile: &Restore) -> (Value, Vec<Value>, Value) {
+pub(super) fn search(
+    stock: &Env,
+    expanded: &Env,
+    profile: &Restore,
+) -> (Value, Vec<Value>, Value, Vec<Value>) {
     let mut decisions = vec![];
     let seat = stock.decision().unwrap().seat;
     let origin = state(stock.game(), seat);
     let mut timing_path = vec![timing(&View::observe(stock.game(), seat))];
     let mut continuations = vec![];
+    let mut checks = vec![];
     let (mut stock, mut expanded) = (stock.fork(), expanded.fork());
     let mut observations = vec![];
     let mut seen_purchase = false;
@@ -150,9 +155,11 @@ pub(super) fn search(stock: &Env, expanded: &Env, profile: &Restore) -> (Value, 
             if unit || (any && !seen_purchase) {
                 trials = compare(&stock, &expanded, &a, &b, &frame);
                 decisions.push(accord::compare(&expanded, &b, profile, &trials[2..]));
-                if seat == 1 && matches!(game.turn, 51 | 56) {
-                    assert!(continuations.is_empty());
-                    continuations =
+                if (seat == 1 && matches!(game.turn, 51 | 56))
+                    || (seat == 0 && game.turn == 51 && unit)
+                {
+                    assert!(checks.is_empty());
+                    (continuations, checks) =
                         accord::continuation(&expanded, &b, profile, decisions.last().unwrap());
                 }
                 seen_purchase = true;
@@ -168,5 +175,6 @@ pub(super) fn search(stock: &Env, expanded: &Env, profile: &Restore) -> (Value, 
         json!({"origin":origin,"observations":observations,"stop":stop,"exception":exception}),
         decisions,
         json!({"observations":timing_path, "trials":continuations}),
+        checks,
     )
 }
