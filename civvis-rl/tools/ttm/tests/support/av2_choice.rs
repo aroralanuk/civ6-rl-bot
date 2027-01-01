@@ -164,6 +164,8 @@ fn run(source: &Env, pending: &Status, variant: &str, settings: Settings, study:
     let mut audit =
         (historical && variant.starts_with('V')).then(|| player_diff::Audit::new(source, seat));
     let mut charges = vec![];
+    let mut work = None;
+    let retrying = matches!(study, Study::Retry { .. });
     let mut teacher = Teacher::new(seat, true, settings).unwrap();
     if matches!(study, Study::Continuation(_)) {
         teacher = teacher.continuation_fixture(&env, &status).unwrap();
@@ -192,6 +194,9 @@ fn run(source: &Env, pending: &Status, variant: &str, settings: Settings, study:
             }
             if !historical {
                 charges.push(payments::payment(a));
+                if retrying && matches!(a.action, Action::Improve { .. }) {
+                    assert!(work.replace(retry::work(a)).is_none());
+                }
             }
             if let Some(panels) = &mut panels {
                 panels.push(a, &menu);
@@ -230,7 +235,7 @@ fn run(source: &Env, pending: &Status, variant: &str, settings: Settings, study:
     let projection = report.continuation_audit.as_ref();
     assert_eq!(
         projection.is_some(),
-        matches!(study, Study::Continuation(_))
+        matches!(study, Study::Continuation(_)) || retrying
     );
     let mut report = json!(report);
     for field in ["planning_ns", "replan_ns", "wall_ns"] {
@@ -238,7 +243,12 @@ fn run(source: &Env, pending: &Status, variant: &str, settings: Settings, study:
     }
     let mut out = json!({"variant":variant,"steps":steps,"automatic":automatic,"report":report});
     if let Some(projection) = projection {
-        out["projection"] = projection.clone();
+        if retrying {
+            out["frames"] = projection.clone();
+            out["work"] = json!(work);
+        } else {
+            out["projection"] = projection.clone();
+        }
     }
     if let Some(audit) = audit {
         out["audit"] = audit.finish(&report);

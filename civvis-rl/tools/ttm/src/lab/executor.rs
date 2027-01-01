@@ -25,6 +25,8 @@ use super::runner::{Inputs, Plan, TraceSink};
 use super::{Handler, Result};
 
 mod continuation;
+#[doc(hidden)]
+pub use continuation::RetryPrefix;
 
 pub const HANDLER: Handler = Handler::Ready(plans);
 pub const MAX_MOVES: usize = 16;
@@ -933,6 +935,9 @@ impl<T: Table> Turn<'_, T> {
         let Proposal {
             frame, mut native, ..
         } = proposal;
+        if let Some(trial) = &mut self.continuation {
+            trial.record_frame(initial, &frame);
+        }
         self.report.overflows += u64::from(frame.overflow);
         let mut projection = initial.game().clone();
         let mut ids = Bindings::new(initial);
@@ -1013,6 +1018,10 @@ impl<T: Table> Turn<'_, T> {
                 broken = true;
                 continue;
             }
+            let prior_menu = self
+                .continuation
+                .as_ref()
+                .and_then(|t| t.refusal_menu(self.report.plans, offset, self.offer()));
             let result = self.execute(&action, offset, reserve_only.is_some(), resume.is_some())?;
             let mut reason = result.reason;
             if let Some(after) = result.after {
@@ -1119,12 +1128,19 @@ impl<T: Table> Turn<'_, T> {
             }
             // The refusal stays in coverage and in the mask. No speculative
             // apply of the failed deal. A released prefix can never commit.
-            if reason == "refused" && r.target.is_none() && reserve_only.is_none() && self.active()
+            if matches!(reason, "refused" | "prevented")
+                && r.target.is_none()
+                && reserve_only.is_none()
+                && self.active()
             {
                 if let (Some(trial), Some(offer)) = (&mut self.continuation, self.table.offer()) {
-                    if let Some(recheck) =
-                        trial.refused(&before, &action, offer, self.report.plans, offset)
-                    {
+                    let plan = self.report.plans;
+                    let permission = if reason == "refused" {
+                        trial.refused(&before, &action, offer, plan, offset, prior_menu)
+                    } else {
+                        trial.prevented(&action, offer, plan, offset)
+                    };
+                    if let Some(recheck) = permission {
                         resume = Some((offset, recheck));
                         broken = false;
                     }

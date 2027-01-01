@@ -14,12 +14,22 @@ const BLOCKED_PLOT: &str = "fcca121ddf2ba0c3b63711e733ecaa101a3ad6d88b4f8ce2802e
 const OPEN_PLOT: &str = "c80bf3cb7e04e28d8b05eec9f4ffb33030721f07b6b15c8b80226a78d5c029bf";
 const BLOCKED_BUILDER: &str = "447a33f3dd4d4cee54ebd6dc34d533ba1438ed9a245a9ffcc5019c8614a4b51f";
 
+/// First-plan controls for the paired opening fixture only.
+#[doc(hidden)]
+#[derive(Clone, Copy, PartialEq)]
+pub enum RetryPrefix {
+    Stop,
+    Scout,
+    Full,
+}
+
 #[derive(Clone, Copy, Default, PartialEq)]
 pub(super) enum Arm {
     #[default]
     Settler,
     Scout,
     Purchase,
+    Retry(RetryPrefix),
 }
 
 impl Teacher {
@@ -39,6 +49,17 @@ impl Teacher {
         Ok(self)
     }
 
+    #[doc(hidden)]
+    pub fn retry_fixture(
+        mut self,
+        env: &Env,
+        status: &Status,
+        prefix: RetryPrefix,
+    ) -> Result<Self> {
+        self.arm_fixture(env, status, Arm::Retry(prefix))?;
+        Ok(self)
+    }
+
     fn arm_fixture(&mut self, env: &Env, status: &Status, arm: Arm) -> Result<()> {
         let start = Offer::read(env, status).ok_or("no continuation decision")?;
         let digest = start.view.digest();
@@ -52,7 +73,8 @@ impl Teacher {
                 ),
                 (1, 51, OPEN, _) | (1, 56, BLOCKED, _) | (0, 51, TWO_BIRTHS, 1)
             ),
-            Arm::Scout | Arm::Purchase => matches!(
+            Arm::Retry(_) if self.settings.extra != 1 => false,
+            Arm::Scout | Arm::Purchase | Arm::Retry(_) => matches!(
                 (self.seat, start.view.game().turn, digest.as_str()),
                 (0, 57, BLOCKED_PLOT | OPEN_PLOT) | (0, 58, BLOCKED_BUILDER)
             ),
@@ -80,6 +102,8 @@ pub(super) struct Trial {
     births: Vec<Value>,
     pub(super) step: Option<Value>,
     used: bool,
+    refused_peace: Option<Action>,
+    frames: Vec<Value>,
 }
 
 #[derive(Clone, Copy)]
@@ -160,6 +184,24 @@ impl Trial {
         };
     }
 
+    pub(super) fn record_frame(&mut self, view: &View, frame: &super::Frame) {
+        if matches!(self.arm, Arm::Retry(_)) {
+            self.frames.push(
+                json!({"view": view.digest(), "requests":super::refresh_requests(frame),
+                                    "overflow":frame.overflow}),
+            );
+        }
+    }
+
+    pub(super) fn refusal_menu(
+        &self,
+        plan: u64,
+        offset: usize,
+        offer: &Offer,
+    ) -> Option<Vec<Action>> {
+        (matches!(self.arm, Arm::Retry(_)) && (plan, offset) == (1, 3)).then(|| offer.menu.clone())
+    }
+
     pub(super) fn refused(
         &mut self,
         before: &View,
@@ -167,6 +209,7 @@ impl Trial {
         offer: &Offer,
         plan: u64,
         offset: usize,
+        previous: Option<Vec<Action>>,
     ) -> Option<Recheck> {
         let peace = Action::ProposeDeal {
             player: 1 - before.seat(),
@@ -191,11 +234,44 @@ impl Trial {
         self.used = true;
         match self.arm {
             Arm::Settler => self.paid.map(Recheck::Settler),
+            Arm::Retry(prefix) if (plan, offset) == (1, 3) => {
+                let mut menu = previous?;
+                let index = menu.iter().position(|a| a == action)?;
+                menu.remove(index);
+                if menu != offer.menu {
+                    return None;
+                }
+                // Only the actual indexed refusal establishes this right.
+                // A later prevented request could also follow an absent offer.
+                self.refused_peace = Some(action.clone());
+                (prefix != RetryPrefix::Stop).then_some(Recheck::Scout {
+                    allow_buy: prefix == RetryPrefix::Full,
+                })
+            }
             Arm::Scout | Arm::Purchase if (plan, offset) == (1, 3) => Some(Recheck::Scout {
                 allow_buy: self.arm == Arm::Purchase,
             }),
             _ => None,
         }
+    }
+
+    pub(super) fn prevented(
+        &mut self,
+        action: &Action,
+        offer: &Offer,
+        plan: u64,
+        offset: usize,
+    ) -> Option<Recheck> {
+        if (plan, offset) != (2, 0)
+            || self.refused_peace.take().as_ref() != Some(action)
+            || !offer.refused.contains(action)
+            || offer.menu.contains(action)
+            || !offer.view.game().pending_deals.is_empty()
+            || !offer.view.game().is_at_war(1, 0)
+        {
+            return None;
+        }
+        Some(Recheck::One)
     }
 }
 
@@ -203,6 +279,7 @@ impl Trial {
 pub(super) enum Recheck {
     Settler(Birth),
     Scout { allow_buy: bool },
+    One,
 }
 
 impl Recheck {
@@ -210,6 +287,27 @@ impl Recheck {
         let allow_buy = match self {
             Self::Settler(birth) => return birth.permits(offset, action, offer),
             Self::Scout { allow_buy } => allow_buy,
+            Self::One => {
+                let seat = offer.view.seat();
+                let game = offer.view.game();
+                // This check knows neither the intended destination nor any
+                // fixture ID. The pending prefix is the only offer source.
+                return offset == 1
+                    && offer.menu.first() == Some(&Action::EndTurn)
+                    && !offer.refused.contains(action)
+                    && offer.menu.iter().filter(|a| *a == action).count() == 1
+                    && match action {
+                        Action::Produce { city, .. }
+                        | Action::Buy { city, .. }
+                        | Action::BuyPlot { city, .. } => {
+                            game.cities.get(city).is_some_and(|c| c.owner == seat)
+                        }
+                        Action::Improve { unit, .. } | Action::Move { unit, .. } => {
+                            game.units.get(unit).is_some_and(|u| u.owner == seat)
+                        }
+                        _ => false,
+                    };
+            }
         };
         let game = offer.view.game();
         let Some(city) = game.cities.get(&5) else {
@@ -334,7 +432,11 @@ impl Trial {
     }
 
     pub(super) fn audit(self) -> Option<Value> {
-        (self.arm == Arm::Settler).then(|| json!({"births":self.births,"step":self.step}))
+        match self.arm {
+            Arm::Settler => Some(json!({"births":self.births,"step":self.step})),
+            Arm::Retry(_) => Some(Value::Array(self.frames)),
+            _ => None,
+        }
     }
 }
 

@@ -131,3 +131,20 @@ pub(super) fn unoffered(
     trial.as_object_mut().unwrap().remove("frames").unwrap();
     assert_eq!(&trial, control);
 }
+
+// Audit only. The compact owned-unit record omits both tile and charges.
+pub(super) fn work(a: &super::Attempt) -> Value {
+    let super::Action::Improve { unit, .. } = a.action else {
+        unreachable!()
+    };
+    let u = &a.before.units[&unit];
+    let pos = u.pos;
+    let city = a.before.map.tiles[&pos].owner_city;
+    assert_eq!(city, a.after.map.tiles[&pos].owner_city);
+    let snapshot = |g: &super::Game| {
+        json!({"improvement":g.map.tiles[&pos].improvement,
+        "charges":g.units.get(&unit).map(|x|x.charges)})
+    };
+    json!({"unit":unit,"pos":pos,"owner_city":city,
+        "before":snapshot(&a.before),"after":snapshot(&a.after)})
+}
