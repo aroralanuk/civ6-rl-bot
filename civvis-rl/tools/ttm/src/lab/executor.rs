@@ -233,6 +233,9 @@ pub struct Report {
     /// In order, using the actual offered operands after any ID mapping.
     pub attempts: Vec<Attempt>,
     pub movements: Vec<Movement>,
+    /// Only the isolated opening fixture reads this side record.
+    #[serde(skip)]
+    pub continuation_audit: Option<serde_json::Value>,
     pub ledger: Vec<Disposition>,
     pub planning_ns: u64,
     pub replan_ns: u64,
@@ -485,6 +488,7 @@ impl Teacher {
         }
         run.check_time()?;
         run.report.wall_ns = nanos(start);
+        run.report.continuation_audit = run.continuation.map(continuation::Trial::audit);
         Ok(run.report)
     }
 }
@@ -1051,6 +1055,15 @@ impl<T: Table> Turn<'_, T> {
                             ids.check(&projection, &after)
                         })
                 };
+                if let Some(trial) = &mut self.continuation {
+                    trial.record_birth(
+                        self.report.attempts.last().unwrap(),
+                        &before,
+                        &projection,
+                        &after,
+                        verified,
+                    );
+                }
                 if let Err(failure) = verified {
                     reason = failure;
                     if failure.starts_with("ambiguous") {
@@ -1248,14 +1261,29 @@ impl<T: Table> Turn<'_, T> {
             }
             let mut expected = before.game().clone();
             let ids = Bindings::new(&before);
-            let applied = expected.apply(before.seat, &step).is_ok();
+            let applied = expected.apply(before.seat, &step);
             let diverged = |view: &View| -> Result<bool> {
                 Ok(ids.check(&expected, view).is_err()
                     || reserve
                         && (!ids.same_player(&expected, view)?
                             || !ids.same_owned_economy(&expected, view)?))
             };
-            if !applied || diverged(&after)? || self.active() && diverged(self.view())? {
+            let changed =
+                applied.is_err() || diverged(&after)? || self.active() && diverged(self.view())?;
+            if single_step {
+                // Only this refused-plan fixture reaches single_step. Record
+                // public evidence after the ordinary guard has made its decision.
+                let audit = continuation::projection_check(
+                    self.report.attempts.last().unwrap(),
+                    &before,
+                    &expected,
+                    applied.err(),
+                    &after,
+                    self.active().then(|| self.view()),
+                );
+                self.continuation.as_mut().unwrap().step = Some(audit);
+            }
+            if changed {
                 reason = "step_changed";
                 break;
             }
