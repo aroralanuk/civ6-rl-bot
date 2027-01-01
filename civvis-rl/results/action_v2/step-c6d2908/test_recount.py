@@ -64,7 +64,7 @@ class Recount(unittest.TestCase):
     def test_reused_handle_and_shared_destination(self):
         self.assertEqual(self.score(), dict(seed=100139, seat=0, branch="blocked", turn=51, variant="V1",
                                             paid=82, free=81, scout_queued=True, arrived=True,
-                                            first_failure=None, missing=[], lost_sight=[]))
+                                            applied=True, first_failure=None, missing=[], lost_sight=[]))
 
     def test_order_and_empty_cases(self):
         buy = deepcopy(self.control["steps"][1])
@@ -111,10 +111,12 @@ class Recount(unittest.TestCase):
         self.assertEqual(self.score()["first_failure"], "pending")
         self.step.update(apply_error="failed", projected=None)
         self.assertEqual(self.score()["first_failure"], "apply")
+        self.assertIs(self.score()["applied"], False)
 
     def test_skipped_guard_and_refused_move(self):
         self.check["projection"]["step"] = None
         self.assertTrue(self.score()["arrived"])
+        self.assertIsNone(self.score()["applied"])
         self.move.update(refused=True, after=self.move["before"])
         self.assertFalse(self.score()["arrived"])
         self.check["trial"]["steps"].pop()

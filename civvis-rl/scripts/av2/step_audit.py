@@ -93,18 +93,45 @@ def _presence(u):
     return None if u is None else {k: u[k] for k in ("owner", "kind", "pos")}
 
 
-def _difference(snap, projected, expected, actual):
+def _unit_order(expected, actual, bound, reason, uid, field):
+    # Bindings::check walks projected units by ID. An unrecorded field can
+    # fail earlier, but it cannot excuse a known difference on a prior unit.
+    unit = reason in ("unbound_unit", "missing_unit", "unit_changed")
+    if unit:
+        require(uint(uid) and uid in expected and (uid not in bound) == (reason == "unbound_unit"),
+                "incorrect unit binding")
+    for i, projected in expected.items():
+        if unit and i == uid:
+            if reason != "unit_changed":
+                return
+            require(i in actual, "missing changed unit")
+            # hp and the two combat counters precede moves_left. The link
+            # resolution itself precedes the comparison of normalized fields.
+            for key in ("kind", "owner", "pos", "hp", "damage_dealt", "production_cost", "moves_left"):
+                if field in ("units.linked_to.binding", "units." + key):
+                    return
+                name = "moves" if key == "moves_left" else key
+                if name in projected:
+                    require(same(projected[name], actual[i][name]), "earlier unit field differs")
+            return
+        require(i in bound and i in actual and same(projected, actual[i]), "earlier unit differs")
+
+
+def _difference(snap, projected, expected, actual, before):
     reason, diff = snap["failure"], snap["difference"]
     cities, seen = projected["cities"], snap["roster"]["cities"]
     resized = len(expected) != len(actual) or len(cities) != len(seen)
     require((reason == "roster_changed") == resized, "incorrect roster verdict")
     if reason is None:
-        require(diff is None and same(projected, snap["roster"]), "successful comparison disagrees")
+        require(diff is None and same(projected, snap["roster"]) and expected.keys() <= before.keys(),
+                "successful comparison disagrees")
         return
     d._fields(diff, "field id expected observed")
     field, uid = diff["field"], diff["id"]
     require(reason in turn_receipts.CHECK and type(field) is str
             and not same(diff["expected"], diff["observed"]), "unexplained difference")
+    if not resized:
+        _unit_order(expected, actual, before, reason, uid, field)
     if len(expected) != len(actual) or reason == "missing_unit":
         i = min(expected.keys() ^ actual.keys()) if resized else min(expected.keys() - actual.keys())
         require(same(diff, dict(id=i, field="units.present", expected=_presence(expected.get(i)),
@@ -129,7 +156,7 @@ def _difference(snap, projected, expected, actual):
     elif reason == "city_changed":
         require(field.startswith(("cities.", "map.tiles.")), "unrelated city difference")
     else:
-        require(uid is None and (field.startswith("players.") or field in ("at_war", "spies")),
+        require(cities == seen and uid is None and (field.startswith("players.") or field in ("at_war", "spies")),
                 "unrelated player difference")
 
 
@@ -168,7 +195,7 @@ def projection(run, audit, index):
         if expected is None:
             require(panel["failure"] is None and panel["difference"] is None, "check after failed apply")
             continue
-        _difference(panel, proof["projected"], expected, actual)
+        _difference(panel, proof["projected"], expected, actual, start)
         if first is None and panel["failure"] is not None:
             first = stage
         if stage == "immediate":

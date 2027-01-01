@@ -57,8 +57,11 @@ def _guard(audit, move, seat):
     if audit["apply_error"] is not None:
         return "apply", [], []
     projected = audit["projected"]
-    missing = _units(projected).keys() - _units(now["roster"]).keys()
-    lost = missing.intersection(before["visible_origins"]).difference(now["visible_origins"])
+    original, projected_units = _units(before["roster"]), _units(projected)
+    missing = projected_units.keys() - _units(now["roster"]).keys()
+    disappeared = set(before["visible_origins"]) - set(now["visible_origins"])
+    lost = [i for i in missing & disappeared if i in original and original[i]["owner"] != seat
+            and original[i]["pos"] == projected_units[i]["pos"]]
     # A difference may concern a field outside the compact rosters.
     for stage in ("immediate", "pending"):
         row = audit[stage]
@@ -111,7 +114,7 @@ def _measure(seed, seat, branch, control, check):
     paid, free, city, handle = _actors(trial, audit["births"], seat, cut)
     uid = paid["id"]
     out = dict(seed=seed, seat=seat, branch=branch, turn=turn, variant=variant, paid=uid, free=free,
-               arrived=False, scout_queued=False, first_failure=None, missing=[], lost_sight=[])
+               arrived=False, scout_queued=False, applied=None, first_failure=None, missing=[], lost_sight=[])
     if cut is None:
         _check(audit["step"] is None, "step without refusal")
         return out
@@ -148,6 +151,8 @@ def _measure(seed, seat, branch, control, check):
             out["arrived"] = not step["refused"] and actor is not None and paid["pos"] != actor["pos"] == goal
     move = tail[1] if len(tail) == 2 else None
     out["first_failure"], out["missing"], out["lost_sight"] = _guard(audit["step"], move, seat)
+    if audit["step"] is not None:
+        out["applied"] = audit["step"]["apply_error"] is None
     return out
 
 

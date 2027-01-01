@@ -178,7 +178,8 @@ def test_earlier_unit_disagreement_precedes_the_movers_disagreement():
     step["first_failure"] = "immediate"
     run["report"]["ledger"][15]["status"] = "step_changed"
     assert _analyze(run, audit)["difference"]["id"] == 27
-    step["projected"]["units"][0]["pos"] = [7, 9]
+    units = step["projected"]["units"]
+    units[0] = dict(units[0], pos=[7, 9])
     with pytest.raises(ValueError):
         _analyze(run, audit)
 
