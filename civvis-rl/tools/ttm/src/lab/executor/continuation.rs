@@ -1,5 +1,5 @@
 //! One-turn engineering comparison. No setting, CLI or registered treatment
-//! enables this. Only three published public decisions qualify.
+//! enables this. Only the exact public observations below qualify.
 use super::{Action, Env, Feedback, Offer, Pos, Result, Settings, Status, Teacher, View};
 use super::{Attempt, Bindings, Game};
 use civvis::game::{Item, Unit};
@@ -10,17 +10,40 @@ const TWO_BIRTHS: &str = "65507f7c5412be091c131fae7a37d9b3cb974f9274729a2f04da5d
 const OPEN: &str = "1715bc312ee9d5da99c9fe28bd9258f656df6189f51d8d8d11914dfda7e8a792";
 const BLOCKED: &str = "2462f9e91a66efe32fe61f55ec2d742a7d8a25a414fedbcc830dc359bc454180";
 
+const BLOCKED_PLOT: &str = "fcca121ddf2ba0c3b63711e733ecaa101a3ad6d88b4f8ce2802e638fff69a738";
+const OPEN_PLOT: &str = "c80bf3cb7e04e28d8b05eec9f4ffb33030721f07b6b15c8b80226a78d5c029bf";
+const BLOCKED_BUILDER: &str = "447a33f3dd4d4cee54ebd6dc34d533ba1438ed9a245a9ffcc5019c8614a4b51f";
+
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(super) enum Arm {
+    #[default]
+    Settler,
+    Scout,
+    Purchase,
+}
+
 impl Teacher {
     #[doc(hidden)]
     pub fn continuation_fixture(mut self, env: &Env, status: &Status) -> Result<Self> {
+        self.arm_fixture(env, status, Arm::Settler)?;
+        Ok(self)
+    }
+
+    #[doc(hidden)]
+    pub fn purchase_fixture(mut self, env: &Env, status: &Status, allow_buy: bool) -> Result<Self> {
+        self.arm_fixture(
+            env,
+            status,
+            if allow_buy { Arm::Purchase } else { Arm::Scout },
+        )?;
+        Ok(self)
+    }
+
+    fn arm_fixture(&mut self, env: &Env, status: &Status, arm: Arm) -> Result<()> {
         let start = Offer::read(env, status).ok_or("no continuation decision")?;
         let digest = start.view.digest();
-        if self.seat != start.view.seat()
-            || !self.fog
-            || self.coverage.turns != 0
-            || self.settings.extra > 1
-            || self.settings != Settings::observed(self.settings.extra)
-            || !matches!(
+        let registered = match arm {
+            Arm::Settler => matches!(
                 (
                     self.seat,
                     start.view.game().turn,
@@ -28,17 +51,30 @@ impl Teacher {
                     self.settings.extra
                 ),
                 (1, 51, OPEN, _) | (1, 56, BLOCKED, _) | (0, 51, TWO_BIRTHS, 1)
-            )
+            ),
+            Arm::Scout | Arm::Purchase => matches!(
+                (self.seat, start.view.game().turn, digest.as_str()),
+                (0, 57, BLOCKED_PLOT | OPEN_PLOT) | (0, 58, BLOCKED_BUILDER)
+            ),
+        };
+        if !registered
+            || self.continuation.is_some()
+            || self.seat != start.view.seat()
+            || !self.fog
+            || self.coverage.turns != 0
+            || self.settings.extra > 1
+            || self.settings != Settings::observed(self.settings.extra)
         {
             return Err("unregistered continuation fixture".into());
         }
-        self.continuation = Some(digest);
-        Ok(self)
+        self.continuation = Some((digest, arm));
+        Ok(())
     }
 }
 
 #[derive(Default)]
 pub(super) struct Trial {
+    arm: Arm,
     builder: Option<Unit>,
     paid: Option<Birth>,
     births: Vec<Value>,
@@ -55,10 +91,17 @@ pub(super) struct Birth {
 }
 
 impl Trial {
+    pub(super) fn new(arm: Arm) -> Self {
+        Self {
+            arm,
+            ..Self::default()
+        }
+    }
+
     // Capture the real birth even when sighting invalidates the first plan.
     // The next plan then has to name the observed actor directly.
     pub(super) fn observe(&mut self, before: &View, action: &Action, feedback: &Feedback) {
-        if feedback.refused || self.used {
+        if self.arm != Arm::Settler || feedback.refused || self.used {
             return;
         }
         let seat = before.seat();
@@ -122,7 +165,9 @@ impl Trial {
         before: &View,
         action: &Action,
         offer: &Offer,
-    ) -> Option<Birth> {
+        plan: u64,
+        offset: usize,
+    ) -> Option<Recheck> {
         let peace = Action::ProposeDeal {
             player: 1 - before.seat(),
             give_gold: 0.,
@@ -144,7 +189,67 @@ impl Trial {
             return None;
         }
         self.used = true;
-        self.paid
+        match self.arm {
+            Arm::Settler => self.paid.map(Recheck::Settler),
+            Arm::Scout | Arm::Purchase if (plan, offset) == (1, 3) => Some(Recheck::Scout {
+                allow_buy: self.arm == Arm::Purchase,
+            }),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Recheck {
+    Settler(Birth),
+    Scout { allow_buy: bool },
+}
+
+impl Recheck {
+    pub(super) fn permits(self, offset: usize, action: &Action, offer: &Offer) -> bool {
+        let allow_buy = match self {
+            Self::Settler(birth) => return birth.permits(offset, action, offer),
+            Self::Scout { allow_buy } => allow_buy,
+        };
+        let game = offer.view.game();
+        let Some(city) = game.cities.get(&5) else {
+            return false;
+        };
+        if offer.view.seat() != 0
+            || city.owner != 0
+            || offer.menu.first() != Some(&Action::EndTurn)
+            || offer.refused.contains(action)
+            || offer.menu.iter().filter(|a| *a == action).count() != 1
+        {
+            return false;
+        }
+        let scout = Item::Unit {
+            unit: "scout".into(),
+        };
+        if offset == 1 {
+            return city.queue.is_empty()
+                && action
+                    == &Action::Produce {
+                        city: 5,
+                        item: scout,
+                    };
+        }
+        if offset != 2 || !allow_buy || city.queue.first() != Some(&scout) {
+            return false;
+        }
+        match (game.turn, action) {
+            (57, Action::BuyPlot { city: 5, pos, cost }) => *pos == (18, 4) && *cost == 25.,
+            (
+                58,
+                Action::Buy {
+                    city: 5,
+                    unit,
+                    currency,
+                    formation: 0,
+                },
+            ) => unit == "builder" && currency == "gold",
+            _ => false,
+        }
     }
 }
 
@@ -209,10 +314,12 @@ impl Trial {
         after: &View,
         verified: std::result::Result<(), &'static str>,
     ) {
-        if !matches!(
-            attempt.action,
-            Action::Buy { .. } | Action::ChoosePantheon { .. }
-        ) {
+        if self.arm != Arm::Settler
+            || !matches!(
+                attempt.action,
+                Action::Buy { .. } | Action::ChoosePantheon { .. }
+            )
+        {
             return;
         }
         let created = |game: &Game| {
@@ -226,8 +333,8 @@ impl Trial {
             "projected":created(projected), "observed":created(after.game()), "failure":verified.err()}));
     }
 
-    pub(super) fn audit(self) -> Value {
-        json!({"births":self.births,"step":self.step})
+    pub(super) fn audit(self) -> Option<Value> {
+        (self.arm == Arm::Settler).then(|| json!({"births":self.births,"step":self.step}))
     }
 }
 

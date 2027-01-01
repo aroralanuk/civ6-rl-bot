@@ -261,7 +261,7 @@ pub struct Teacher {
     pub memory: Memory,
     pub coverage: Coverage,
     watchdog: Duration,
-    continuation: Option<String>,
+    continuation: Option<(String, continuation::Arm)>,
 }
 
 fn ai(fog: bool) -> AdvancedAi {
@@ -376,7 +376,7 @@ impl Teacher {
             self.checkpoint = ai(self.fog);
         }
         let continuation = match self.continuation.take() {
-            Some(origin) if first.digest() == origin => Some(continuation::Trial::default()),
+            Some((origin, arm)) if first.digest() == origin => Some(continuation::Trial::new(arm)),
             Some(_) => return Err("moved continuation origin".into()),
             None => None,
         };
@@ -488,7 +488,7 @@ impl Teacher {
         }
         run.check_time()?;
         run.report.wall_ns = nanos(start);
-        run.report.continuation_audit = run.continuation.map(continuation::Trial::audit);
+        run.report.continuation_audit = run.continuation.and_then(continuation::Trial::audit);
         Ok(run.report)
     }
 }
@@ -937,7 +937,7 @@ impl<T: Table> Turn<'_, T> {
         let mut projection = initial.game().clone();
         let mut ids = Bindings::new(initial);
         let mut reserve_only = None;
-        let mut resume: Option<(usize, continuation::Birth)> = None;
+        let mut resume: Option<(usize, continuation::Recheck)> = None;
         let mut broken = frame.requests.is_empty();
         let mut last_actual = None;
         let mut verified_close = false;
@@ -994,8 +994,8 @@ impl<T: Table> Turn<'_, T> {
                     continue;
                 }
             };
-            if let Some((refused, birth)) = resume {
-                if r.target.is_some() || !birth.permits(offset - refused, &action, self.offer()) {
+            if let Some((refused, recheck)) = resume {
+                if r.target.is_some() || !recheck.permits(offset - refused, &action, self.offer()) {
                     self.report.cancelled += 1;
                     self.report.record(offset, &r.action, "cancelled");
                     broken = true;
@@ -1122,8 +1122,10 @@ impl<T: Table> Turn<'_, T> {
             if reason == "refused" && r.target.is_none() && reserve_only.is_none() && self.active()
             {
                 if let (Some(trial), Some(offer)) = (&mut self.continuation, self.table.offer()) {
-                    if let Some(birth) = trial.refused(&before, &action, offer) {
-                        resume = Some((offset, birth));
+                    if let Some(recheck) =
+                        trial.refused(&before, &action, offer, self.report.plans, offset)
+                    {
+                        resume = Some((offset, recheck));
                         broken = false;
                     }
                 }
