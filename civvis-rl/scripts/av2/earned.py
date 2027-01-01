@@ -222,8 +222,15 @@ def _turn(run, state, seat, phase, variant, orders, *, after_peace=None, after_r
         if a["type"] in ("move", "move_to") and not step["refused"]:
             uid = a["unit"]
             prior = {u["id"]: u for u in state["units"]}[uid]
+            # Only the registered retry scorer may report an attempted,
+            # stationary paid step. It checks the actor and movement budget.
+            incomplete = (after_repeat and a["type"] == "move" and uid in bodies
+                          and (step["selection"]["plan"], step["selection"]["offset"]) == (2, 1)
+                          and any((e["plan"], e["offset"]) == (2, 1) and e["status"] in ("partial", "no_effect")
+                                  for e in report["ledger"]))
             require(uid in roster and prior["kind"] == roster[uid]["kind"]
-                    and (a["type"] == "move_to" or prior["pos"] != roster[uid]["pos"] == a["to"]),
+                    and (a["type"] == "move_to" or prior["pos"] != roster[uid]["pos"] == a["to"]
+                         or incomplete and prior["pos"] == roster[uid]["pos"]),
                     "unverified movement")
             if uid in bodies and prior["pos"] != roster[uid]["pos"]:
                 proposal = next(e["action"] for e in report["ledger"]

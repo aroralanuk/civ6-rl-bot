@@ -117,7 +117,7 @@ def _farm(step, work):
     return work["pos"]
 
 
-def _move(run, i):
+def _move(run, i, status):
     step, purchase = run["steps"][i], run["steps"][i-1]
     actor = _builder(step)
     dest = step["action"]["to"]
@@ -131,6 +131,11 @@ def _move(run, i):
     if step["refused"]:
         return None, None
     moved = settler._unit(step["after"], actor["id"])
+    if status in ("partial", "no_effect"):
+        expected = [dict(u, moves=moved["moves"]) if u == actor else u for u in step["before"]["units"]]
+        require(same(step["after"]["units"], expected) and 0 <= moved["moves"] <= actor["moves"]
+                and (status != "no_effect" or same(moved, actor)), "inconsistent incomplete Builder move")
+        return None, None
     expected = [dict(u, moves=moved["moves"], pos=dest) if u == actor else u for u in step["before"]["units"]]
     require(0 <= moved["moves"] < actor["moves"] and same(step["after"]["units"], expected),
             "unverified paid Builder move")
@@ -169,7 +174,7 @@ def _analyze(control, treated, arm):
     elif kind == "improve":
         result["farm"] = _farm(step, treated["work"])
     else:
-        result["moved"], result["destination"] = _move(treated, i)
+        result["moved"], result["destination"] = _move(treated, i, request["status"])
     return result
 
 

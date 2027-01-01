@@ -54,10 +54,11 @@ def _panel(panel, city, center, public=False):
         _yields(yields)
 
 
-def _score(case):
+def _score(case, *, site=None):
     d._fields(case, "projected baseline cleared candidates")
     projected, baseline, cleared = case["projected"], case["baseline"], case["cleared"]
     city, center = baseline["native"]["city"], baseline["native"]["pos"]
+    require(site is None or same([city, center], list(site)), "panel does not match archived city")
     require(uint(city) and uint(projected["city"]) and projected["city"] >= 1048576,
             "invalid projected city identity")
     _panel(projected, projected["city"], center)
@@ -122,7 +123,14 @@ def _paths():
             if event["action"]["type"] == "found_city":
                 break
         require(prefix and prefix[-1]["action"]["type"] == "found_city", "no matched founding")
-        yield (key["seed"], key["seat"]), prefix
+        settler, = [e["before"] for e in event["units"]
+                    if e["field"] == str(event["action"]["unit"]) and e["after"] is None]
+        founded, = event["captures"]
+        require(settler["type"] == "settler" and settler["owner"] == key["seat"]
+                and same(founded["after"], [key["seat"], None]) and founded["before"] is None
+                and same(event["queues"], [dict(field=founded["field"], before=None, after=[])]),
+                "missing historical founding evidence")
+        yield (key["seed"], key["seat"]), prefix, (int(founded["field"]), settler["pos"])
 
 
 def _match(live, archived):
@@ -146,7 +154,7 @@ def verify(text):
     try:
         require(extract(text) == text, "unrelated founding material")
         rows = []
-        for line, (key, path), expected in zip(text.splitlines(), _paths(), d.KEYS, strict=True):
+        for line, (key, path, site), expected in zip(text.splitlines(), _paths(), d.KEYS, strict=True):
             case = decode(line[len(TAG):])
             d._fields(case, "seed seat evidence")
             evidence = case["evidence"]
@@ -160,7 +168,7 @@ def verify(text):
                     and same([evidence["rollbacks"], evidence["commits"]], [1, 0])
                     and any(same(e["action"], live[-1]["action"]) for e in close),
                     "wrong founding proposal or checkpoint disposition")
-            row = _score(evidence["panels"])
+            row = _score(evidence["panels"], site=site if matched else None)
             row["matched"] = matched
             row["forecast"] &= matched
             if key[0] != 100139:
