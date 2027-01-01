@@ -149,3 +149,48 @@ def test_complete_marker_count(n):
     from scripts.av2.step_audit import extract
     with pytest.raises(ValueError):
         extract("av2_step case {}\n"*n)
+
+
+@pytest.mark.parametrize("reason,field,uid,expected,observed", [
+    ("economy_or_relations_changed", "players.gold", None, 260, 100),
+    ("city_changed", "cities.pop", 5, 3, 2),
+    ("unit_changed", "units.zoc_stopped", 28, True, False),
+    ("unbound_unit", "units.binding", 28, 28, None),
+])
+def test_first_failure_cannot_skip_visible_unit_fields(reason, field, uid, expected, observed):
+    run, audit = _sample()
+    step = audit["step"]
+    step["projected"]["units"][-1]["moves"] = 0.
+    step["immediate"].update(failure=reason, difference=dict(
+        field=field, id=uid, expected=expected, observed=observed))
+    step["first_failure"] = "immediate"
+    run["report"]["ledger"][15]["status"] = "step_changed"
+    with pytest.raises(ValueError):
+        _analyze(run, audit)
+
+
+def test_earlier_unit_disagreement_precedes_the_movers_disagreement():
+    run, audit = _sample()
+    step = audit["step"]
+    step["projected"]["units"][-1]["moves"] = 0.
+    step["immediate"].update(failure="unit_changed", difference=dict(
+        field="units.hp", id=27, expected=87, observed=86))
+    step["first_failure"] = "immediate"
+    run["report"]["ledger"][15]["status"] = "step_changed"
+    assert _analyze(run, audit)["difference"]["id"] == 27
+    step["projected"]["units"][0]["pos"] = [7, 9]
+    with pytest.raises(ValueError):
+        _analyze(run, audit)
+
+
+def test_player_comparison_requires_matching_city_identities():
+    run, audit = _sample()
+    step = audit["step"]
+    step["immediate"].update(failure="economy_or_relations_changed", difference=dict(
+        field="players.faith", id=None, expected=46., observed=33.5))
+    step["first_failure"] = "immediate"
+    run["report"]["ledger"][15]["status"] = "step_changed"
+    assert _analyze(run, audit)["difference"]["field"] == "players.faith"
+    step["projected"]["cities"] = [6]
+    with pytest.raises(ValueError):
+        _analyze(run, audit)

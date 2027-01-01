@@ -97,6 +97,15 @@ class Recount(unittest.TestCase):
                          ("immediate", [9, 11, 13], [9]))
         self.assertTrue(out["arrived"])
 
+    def test_disappearance_requires_an_unchanged_rival_origin(self):
+        before = dict(id=9, owner=1, pos=[6, 7], kind="warrior", moves=1)
+        self.step["before"]["roster"]["units"].append(before)
+        self.step["projected"]["units"].append(dict(before, pos=[7, 7]))
+        self.step["immediate"]["visible_origins"] = [81, 82]
+        out = self.score()
+        self.assertEqual(out["missing"], [9])
+        self.assertEqual(out["lost_sight"], [])
+
     def test_pending_then_apply_failure(self):
         self.step["pending"]["difference"] = dict(field="players.gold", expected=40, observed=39)
         self.assertEqual(self.score()["first_failure"], "pending")
