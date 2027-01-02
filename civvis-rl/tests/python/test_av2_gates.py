@@ -19,8 +19,8 @@ finally:
     sys.path.pop(0)
 
 
-def arm(winner=None, verdict=2):
-    return dict(winner=winner, verdict=verdict, turn=90, score=[30, 20],
+def arm(winner=None, verdict=2, *, horizon=250):
+    return dict(winner=winner, verdict=verdict, turn=horizon + 1 if verdict == 2 else 90, score=[30, 20],
                 cities=[3, 2], power=[4.5, 3.2])
 
 
@@ -150,7 +150,7 @@ def test_complete_cells_and_numeric_order_preserve_diagnostics():
     rows = list(registered_rows())
     for row in rows:
         if row["case"]["study"] == "B":
-            row["ttm"] = dict(arm(), score=[1, 20])
+            row["ttm"] = dict(arm(horizon=100), score=[1, 20])
     result = gates.registered(reversed(rows))
     assert len(result["cells"]) == 12 and result["status"] == "PASS"
     b = result["cells"]["B/fog/X-V"]
@@ -200,11 +200,22 @@ def test_elimination_without_winner_and_unfounded_capitals_are_valid():
         gates._validate_arm(arm(seat, 3), 0, 100, "native")
 
 
+@pytest.mark.parametrize("limit", [100, 250])
+def test_only_cap_draws_require_the_exact_cap(limit):
+    draw = arm(horizon=limit)
+    gates._validate_arm(draw, 0, limit, "ttm")
+    for turn in (90, limit):
+        with pytest.raises(ValueError, match="turn"):
+            gates._validate_arm(dict(draw, turn=turn), 0, limit, "ttm")
+    for verdict in (1, 5, 6):
+        gates._validate_arm(arm(None, verdict), 0, limit, "ttm")
+
+
 @pytest.mark.parametrize("field,bad", [
     ("score", 0.5), ("score", 2**63), ("cities", 1.5), ("cities", -1), ("power", -1),
 ])
 def test_invalid_summary_measurements(field, bad):
-    row = arm()
+    row = arm(horizon=100)
     row[field][0] = bad
     with pytest.raises(ValueError, match=field):
         gates._validate_arm(row, 0, 100, "ttm")

@@ -1,5 +1,12 @@
 {
-  "schema": "av2.allocations/1",
+  "schema": "av2.allocations/2",
+  "approved": {
+    "task15": "9015e26b89599017a3fd56a155fde3c207db4115",
+    "replay_sha256": "dab06892b3cfa3e6ceef8387ff7c070bd6cbb7db0f0a9ec0861fefc73be1bff5",
+    "public_denied_sha256": "9742801732b9a2c60780e8b969b2778c70fb10f2505900ee5dc710528c9cd917",
+    "development_roles_sha256": "37a48dbcca5d22e790921bf876d6036516f8a9622846dd8ca7dc4eeda531fe83",
+    "controls_roles_sha256": "da21b9e37cfa11d1f21f048830a59df628e6dfd9b2fbdc5d9b0f8cefca72d88b"
+  },
   "fixed": {
     "dev": [[10000, 10050]],
     "calibration": [[300000, 300200]],
