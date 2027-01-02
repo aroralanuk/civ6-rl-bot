@@ -92,7 +92,7 @@ def test_complete_demands_every_component_and_a_real_check():
 def test_controls_include_the_offline_terminal_audit(doc):
     checks, _ = fast.plan(doc, False)
     assert [argv for task, argv in checks if task == 25] == [
-        fast.rust_test("controls"), fast.python_test("controls")
+        fast.rust_test("controls"), fast.rust_lib(), fast.python_test("controls")
     ]
 
 

@@ -1,10 +1,11 @@
 //! External, observable movement history and proposal-local entity bindings.
 //! The pin's private AI reversal history cannot be repaired from this ledger.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use civvis::game::{Action, City, DefendingDistrict, Game, Unit};
+use civvis::game::{Action, City, DefendingDistrict, Game, Player, TradeRoute, Unit};
 use civvis::name::Name;
 use civvis::Pos;
+use civvis_env::hash;
 use serde::Serialize;
 
 use super::observed::View;
@@ -116,9 +117,9 @@ impl Bindings {
         self.units.iter().chain(&self.cities).any(|(a, b)| a != b)
     }
 
-    /// Only the owner sees the complete city record. At a checkpoint or
-    /// conditional strike, verify even paused builds, their material deposits
-    /// and stored food. A city founded in this proposal can have a local ID.
+    /// Only the owner sees the complete city record. Verify every field,
+    /// including paused builds, material deposits and stored food. A city
+    /// founded in this proposal can have a local ID.
     pub(super) fn same_owned_cities(
         &self,
         expected: &Game,
@@ -138,6 +139,220 @@ impl Bindings {
             }
         }
         Ok(true)
+    }
+
+    fn remap_city(&self, id: u32) -> u32 {
+        self.cities.get(&id).copied().unwrap_or(id)
+    }
+
+    pub(super) fn projected_player_panel(
+        &self,
+        expected: &Game,
+        seat: usize,
+        mid_turn: bool,
+    ) -> serde_json::Result<serde_json::Value> {
+        let mut projected = expected.players[seat].clone();
+        projected.holy_city = projected.holy_city.map(|id| self.remap_city(id));
+        projected.converted_cities = projected
+            .converted_cities
+            .into_iter()
+            .map(|id| self.remap_city(id))
+            .collect();
+        for id in &mut projected.governors {
+            *id = self.remap_city(*id);
+        }
+        for gov in projected.governor_roster.values_mut() {
+            gov.city = gov.city.map(|id| self.remap_city(id));
+        }
+        projected.city_directives = projected
+            .city_directives
+            .into_iter()
+            .map(|(id, v)| (self.remap_city(id), v))
+            .collect();
+        projected.citizen_locks = projected
+            .citizen_locks
+            .into_iter()
+            .map(|(id, v)| (self.remap_city(id), v))
+            .collect();
+        projected.specialist_locks = projected
+            .specialist_locks
+            .into_iter()
+            .map(|(id, v)| (self.remap_city(id), v))
+            .collect();
+        projected.citizen_focus = projected
+            .citizen_focus
+            .into_iter()
+            .map(|(id, v)| (self.remap_city(id), v))
+            .collect();
+        projected.city_power = projected
+            .city_power
+            .into_iter()
+            .map(|(id, v)| (self.remap_city(id), v))
+            .collect();
+        Self::player_panel(&projected, mid_turn)
+    }
+
+    pub(super) fn observed_player_panel(
+        actual: &View,
+        mid_turn: bool,
+    ) -> serde_json::Result<serde_json::Value> {
+        Self::player_panel(&actual.game().players[actual.seat], mid_turn)
+    }
+
+    fn player_panel(player: &Player, mid_turn: bool) -> serde_json::Result<serde_json::Value> {
+        let mut value = serde_json::to_value(player)?;
+        if let Some(fields) = value.as_object_mut() {
+            for field in hash::FOG_MEMORY_FIELDS {
+                fields.remove(field);
+            }
+            if mid_turn {
+                // Mid-turn line-of-sight exploration sets depend on unseen
+                // terrain, and agent notes are narration only. Closing checks
+                // keep the full panel, including agenda_view and explored.
+                for field in ["explored", "lap_bands"] {
+                    fields.remove(field);
+                }
+                if let Some(counters) = fields
+                    .get_mut("counters")
+                    .and_then(serde_json::Value::as_object_mut)
+                {
+                    counters.retain(|key, _| !civvis::game::is_agent_note(key));
+                }
+            }
+        }
+        Ok(value)
+    }
+
+    /// Compare the acting player's full observable record at closing/commit
+    /// boundaries, preserving the agenda_view and exploration vetoes while
+    /// excluding fog memory.
+    pub(super) fn same_player(&self, expected: &Game, actual: &View) -> serde_json::Result<bool> {
+        Ok(self.projected_player_panel(expected, actual.seat, false)?
+            == Self::observed_player_panel(actual, false)?)
+    }
+
+    /// Compare the acting player's observable gameplay record mid-turn,
+    /// including research/civic progress, governors, diplomacy, era score,
+    /// and natural-wonder discoveries, while ignoring unseen-terrain LoS
+    /// caches and narration notes.
+    pub(super) fn same_step_player(
+        &self,
+        expected: &Game,
+        actual: &View,
+    ) -> serde_json::Result<bool> {
+        Ok(self.projected_player_panel(expected, actual.seat, true)?
+            == Self::observed_player_panel(actual, true)?)
+    }
+
+    fn same_public_world(&self, expected: &Game, actual: &View) -> bool {
+        let g = actual.game();
+        let seat = actual.seat;
+        if expected.players.len() != g.players.len() {
+            return false;
+        }
+        let routes_match = expected.routes.len() == g.routes.len()
+            && expected.routes.iter().zip(&g.routes).all(|(a, b)| {
+                let mapped = TradeRoute {
+                    origin: self.remap_city(a.origin),
+                    dest: self.remap_city(a.dest),
+                    owner: a.owner,
+                    ends: a.ends,
+                };
+                mapped == *b
+            });
+        let effective_pantheons = |game: &Game| -> BTreeSet<Name> {
+            game.blocked_pantheons
+                .iter()
+                .copied()
+                .chain(
+                    game.players
+                        .iter()
+                        .filter_map(|p| p.pantheon.as_deref())
+                        .map(Name::new),
+                )
+                .collect()
+        };
+        let effective_wonders = |game: &Game| -> BTreeSet<Name> {
+            game.host_unavailable_wonders
+                .iter()
+                .copied()
+                .chain(game.cities.values().flat_map(|c| c.wonders.keys().copied()))
+                .chain(game.map.tiles.values().filter_map(|t| t.wonder))
+                .collect()
+        };
+        let rivals_match = (0..expected.players.len())
+            .filter(|&other| other != seat)
+            .all(|other| {
+                let a = &expected.players[other];
+                let b = &g.players[other];
+                a.civ == b.civ
+                    && a.alive == b.alive
+                    && a.team == b.team
+                    && a.religion == b.religion
+                    && a.religion_beliefs == b.religion_beliefs
+                    && a.government == b.government
+                    && a.gold == b.gold
+                    && a.gold_per_turn == b.gold_per_turn
+                    && a.age == b.age
+                    && a.pantheon == b.pantheon
+                    && a.envoys == b.envoys
+                    && a.dvp == b.dvp
+                    && a.diplomatic_favor == b.diplomatic_favor
+                    && a.science_projects == b.science_projects
+                    && a.exoplanet_distance == b.exoplanet_distance
+                    && a.friends_until == b.friends_until
+                    && a.open_borders_until == b.open_borders_until
+                    && a.alliances == b.alliances
+            });
+
+        let visible = g.player_visibility(seat);
+        let camps_match = expected
+            .barb_camps
+            .keys()
+            .chain(g.barb_camps.keys())
+            .all(|&pos| {
+                !visible.contains(&pos) || {
+                    let expected_camp = expected.barb_camps.contains_key(&pos)
+                        || expected
+                            .map
+                            .get(pos)
+                            .and_then(|t| t.improvement)
+                            .as_deref()
+                            == Some("barbarian_camp");
+                    expected_camp == g.barb_camps.contains_key(&pos)
+                }
+            });
+
+        expected.spies == g.spies
+            && expected.at_war == g.at_war
+            && expected.peace_treaties == g.peace_treaties
+            && expected.pending_deals == g.pending_deals
+            && expected.active_trade_deals == g.active_trade_deals
+            && routes_match
+            && expected.world_era == g.world_era
+            && expected.world_era_since == g.world_era_since
+            && expected.world_era_countdown_end == g.world_era_countdown_end
+            && expected.climate_phase == g.climate_phase
+            && expected.meteor_strikes == g.meteor_strikes
+            && expected.black_swans == g.black_swans
+            && expected.retired_great_people == g.retired_great_people
+            && expected.great_person_offer_costs == g.great_person_offer_costs
+            && expected.congress == g.congress
+            && expected.active_congress_effects == g.active_congress_effects
+            && expected.competition == g.competition
+            && expected.competition_lockout_until == g.competition_lockout_until
+            && expected.last_special_session == g.last_special_session
+            && expected.pending_emergencies == g.pending_emergencies
+            && expected.active_emergencies == g.active_emergencies
+            && expected.moon_deposits == g.moon_deposits
+            && expected.arena_flags == g.arena_flags
+            && expected.victories_won == g.victories_won
+            && expected.decided == g.decided
+            && expected.mercy_lanes == g.mercy_lanes
+            && camps_match
+            && effective_pantheons(expected) == effective_pantheons(g)
+            && effective_wonders(expected) == effective_wonders(g)
+            && rivals_match
     }
 
     fn unit_matches(&self, a: &Unit, b: &Unit, seat: usize) -> bool {
@@ -261,20 +476,11 @@ impl Bindings {
             }
         }
         Self::check_cities(expected, actual, |id| self.cities.get(&id).copied())?;
-        let p = &expected.players[seat];
-        let q = &g.players[seat];
-        if p.gold != q.gold
-            || p.faith != q.faith
-            || p.strategic_resources != q.strategic_resources
-            || p.civics != q.civics
-            || p.techs != q.techs
-            || expected.spies != g.spies
-            || p.government != q.government
-            || p.pending_government != q.pending_government
-            || p.policies != q.policies
-            || p.research != q.research
-            || p.civic != q.civic
-            || expected.at_war != g.at_war
+        if !self.same_owned_cities(expected, actual).unwrap_or(false) {
+            return Err("city_changed");
+        }
+        if !self.same_step_player(expected, actual).unwrap_or(false)
+            || !self.same_public_world(expected, actual)
         {
             return Err("economy_or_relations_changed");
         }

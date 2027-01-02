@@ -586,6 +586,66 @@ fn check_boundaries(game: &civvis::game::Game, cfg: &EnvConfig, city: u32) {
     );
     assert_eq!(effect_class(None, game, &after, 0), "unknown_effect");
     assert_eq!(effect_class(Some((game, game)), game, game, 0), "noop");
+
+    // Unequal research progress is not an exact effect.
+    let mut tech_new = game.clone();
+    tech_new.players[0].research = Some(game.available_techs(0)[0].as_str().to_string());
+    let mut tech_after = tech_new.clone();
+    tech_after.players[0].research_progress += 99.0;
+    assert_eq!(
+        effect_class(Some((game, &tech_new)), game, &tech_after, 0),
+        "partial"
+    );
+
+    // Governor reassignment changes gameplay state even when available titles stay 0.
+    let mut gov_before = game.clone();
+    gov_before.players[0].governor_roster.insert(
+        "pingala".to_string(),
+        civvis::game::GovernorState {
+            city: Some(city),
+            assigned_turn: game.turn,
+            disabled_until: 0,
+            promotions: Default::default(),
+        },
+    );
+    let mut gov_after = gov_before.clone();
+    gov_after
+        .players[0]
+        .governor_roster
+        .get_mut("pingala")
+        .unwrap()
+        .city = Some(city + 1);
+    assert_eq!(
+        effect_class(Some((&gov_before, &gov_after)), &gov_before, &gov_after, 0),
+        "exact"
+    );
+
+    // Irrelevant action log, chronicle narration, and private planner notes stay excluded.
+    let mut noisy = game.clone();
+    noisy.log.push(0, Action::EndTurn);
+    noisy.chronicle.events.push(civvis::game::Event {
+        turn: game.turn,
+        player: 0,
+        category: "Note".to_string(),
+        text: "diagnostic".to_string(),
+        pos: None,
+        important: false,
+    });
+    noisy
+        .players[0]
+        .counters
+        .insert("campaign:planner_note".to_string(), 7);
+    assert_eq!(effect_class(Some((game, game)), game, &noisy, 0), "noop");
+    let mut exact_noisy = after.clone();
+    exact_noisy.log.push(0, Action::EndTurn);
+    exact_noisy
+        .players[0]
+        .counters
+        .insert("campaign:planner_note".to_string(), 3);
+    assert_eq!(
+        effect_class(Some((game, &after)), game, &exact_noisy, 0),
+        "exact"
+    );
 }
 
 #[derive(Default)]

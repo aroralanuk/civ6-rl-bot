@@ -1288,61 +1288,26 @@ fn resources(g: &Game, seat: usize) -> Value {
         "war":g.at_war})
 }
 
-fn changed(a: &Game, b: &Game, seat: usize) -> bool {
-    // A log or note write is not an effect. Compare observable mechanisms
-    // independently from the whole-game hash.
-    if (a.current, a.turn, a.winner) != (b.current, b.turn, b.winner)
-        || a.units.len() != b.units.len()
-        || a.cities.len() != b.cities.len()
-        || a.units.iter().any(|(id, u)| b.units.get(id) != Some(u))
-        || a.cities.iter().any(|(id, c)| {
-            b.cities.get(id).is_none_or(|d| {
-                (
-                    c.owner,
-                    c.pos,
-                    c.original_owner,
-                    &c.queue,
-                    c.production,
-                    c.hp,
-                    c.wall_hp,
-                    c.pop,
-                    c.captured_from,
-                    (c.encampment_hp, c.encampment_wall_hp, c.encampment_pillaged),
-                    &c.defending_districts,
-                    (
-                        c.struck,
-                        c.encampment_struck,
-                        c.extra_strikes_used,
-                        c.encampment_extra_strikes_used,
-                    ),
-                ) != (
-                    d.owner,
-                    d.pos,
-                    d.original_owner,
-                    &d.queue,
-                    d.production,
-                    d.hp,
-                    d.wall_hp,
-                    d.pop,
-                    d.captured_from,
-                    (d.encampment_hp, d.encampment_wall_hp, d.encampment_pillaged),
-                    &d.defending_districts,
-                    (
-                        d.struck,
-                        d.encampment_struck,
-                        d.extra_strikes_used,
-                        d.encampment_extra_strikes_used,
-                    ),
-                )
-            })
-        })
-        || a.map.tiles.values().ne(b.map.tiles.values())
-        || resources(a, seat) != resources(b, seat)
-    {
-        return true;
+fn effect_state(g: &Game) -> Value {
+    // Exclude action logs (not serialized), chronicle narration, fog memory,
+    // and private planner notes while comparing full gameplay state.
+    let mut state = civvis_env::hash::gameplay_value(g);
+    if let Some(obj) = state.as_object_mut() {
+        for key in [
+            "events",
+            "concluded_wars",
+            "nuclear_strikes",
+            "turn_stats",
+            "unit_move_trails",
+        ] {
+            obj.remove(key);
+        }
     }
-    let (a, b) = (&a.players[seat], &b.players[seat]);
-    a.research != b.research || a.civic != b.civic
+    state
+}
+
+fn changed(a: &Game, b: &Game, _seat: usize) -> bool {
+    effect_state(a) != effect_state(b)
 }
 
 /// A successful command is distinct from successful replication. A stale

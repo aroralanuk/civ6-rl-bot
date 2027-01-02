@@ -1845,6 +1845,94 @@ fn verify_case(seed: u64, seat: usize, mode: &'static str) {
 }
 
 #[test]
+fn intermediate_public_state_divergence_cancels_the_suffix() {
+    let mut g = board(A);
+    let city = settle(&mut g);
+    let research = Action::Research {
+        tech: g.available_techs(0)[0],
+    };
+    let civic = Action::Civic {
+        civic: g.available_civics(0)[0],
+    };
+    let cases: [(&str, fn(&mut Game, &Action) -> bool, &str); 4] = [
+        (
+            "research_progress",
+            |game, action| {
+                apply(game, action);
+                if matches!(action, Action::Research { .. }) {
+                    game.players[0].research_progress += 99.0;
+                }
+                false
+            },
+            "economy_or_relations_changed",
+        ),
+        (
+            "civic_progress",
+            |game, action| {
+                apply(game, action);
+                if matches!(action, Action::Research { .. }) {
+                    game.players[0].civic_progress += 17.0;
+                }
+                false
+            },
+            "economy_or_relations_changed",
+        ),
+        (
+            "owned_city_food",
+            |game, action| {
+                apply(game, action);
+                if matches!(action, Action::Research { .. }) {
+                    let cid = game.player_city_ids(0)[0];
+                    game.cities.get_mut(&cid).unwrap().food += 11.0;
+                }
+                false
+            },
+            "city_changed",
+        ),
+        (
+            "world_era",
+            |game, action| {
+                apply(game, action);
+                if matches!(action, Action::Research { .. }) {
+                    game.world_era += 1;
+                }
+                false
+            },
+            "economy_or_relations_changed",
+        ),
+    ];
+    let _ = city;
+    for (label, update, expected_status) in cases {
+        let mut s = Script::new(
+            g.clone(),
+            vec![
+                vec![research.clone(), civic.clone(), Action::EndTurn],
+                vec![civic.clone(), Action::EndTurn],
+                vec![Action::EndTurn],
+            ],
+        );
+        s.update = update;
+        let report = teacher(0)
+            .observed_turn(&mut s, |_, _| {
+                Frame::ordinary([research.clone(), civic.clone(), Action::EndTurn])
+            })
+            .unwrap();
+        assert_eq!(
+            s.taken,
+            [research.clone(), Action::EndTurn],
+            "{label}: civic suffix must not run after intermediate divergence: {report:?}"
+        );
+        assert_eq!(report.commits, 0, "{label}: {report:?}");
+        assert_eq!(report.rollbacks, 1, "{label}: {report:?}");
+        assert!(report.cancelled >= 1, "{label}: {report:?}");
+        assert_eq!(
+            report.ledger[0].status, expected_status,
+            "{label}: {report:?}"
+        );
+    }
+}
+
+#[test]
 fn corrected_case_reports_both_arms_in_order() {
     verify_case(B, 0, "R");
 }
