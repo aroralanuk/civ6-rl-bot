@@ -1,5 +1,14 @@
 #![cfg(feature = "v2-lab")]
 
+#[path = "support/av2_blockers.rs"]
+mod av2_blockers;
+#[path = "support/av2_economic.rs"]
+mod av2_economic;
+#[path = "support/av2_partners.rs"]
+mod av2_partners;
+#[path = "support/av2_slot_origins.rs"]
+mod av2_slot_origins;
+
 use civvis::game::{Action, Item};
 use civvis::name::Name;
 use civvis_env::config::{EnvConfig, SeatKind::Basic};
@@ -246,6 +255,11 @@ fn same_front_can_still_place_a_foundation() {
         .unwrap();
     game.cities.get_mut(&city).unwrap().queue = vec![item.clone()];
     check_boundaries(&game, &cfg, city);
+    av2_blockers::check(&game, city, unit);
+    av2_economic::check(&game, city, unit);
+    av2_partners::check(&game, city, unit);
+    eprintln!("av2_causes verified strike blockers, payment constraints and partner dependencies");
+    av2_slot_origins::check(&game, city, unit);
     let before = Fingerprint::of(&game, 0);
     let mut after = game.clone();
     let action = Action::Produce { city, item };
@@ -402,7 +416,13 @@ fn same_front_can_still_place_a_foundation() {
         Some(4)
     );
     let mut lost = bought.clone();
-    lost.units.remove(&new_id);
+    // Keep the roster and spatial index consistent for all later probes.
+    lost.apply(0, &Action::DisbandUnit { unit: new_id })
+        .unwrap();
+    assert!(!lost.units.contains_key(&new_id));
+    assert!(!lost
+        .unit_ids_at(bought.units[&new_id].pos)
+        .contains(&new_id));
     let mut other = planned.clone();
     other.observe(&bought, &lost, 0, 5);
     let inputs = links(&attack, &bought, &lost, &planned, &other, 0);
@@ -646,6 +666,89 @@ fn check_boundaries(game: &civvis::game::Game, cfg: &EnvConfig, city: u32) {
         effect_class(Some((game, &after)), game, &exact_noisy, 0),
         "exact"
     );
+
+    check_strategic_effects(game, city);
+}
+
+fn check_strategic_effects(game: &civvis::game::Game, city: u32) {
+    use civvis::game::TradeRoute;
+    use civvis_ttm::lab::attribution::effect_class;
+
+    // Both governors have already spent their titles. Reassignment displaces
+    // Magnus without changing any budget, tile, unit or queue.
+    let mut before = game.clone();
+    before.players[0]
+        .counters
+        .insert("district_governor_titles".into(), 2);
+    for governor in ["pingala", "magnus"] {
+        before
+            .apply(
+                0,
+                &Action::AppointGovernor {
+                    governor: Name::new(governor),
+                    city,
+                },
+            )
+            .unwrap();
+    }
+    let mut moved = before.clone();
+    moved
+        .apply(
+            0,
+            &Action::ReassignGovernor {
+                governor: Name::new("pingala"),
+                city,
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        before.governor_titles_available(0),
+        moved.governor_titles_available(0)
+    );
+    assert_eq!(moved.players[0].governor_roster["pingala"].city, Some(city));
+    assert_eq!(moved.players[0].governor_roster["magnus"].city, None);
+    assert_eq!(
+        effect_class(Some((&before, &moved)), &before, &moved, 0),
+        "exact"
+    );
+    assert_eq!(
+        effect_class(Some((&before, &moved)), &before, &before, 0),
+        "partial"
+    );
+
+    // Isolate one operand at a time. These are comparison fixtures, not a
+    // claim that either invented destination is reachable on this opening.
+    let mut routed = before.clone();
+    routed.routes.push(TradeRoute {
+        origin: city,
+        dest: city + 1,
+        owner: 0,
+        ends: 31,
+    });
+    let mut other = routed.clone();
+    other.routes.last_mut().unwrap().dest += 1;
+    assert_eq!(
+        effect_class(Some((&before, &routed)), &before, &other, 0),
+        "partial"
+    );
+
+    let differs = |edit: fn(&mut civvis::game::City)| {
+        let mut omission = before.clone();
+        edit(omission.cities.get_mut(&city).unwrap());
+        assert_eq!(
+            effect_class(Some((&before, &omission)), &before, &before, 0),
+            "partial"
+        );
+    };
+    differs(|c| c.buildings.push(Name::new("granary")));
+    differs(|c| c.food += 1.);
+    differs(|c| {
+        c.production_progress.insert("unit:warrior".into(), 3.);
+    });
+    differs(|c| {
+        c.strategic_resource_commitments
+            .insert("unit:swordsman".into(), 20.);
+    });
 }
 
 #[derive(Default)]

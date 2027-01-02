@@ -1,6 +1,7 @@
 """Task 29 paired diagnostics. Read audited engineering evidence without starting games.
 
 python -m scripts.av2.interventions --engineering --root /path/to/task28/attempt-01
+python -m scripts.av2.interventions --compare-engineering PRIOR --root CURRENT
 python -m scripts.av2.interventions --historical
 python -m scripts.av2.interventions --contrast-plan
 python -m scripts.av2.interventions --reconcile ../artifacts/action_v2
@@ -285,15 +286,8 @@ def screen_keys(seeds):
                        opponent_seed_salt=salt, opp=panel["opp"], free_cities="Basic", max_turns=panel["max_turns"])
 
 
-def verified_screen_panel(seeds, assignments, observations, manifests, *, build_sha256,
-                          protocol_sha256, split_sha256, inputs_sha256, workers):
-    """Bind closed, audited shards to the exact 112 Rust runs before reduction.
-
-    Pass (directory digest, run.json bytes) and (directory digest, initial digest,
-    row) streams. The caller supplies independent custody, protocol, build and
-    input commitments and has already checked the constructor and event logs.
-    This reader neither authorizes a run nor certifies timing or capability.
-    """
+def screen_manifests(seeds, manifests, *, build_sha256, protocol_sha256, split_sha256, inputs_sha256, workers):
+    """Check all run bytes against the registered grid and the caller's commitments."""
     seeds = sorted(seeds)
     plan = contrast_plan()
     pinned, _ = causes.read(causes.ROOT / "tools/ttm/tests/fixtures/av2_screen1_designs.json")
@@ -334,6 +328,24 @@ def verified_screen_panel(seeds, assignments, observations, manifests, *, build_
         runs[opp][name] = run
         identities.append(identity)
     require(causes.digest(sorted(identities))==pinned, "incomplete or changed Rust design grid")
+
+    return runs
+
+
+def verified_screen_panel(seeds, assignments, observations, manifests, *, build_sha256,
+                          protocol_sha256, split_sha256, inputs_sha256, workers):
+    """Bind closed, audited shards to the exact 112 Rust runs before reduction.
+
+    Pass (directory digest, run.json bytes) and (directory digest, initial digest,
+    row) streams. The caller supplies independent custody, protocol, build and
+    input commitments and has already checked the constructor and event logs.
+    This reader neither authorizes a run nor certifies timing or capability.
+    """
+    seeds = sorted(seeds)
+    plan = contrast_plan()
+    runs = screen_manifests(seeds, manifests, build_sha256=build_sha256,
+                            protocol_sha256=protocol_sha256, split_sha256=split_sha256,
+                            inputs_sha256=inputs_sha256, workers=workers)
 
     def joined():
         for directory, origin, row in observations:
@@ -729,8 +741,8 @@ def check_receipt(audit, ledger, events):
             and build["clean"] is True and build["submodule_clean"] is True
             and build["civvis_commit"] == causes.PIN and build["features"] == causes.FEATURES,
             "missing clean release audit")
-    # Three of the four engineering cases per variant have independent
-    # endpoint controls. The fourth is checked against its matched legacy path.
+    # These are the counts in the original release receipt. check_origins
+    # additionally matches all four paths to direct simulator play.
     n = len(VARIANTS)
     require(report["role"] == "engineering" and same(report["cases"], 4*n)
             and same(report["observed_starts"], 8*n) and same(report["events"], events)
@@ -738,19 +750,49 @@ def check_receipt(audit, ledger, events):
             "incomplete engineering audit")
 
 
+def native_paths():
+    """Frozen engineering controls independently reproduced by av2_native_paths.rs."""
+    data = (causes.ROOT / "tools/ttm/tests/fixtures/av2_native_paths.json").read_bytes()
+    require(baseline.digest(data) == "964772d7e149d8ff59a712f354150b0c164547f4e3a49304b4ed6c5c43d440e3",
+            "changed direct CIVVIS engineering controls")
+    return {(r["seed"], r["seat"]): r for r in causes.decode(data)}
+
+
+def check_native_path(path, key, summary, native):
+    """Match reset, each seat's batch and the distinct turn-limit finalizer."""
+    states = path["states"]
+    require(same(summary, path["summary"]) and len(native) == len(states) - 1 == 7,
+            "wrong native summary or batch count")
+    for i, event in enumerate(native):
+        terminal = i == 6
+        expected = dict(
+            schema="av2.event/1", arm="N", origin="observed", key=key, sequence=i,
+            turn=i // 2 + 1, seat=path["seat"] if terminal else i % 2,
+            source="boundary" if terminal else "ai_log", status="terminal" if terminal else "ai_batch",
+            end_cause="turn_cap" if terminal else None, before=states[i], after=states[i + 1],
+            decision=0, plan=None, frame=None, parent=None, order_offset=0, action=None,
+            prefix_len=0, index=None, full_rank=None, refused=None, error=None,
+            units=[], queues=[], resources=[], captures=[],
+        )
+        require(same(event, expected),
+                f"native boundary {i} differs from direct CIVVIS play")
+
+
 def check_origins(cases):
-    """Match each executor start to N, and N's entire path across treatments."""
+    """Match each executor start to N, and N to direct play and its peers."""
+    paths = native_paths()
     controls = {}
     for (variant, seed, seat), case in cases.items():
         row, events = case["row"], case["events"]
         key = dict(study="engineering", seed=seed, seat=seat, opp="Basic", free_cities="Basic",
                    max_turns=3, fog_honest=True, replicate=0, opponent_seed_salt=0)
         mode = row["executor"]
-        require(variant in VARIANTS and seed in SEEDS and seat in (0, 1)
+        require(variant in VARIANTS and uint(seed) and seed in SEEDS and uint(seat) and seat in (0, 1)
                 and row["variant"] == variant and mode == variant[2] and same(row["key"], key)
                 and {e["arm"] for e in events} == {"N", mode}
                 and all(same(e["key"], key) for e in events), "wrong engineering controls")
         native = [e for e in events if e["arm"] == "N"]
+        check_native_path(paths[seed, seat], key, row["native"], native)
         first = next(e for e in events if e["arm"] == mode)
         require(same(first["sequence"], 0) and same(native[0]["sequence"], 0)
                 and same(native[0]["before"], first["before"]), "executor reset differs from native")
@@ -806,6 +848,8 @@ def audited_cases(root):
     require(fingerprint([cases[k] for k in sorted(cases)]) == audit["report"]["gameplay_and_reports_sha256"],
             "executor evidence changed since audit")
     check_origins(cases)
+    for case in cases.values():
+        turn_receipts.validate_path(case["row"], case["events"])
     return cases
 
 
@@ -820,7 +864,7 @@ def engineering_execution(cases):
 def transcript(case):
     r = case["row"]
     ordered = [e for e in case["events"] if e["arm"] == r["executor"]]
-    causes.check_events(r["key"], r["executor"], ordered, executor_report=True)
+    causes.check_events(r["key"], r["executor"], ordered, executor_report=bool(r["coverage"]["turns"]))
     choices, reports, automatic = [], {}, []
     # Variant identity comes only from the audited outcome row. Retain it on
     # in-memory choices so later prefix and replan comparisons use the same K.
@@ -899,6 +943,35 @@ def diagnose(cases):
                 peer_splits=splits)
 
 
+def compare_engineering(previous, current):
+    """Compare two audited M releases. Left is the prior history at the same key."""
+    def native(case):
+        row = case["row"]
+        return fingerprint([row["native"], row["native_detail"],
+                            [e for e in case["events"] if e["arm"] == "N"]])
+
+    keys = sorted(product(VARIANTS, SEEDS, range(2)))
+    require(set(previous) == set(current) == set(keys), "incomplete engineering grid")
+    check_origins(previous)
+    check_origins(current)
+    changes = []
+    for k in keys:
+        left, right = previous[k], current[k]
+        a, b = verified_transcript(left), verified_transcript(right)
+        before, after = fingerprint(left), fingerprint(right)
+        if before == after:
+            continue
+        require(native(left) == native(right), "native control changed between releases")
+        changes.append(dict(case=k, previous_sha256=before, current_sha256=after,
+                            summary_changed=not same(left["row"]["ttm"], right["row"]["ttm"]),
+                            reports_changed=fingerprint(a[1]) != fingerprint(b[1]),
+                            first_split=first_split(a, b)))
+    return dict(schema="task28.engineering-comparison/1", promotion="HOLD",
+                previous_sha256=fingerprint([previous[k] for k in keys]),
+                current_sha256=fingerprint([current[k] for k in keys]),
+                unchanged=len(keys)-len(changes), changes=changes)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)
@@ -913,10 +986,13 @@ def main():
                         help="Also require matched legacy, zero-budget and one-replan outcomes.")
     action.add_argument("--engineering", action="store_true",
                         help="Task 28 engineering only. Fresh vs zero also changes planner memory.")
+    action.add_argument("--compare-engineering", type=Path, metavar="PRIOR",
+                        help="Compare two audited engineering releases. Exit 1 for changed histories.")
     args = parser.parse_args()
     fixture = args.faith_fixture or args.faith_continuations
-    if (args.engineering or args.faith or fixture) != (args.root is not None):
-        parser.error("Supply --root exactly when using --engineering, --faith, --faith-fixture or --faith-continuations")
+    comparing = args.compare_engineering is not None
+    if (args.engineering or args.faith or fixture or comparing) != (args.root is not None):
+        parser.error("Supply --root only for engineering comparisons, engineering runs and faith checks")
     if fixture:
         result = faith.engineering_fixture(args.root, continuations=args.faith_continuations)
     elif args.faith:
@@ -927,12 +1003,20 @@ def main():
         result = contrast_plan()
     elif args.historical:
         result = historical()
+    elif comparing:
+        prior = args.compare_engineering
+        require(prior.resolve() != args.root.resolve(), "expected two engineering releases")
+        result = compare_engineering(audited_cases(prior), audited_cases(args.root))
+        result["previous_audit"] = causes.sha(prior / "coordinator-audit.json")
+        result["current_audit"] = causes.sha(args.root / "coordinator-audit.json")
     else:
         cases = audited_cases(args.root)
         result = diagnose(cases)
         result["execution"] = engineering_execution(cases)
         result["audit_sha256"] = causes.sha(args.root / "coordinator-audit.json")
     print(json.dumps(result, sort_keys=True, allow_nan=False))
+    if comparing and result["changes"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

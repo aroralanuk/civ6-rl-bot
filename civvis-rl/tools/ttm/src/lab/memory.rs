@@ -117,15 +117,15 @@ impl Bindings {
         self.units.iter().chain(&self.cities).any(|(a, b)| a != b)
     }
 
-    /// Only the owner sees the complete city record. Verify every field,
-    /// including paused builds, material deposits and stored food. A city
-    /// founded in this proposal can have a local ID.
+    /// Compare every field of every owned city record, without demanding
+    /// freshly recomputed fog-view yield adjustments mid-turn.
     pub(super) fn same_owned_cities(
         &self,
         expected: &Game,
         actual: &View,
     ) -> serde_json::Result<bool> {
-        for projected in expected.cities.values().filter(|c| c.owner == actual.seat) {
+        let seat = actual.seat;
+        for projected in expected.cities.values().filter(|c| c.owner == seat) {
             let Some(id) = self.cities.get(&projected.id) else {
                 return Ok(false);
             };
@@ -135,6 +135,49 @@ impl Bindings {
             let mut mapped = projected.clone();
             mapped.id = *id;
             if serde_json::to_value(mapped)? != serde_json::to_value(observed)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Compare the owner's economic readings, including corrections from
+    /// unseen infrastructure. Never inspect the infrastructure itself.
+    /// A city founded in this proposal can still have a local ID.
+    pub(super) fn same_owned_economy(
+        &self,
+        expected: &Game,
+        actual: &View,
+    ) -> serde_json::Result<bool> {
+        let seat = actual.seat;
+        let live = actual.game();
+        let map_id = |id| self.cities.get(&id).copied().unwrap_or(id);
+        let planned = expected
+            .routes
+            .iter()
+            .filter(|r| r.owner == seat)
+            .map(|r| (map_id(r.origin), map_id(r.dest), r.ends));
+        let observed = live
+            .routes
+            .iter()
+            .filter(|r| r.owner == seat)
+            .map(|r| (r.origin, r.dest, r.ends));
+        if planned.ne(observed)
+            || expected.player_yield_extras(seat) != live.player_yield_extras(seat)
+            || expected.rules.resources.iter().any(|(name, rule)| {
+                rule.class == "strategic"
+                    && expected.strategic_resource_rate(seat, name.as_str())
+                        != live.strategic_resource_rate(seat, name.as_str())
+            })
+            || !self.same_owned_cities(expected, actual)?
+        {
+            return Ok(false);
+        }
+        for projected in expected.cities.values().filter(|c| c.owner == seat) {
+            let Some(id) = self.cities.get(&projected.id) else {
+                return Ok(false);
+            };
+            if expected.city_yields(projected.id) != live.city_yields(*id) {
                 return Ok(false);
             }
         }
@@ -305,13 +348,12 @@ impl Bindings {
                     && a.alliances == b.alliances
             });
 
-        let visible = g.player_visibility(seat);
         let camps_match = expected
             .barb_camps
             .keys()
             .chain(g.barb_camps.keys())
             .all(|&pos| {
-                !visible.contains(&pos) || {
+                !actual.sees(pos) || {
                     let expected_camp = expected.barb_camps.contains_key(&pos)
                         || expected
                             .map
@@ -747,27 +789,84 @@ impl Bindings {
     }
 }
 
+// The observer remembers the improvement, but live camp entries are
+// removed under fog. Confirm the public entry before projecting a later
+// collection. A hidden cooldown is never needed to clear the camp.
+pub(super) fn confirm_camp(projection: &mut Game, view: &View, action: &Action) {
+    let (Action::Move { to, .. } | Action::MoveTo { to, .. }) = action else {
+        return;
+    };
+    if view.sees(*to)
+        && view.game().barb_camps.contains_key(to)
+        && projection
+            .map
+            .get(*to)
+            .and_then(|tile| tile.improvement)
+            .as_deref()
+            == Some("barbarian_camp")
+    {
+        projection.barb_camps.entry(*to).or_insert(0);
+    }
+}
+
 pub(super) fn sighting(before: &View, after: &View) -> bool {
     let g = before.game();
     let h = after.game();
     let seat = before.seat;
+    let claim_counter = |improvement: Option<Name>| match improvement.as_deref() {
+        Some("goody_hut") => Some("goody_huts_claimed"),
+        Some("meteor_goody") => Some("meteor_goodies_claimed"),
+        Some("barbarian_camp") => Some("camps"),
+        _ => None,
+    };
+    let collected = |pos, counter: &str| {
+        // A direct MoveTo can collect the expected objective before its
+        // first feedback. Tie the public claim to an arrival at this hex.
+        let count = |game: &Game| {
+            game.players[seat]
+                .counters
+                .get(counter)
+                .copied()
+                .unwrap_or(0)
+        };
+        // The counter is per player. An intermediate tile on a MoveTo
+        // can also pay it. Require one claim and no competing removal.
+        count(h) - count(g) == 1
+            && !g.map.tiles.values().any(|old| {
+                old.pos != pos
+                    && claim_counter(old.improvement) == Some(counter)
+                    && h.map.get(old.pos).and_then(|t| t.improvement) != old.improvement
+            })
+            && h.units.values().any(|unit| {
+                unit.owner == seat
+                    && unit.pos == pos
+                    && g.units.get(&unit.id).is_some_and(|old| old.pos != pos)
+            })
+    };
     h.units
         .values()
         .any(|u| u.owner != seat && !g.units.contains_key(&u.id))
         || h.cities.values().any(|c| {
             c.owner != seat
-                && (!g.cities.contains_key(&c.id)
-                    || !g.player_visibility(seat).contains(&c.pos)
-                        && h.player_visibility(seat).contains(&c.pos))
+                && (!g.cities.contains_key(&c.id) || !before.sees(c.pos) && after.sees(c.pos))
         })
         // The player view lists only live, visible camps. Its map also
         // remembers objectives charted en route, which the village planner
         // can pursue even after the unit moves out of sight.
-        || h.barb_camps.keys().any(|pos| !g.barb_camps.contains_key(pos))
+        || h.barb_camps.keys().any(|pos| {
+            !g.barb_camps.contains_key(pos)
+                && g.map.get(*pos).and_then(|t| t.improvement).as_deref() != Some("barbarian_camp")
+        })
         || h.map.tiles.values().any(|tile| {
-            matches!(
-                tile.improvement.as_deref(),
-                Some("goody_hut" | "meteor_goody" | "barbarian_camp")
-            ) && g.map.get(tile.pos).and_then(|old| old.improvement) != tile.improvement
+            let old = g.map.get(tile.pos).and_then(|t| t.improvement);
+            if old == tile.improvement {
+                return false;
+            }
+            // Only renewed sight confirms a remembered target is gone.
+            // Losing sight or collecting a visible prize isn't a discovery.
+            claim_counter(tile.improvement).is_some()
+                || claim_counter(old).is_some_and(|key| {
+                    !before.sees(tile.pos) && after.sees(tile.pos) && !collected(tile.pos, key)
+                })
         })
 }

@@ -105,11 +105,19 @@ impl Inputs {
 pub trait TraceSink {
     fn event(&mut self, event: &Event) -> Result<()>;
     fn sample(&mut self, sample: &DecisionSample) -> Result<()>;
+    /// Call immediately before each Task 29 Screen1 build or reset. A failure
+    /// must stop construction. Other studies keep their original diagnostics.
+    fn screen_start(&mut self, _: &CaseKey, _: &str) -> Result<()> {
+        Err("no active Screen1 pair".into())
+    }
 }
 
 /// Only the runner owns case transitions. A Run receives just TraceSink.
 pub trait MapSink: TraceSink {
     fn begin(&mut self, key: &CaseKey) -> Result<()>;
+    fn screen_marker(&mut self, _: &[u8]) -> Result<()> {
+        Err("missing Screen1 constructor log".into())
+    }
 }
 
 impl MapSink for io::Sink {
@@ -148,6 +156,12 @@ impl MapSink for Files<'_> {
         self.uses.sync_data()?;
         Ok(())
     }
+    fn screen_marker(&mut self, bytes: &[u8]) -> Result<()> {
+        let mut log = io::stderr().lock();
+        log.write_all(bytes)?;
+        log.flush()?;
+        Ok(())
+    }
 }
 
 impl TraceSink for Files<'_> {
@@ -167,6 +181,54 @@ impl TraceSink for Files<'_> {
     }
 }
 
+// The worker supplies the run identity. A callback can request a constructor
+// for the current case, but cannot select another run or label a different
+// RandomAI replicate. Case entry alone never emits a constructor marker.
+#[derive(Serialize)]
+struct ScreenStart<'a> {
+    run_sha256: &'a str,
+    variant: &'a str,
+    key: &'a CaseKey,
+    arm: &'a str,
+}
+
+struct ScreenPair<'a> {
+    run_sha256: &'a str,
+    design: &'a Design,
+    key: &'a CaseKey,
+    sink: &'a mut dyn MapSink,
+    next: Option<usize>,
+}
+
+impl TraceSink for ScreenPair<'_> {
+    fn event(&mut self, event: &Event) -> Result<()> {
+        self.sink.event(event)
+    }
+    fn sample(&mut self, sample: &DecisionSample) -> Result<()> {
+        self.sink.sample(sample)
+    }
+    fn screen_start(&mut self, key: &CaseKey, arm: &str) -> Result<()> {
+        // Leave the pair invalid even if the callback discards an error.
+        let i = self.next.take().ok_or("failed Screen1 start")?;
+        if self.key != key || self.design.arms.get(i).map(String::as_str) != Some(arm) {
+            return Err("wrong Screen1 case or arm order".into());
+        }
+        let mut bytes = b"av2_screen1 start ".to_vec();
+        line(
+            &mut bytes,
+            &ScreenStart {
+                run_sha256: self.run_sha256,
+                variant: &self.design.variant,
+                key,
+                arm,
+            },
+        )?;
+        self.sink.screen_marker(&bytes)?;
+        self.next = Some(i + 1);
+        Ok(())
+    }
+}
+
 pub fn run_map(
     spec: &RunSpec,
     split: &Split,
@@ -176,10 +238,37 @@ pub fn run_map(
 ) -> Result<Vec<u8>> {
     let mut rows = vec![];
     let run_sha256 = digest(spec)?;
-    for key in spec.keys(split, seed)? {
+    let keys = spec.keys(split, seed)?;
+    let screen = spec.command == "interventions" && spec.design.study == Study::Screen1;
+    if screen {
+        super::contrasts::validate_treatment(&spec.design)?;
+        if spec.build.profile != "release"
+            || spec.workers != 1
+            || spec.seeds.len() != 12
+            || spec.seeds != split.roles.screen1
+        {
+            return Err("expected the complete serial Screen1 release".into());
+        }
+    }
+    for key in keys {
         key.authorize(split)?;
         sink.begin(&key)?;
-        let outcome = run(&key, &spec.design, sink)?;
+        let outcome = if screen {
+            let mut pair = ScreenPair {
+                run_sha256: &run_sha256,
+                key: &key,
+                design: &spec.design,
+                sink,
+                next: Some(0),
+            };
+            let outcome = run(&key, &spec.design, &mut pair)?;
+            if pair.next != Some(spec.design.arms.len()) {
+                return Err("incomplete Screen1 starts".into());
+            }
+            outcome
+        } else {
+            run(&key, &spec.design, sink)?
+        };
         outcome.validate(&key, &spec.design)?;
         line(
             &mut rows,
@@ -389,8 +478,8 @@ pub fn check_causes(input: &Inputs) -> Result<String> {
 /// Return the same manifest the coordinator would publish as run.json.
 /// Keep the callback private and never invoke it during a preview.
 pub fn causes_spec(input: &Inputs) -> Result<RunSpec> {
-    if input.command != "causes" || input.workers != 1 {
-        return Err("expected single-worker attribution".into());
+    if input.command != "causes" {
+        return Err("expected attribution".into());
     }
     let runs = resolve_plans(input)?;
     if runs.len() != 1 {
@@ -402,11 +491,75 @@ pub fn causes_spec(input: &Inputs) -> Result<RunSpec> {
         .ok_or_else(|| "missing attribution plan".into())
 }
 
+/// A serial reservation binds the order of the physical starts, including
+/// failures. The marker rehearsal uses the same traversal as the dispatcher.
+pub fn serial_maps<T>(spec: &RunSpec, run: impl FnMut(u64) -> Result<T>) -> Result<Vec<T>> {
+    if spec.workers != 1 {
+        return Err("serial map traversal requires one worker".into());
+    }
+    spec.seeds.iter().copied().map(run).collect()
+}
+
+fn parallel_causes(
+    pool: &rayon::ThreadPool,
+    dir: &Path,
+    seeds: &[u64],
+    command: impl Fn(u64) -> Result<Command> + Sync,
+    read: impl Fn(u64) -> Result<Vec<u8>> + Sync,
+    mut stderr: impl Write,
+) -> Result<Vec<Vec<u8>>> {
+    // Keep raw constructor logs even if a worker crashes. Never infer physical
+    // starts from the expected schedule or interleave writes from processes.
+    let log = |seed| dir.join(format!("{seed}.stderr"));
+    let mut shards = vec![Vec::new(); seeds.len()];
+    pool.install(|| {
+        seeds
+            .par_iter()
+            .zip(&mut shards)
+            .try_for_each(|(&seed, shard)| -> Result<()> {
+                let mut child = command(seed)?;
+                let status = child
+                    .env("RAYON_NUM_THREADS", "1")
+                    .stderr(File::create_new(log(seed))?)
+                    .status()?;
+                if !status.success() {
+                    return Err(format!(
+                        "worker {seed} exited {status}, see {}",
+                        log(seed).display()
+                    )
+                    .into());
+                }
+                *shard = read(seed)?;
+                Ok(())
+            })
+    })?;
+    // This is a map-ordered projection of the original bytes, not a timeline.
+    for &seed in seeds {
+        io::copy(&mut File::open(log(seed))?, &mut stderr)?;
+    }
+    Ok(shards)
+}
+
 /// Replay the CLI in each process, binding private worker arguments to an
 /// already published parent specification. No caller can supply a raw case.
 pub fn dispatch(input: Inputs, worker: Option<(String, u64)>) -> Result<()> {
     let runs = resolve_plans(&input)?;
     let root = input.root.join(&input.command);
+    let parallel = input.command == "causes" && input.workers > 1;
+    if parallel {
+        let (id, (spec, _)) = runs.first_key_value().ok_or("missing attribution plan")?;
+        if runs.len() != 1
+            || spec.build.profile != "release"
+            || spec.build_sha256 != digest(&input.protocol.initializer)?
+        {
+            return Err("parallel causes requires the initializing release".into());
+        }
+        super::custody::check_causes_reservations(&input.root, &input.split, id)?;
+        if worker.is_none() {
+            // Claim the whole campaign before publishing any plan. No resume.
+            fs::create_dir(&root)?;
+        }
+    }
     if let Some((id, seed)) = worker {
         let (spec, run) = runs.get(&id).ok_or("unknown or stale worker plan")?;
         let dir = root.join(id);
@@ -415,9 +568,13 @@ pub fn dispatch(input: Inputs, worker: Option<(String, u64)>) -> Result<()> {
         }
         return publish_map(&dir, spec, &input.split, seed, *run);
     }
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(input.workers)
-        .build()?;
+    let pool = (input.workers > 1)
+        .then(|| {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(input.workers)
+                .build()
+        })
+        .transpose()?;
     for (id, (spec, _)) in runs {
         let dir = root.join(&id);
         fs::create_dir_all(&dir)?;
@@ -430,29 +587,45 @@ pub fn dispatch(input: Inputs, worker: Option<(String, u64)>) -> Result<()> {
         } else {
             File::create_new(&manifest)?.write_all(&bytes)?;
         }
-        let shards = pool.install(|| {
-            spec.seeds
-                .par_iter()
-                .map(|&seed| -> Result<_> {
-                    if !dir.join(seed.to_string()).try_exists()? {
-                        let status = Command::new(std::env::current_exe()?)
-                            .arg(&input.command)
-                            .arg("--root")
-                            .arg(&input.root)
-                            .arg("--workers")
-                            .arg(input.workers.to_string())
-                            .arg("--worker")
-                            .arg(&id)
-                            .arg(seed.to_string())
-                            .status()?;
-                        if !status.success() {
-                            return Err(format!("worker {seed} exited {status}").into());
-                        }
-                    }
-                    resume_map(&dir, &spec, &input.split, seed)
-                })
-                .collect::<Result<Vec<_>>>()
-        })?;
+        let command = |seed: u64| -> Result<Command> {
+            let mut cmd = Command::new(std::env::current_exe()?);
+            cmd.arg(&input.command)
+                .arg("--root")
+                .arg(&input.root)
+                .arg("--workers")
+                .arg(input.workers.to_string())
+                .arg("--worker")
+                .arg(&id)
+                .arg(seed.to_string());
+            Ok(cmd)
+        };
+        let read = |seed| resume_map(&dir, &spec, &input.split, seed);
+        let run = |seed: u64| -> Result<_> {
+            if !dir.join(seed.to_string()).try_exists()? {
+                let mut child = command(seed)?;
+                if input.workers > 1 {
+                    child.env("RAYON_NUM_THREADS", "1");
+                }
+                let status = child.status()?;
+                if !status.success() {
+                    return Err(format!("worker {seed} exited {status}").into());
+                }
+            }
+            read(seed)
+        };
+        let shards = match &pool {
+            Some(pool) if parallel => {
+                parallel_causes(pool, &dir, &spec.seeds, command, read, io::stderr())?
+            }
+            Some(pool) => pool.install(|| {
+                spec.seeds
+                    .par_iter()
+                    .copied()
+                    .map(run)
+                    .collect::<Result<Vec<_>>>()
+            })?,
+            None => serial_maps(&spec, run)?,
+        };
         let mut stdout = io::stdout().lock();
         for shard in shards {
             stdout.write_all(&shard)?;
@@ -680,5 +853,57 @@ pub fn init(root: &Path) -> Result<()> {
         &DecisionSample::example(key),
     )?;
     File::create_new(protocol)?.write_all(&serde_json::to_vec_pretty(&Protocol::new(build))?)?;
+    Ok(())
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn parallel_causes_preserves_order_and_failed_worker_logs() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("av2-map-workers-{}", std::process::id()));
+    fs::create_dir(&dir)?;
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(2).build()?;
+    // The first process must be alive when the second starts, and cannot
+    // finish until the second shard has been read. Bound both waits.
+    let command = |seed: u64| {
+        let mut cmd = Command::new("sh");
+        cmd.current_dir(&dir)
+            .args([
+                "-ec",
+                r#"
+                test "$RAYON_NUM_THREADS" = 1
+                echo "$1" >&2
+                case "$1" in
+                    10000) wait_for=second.read ;;
+                    10001) wait_for=10000.stderr ;;
+                    *) exit 42 ;;
+                esac
+                n=0
+                until test -s "$wait_for"; do
+                    n=$((n+1))
+                    test "$n" -lt 100 || exit 43
+                    sleep 0.05
+                done
+            "#,
+                "worker",
+            ])
+            .arg(seed.to_string());
+        Ok(cmd)
+    };
+    let read = |seed: u64| {
+        if seed == 10001 {
+            fs::write(dir.join("second.read"), b"done")?;
+        }
+        Ok(seed.to_string().into_bytes())
+    };
+    let mut log = Vec::new();
+    let seeds = [10000, 10001];
+    let shards = parallel_causes(&pool, &dir, &seeds, command, read, &mut log)?;
+    assert_eq!(shards, [b"10000", b"10001"]);
+    assert_eq!(log, b"10000\n10001\n");
+    assert!(parallel_causes(&pool, &dir, &seeds, command, read, &mut log).is_err());
+    assert!(parallel_causes(&pool, &dir, &[10002], command, read, &mut log).is_err());
+    assert_eq!(fs::read(dir.join("10002.stderr"))?, b"10002\n");
+    assert_eq!(log, b"10000\n10001\n");
+    fs::remove_dir_all(&dir)?;
     Ok(())
 }

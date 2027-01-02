@@ -1,0 +1,159 @@
+{
+  "checks": {
+    "clock_tests": 3,
+    "menu_focused": 62,
+    "native_tests": 6,
+    "new_rejections": 24,
+    "offline_modules": 35,
+    "original_python": 3099,
+    "reader_focused": 683,
+    "reader_python": 3126
+  },
+  "control_revision": "21af7d12f83247a4dbd70f853ed626add3a31ed5",
+  "paired": {
+    "clocks": 393,
+    "comparison": {
+      "controls": 6,
+      "menu": {
+        "cases": 12,
+        "decisions": 126,
+        "events": 297,
+        "replans": 9
+      },
+      "native_paths": [
+        "0c6b65cba72a9e9831df7ee1b757f5f2d4b568edb4f7622721a052c5866f6cdf",
+        "22e2831ce254348d888f0698b03f6d6dfd7b89c8d222b33c49fe5d2478b3d4d8",
+        "5fb29701e077eb444b40a2ce69676032e245ce8c57833b0a5c16392df659cb84",
+        "d909a7737f2f80d5a8ec2daafe2048cce72ead3deff46f890cf565f9d326b2aa",
+        "df62aaaf79e974265087273a7c1333b599c841cf4a58c0afb12ac25670fa5106",
+        "e2b15b5d04ccc3133a886cb293b367e70d8f9a995905036408f468adb5252130"
+      ],
+      "pairs": 22,
+      "replay": {
+        "cases": 10,
+        "decisions": 108,
+        "events": 140,
+        "replans": 0
+      }
+    },
+    "continuations": [
+      {
+        "controls": {
+          "legacy": "F",
+          "peer": "F-R-2-checkpoint",
+          "zero": "F-V-0-checkpoint"
+        },
+        "extra_plans": 2,
+        "recovered": 2,
+        "seat": 0,
+        "variant": "F-V-2-checkpoint"
+      },
+      {
+        "controls": {
+          "legacy": "F",
+          "peer": "F-V-2-checkpoint",
+          "zero": "F-R-0-checkpoint"
+        },
+        "extra_plans": 2,
+        "recovered": 2,
+        "seat": 0,
+        "variant": "F-R-2-checkpoint"
+      },
+      {
+        "controls": {
+          "legacy": "F",
+          "peer": "F-R-2-checkpoint",
+          "zero": "F-V-0-checkpoint"
+        },
+        "extra_plans": 3,
+        "recovered": 2,
+        "seat": 1,
+        "variant": "F-V-2-checkpoint"
+      },
+      {
+        "controls": {
+          "legacy": "F",
+          "peer": "F-V-2-checkpoint",
+          "zero": "F-R-0-checkpoint"
+        },
+        "extra_plans": 2,
+        "recovered": 1,
+        "seat": 1,
+        "variant": "F-R-2-checkpoint"
+      }
+    ],
+    "events": 479,
+    "groups": {
+      "controls": {
+        "cases": 6,
+        "clocks": 36,
+        "clocks_sha256": "dcda70c2b0a5864e86ac955106e78d64ec3d584cf0e06f3bf4b1d295231162ce",
+        "events": 42,
+        "historical_sha256": "f1366aa503f8baae9c8e3ea98742f9fa2c7a29b08810b158b1f2a0a78659e387",
+        "selection_records": 0,
+        "statuses": {
+          "ai_batch": 36,
+          "terminal": 6
+        }
+      },
+      "menu": {
+        "cases": 12,
+        "clocks": 237,
+        "clocks_sha256": "a801d53809c108bb79091aba30847d89b6ea500141a31709a3018fff843a7e6b",
+        "events": 297,
+        "historical_sha256": "71e64edad3a2a929003278b92acd1367cdb9fe1ab8237ca93cdfe0a795ddeab9",
+        "selection_records": 0,
+        "statuses": {
+          "ai_batch": 108,
+          "applied": 115,
+          "expansion_applied": 14,
+          "teacher_turn": 36,
+          "terminal": 24
+        }
+      },
+      "replay": {
+        "cases": 10,
+        "clocks": 120,
+        "clocks_sha256": "267050cf286b67bde18de1040edd2ca94c057f9c5b68296e4fd28106519f5796",
+        "events": 140,
+        "historical_sha256": "44b0b29e6b4f1451ca342d88d56627907bc28198a93a5e8a8507d439325ed0ec",
+        "selection_records": 30,
+        "statuses": {
+          "ai_batch": 90,
+          "replay_batch": 30,
+          "terminal": 20
+        }
+      }
+    },
+    "rejected": [
+      "wrong_mode",
+      "clock_on_report",
+      "missing_native_clock",
+      "extra_eligible_seat",
+      "missing_eligibility",
+      "false_final_survival_menu",
+      "false_final_survival_replay",
+      "false_final_survival_control"
+    ],
+    "selection_records": 30
+  },
+  "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "promotion": "HOLD",
+  "reader_revision": "9e15cd32e3539c4451ba7b3d8972b07897807326",
+  "regression": {
+    "by_seed": {
+      "100123": 159,
+      "100139": 29
+    },
+    "python": 2526,
+    "revision": "1963cd9e8a0f885110e8da54c48b98d382faeb1c",
+    "rust": 67,
+    "seconds": 1207.7263769999845,
+    "starts": 188,
+    "targets": 41,
+    "tests": 2593
+  },
+  "scope": "engineering",
+  "source_patch_sha256": "6c86faf5aaaa8e97e045d1675bce442cc8784b80f659fa9866d338ce3f1ba3d4",
+  "starts": 194
+}

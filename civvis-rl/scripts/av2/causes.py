@@ -6,6 +6,7 @@ Use --reference-check to diagnose blockers without writing a receipt.
 Run with --bind before reserving the fresh causes panel. Then run without
 --bind on its completed shards. --witness SEED SEAT MODE reprints one case
 from verified evidence, including successful-prefix lengths and step joins.
+Use --verify to check a closed report in place. Both reads support sealed archives.
 """
 
 import argparse
@@ -17,10 +18,11 @@ from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 
-from . import reference
+from . import reference, strike
 from .controls import check_terminals
 from .custody import BASE, Ledger, PIN
 from .gates import _validate_arm
+from .workers import WORKERS, worker_count
 
 ROOT = Path(__file__).resolve().parents[2]
 HISTORICAL_M_SHA = "e5fd489a7786e5d7a6b5061a247cb06567a3488c9a6a6cd9b14ffe09680a0747"
@@ -38,7 +40,7 @@ REFERENCE_EVENTS = set(GAPS) | {"first_log_difference", "notes_drift", "first_bo
                                 "verified_order", "teacher_fallback"}
 FEATURES = ["v2-lab", "civvis-domination/testing", "civvis-env/trace", "civvis/closed-experiments"]
 # Digest of the sorted nine RunSpec IDs from the d9e6289 C calibration.
-# That release dispatched six workers. The new M panel always uses one.
+# Only the reviewed historical reference may have six workers.
 PARALLEL_REFERENCE = "e83e2c26322930f7cd1d4f55122dfd29e52da4c42cab38b02d0b9441dd31de90"
 # Frozen Rust designs commit the exact ordered vocabulary, profile, caps,
 # controller settings and nine Task 26 variants, independent of build and run.
@@ -107,12 +109,16 @@ def lines(path):
             yield row
 
 
+def map_keys(seed, *, fog_only=False):
+    for fog in ([True] if fog_only else [False, True]):
+        for seat in (0, 1):
+            yield dict(seed=seed, study="C", seat=seat, fog_honest=fog, opp="Basic",
+                       free_cities="Basic", max_turns=250, replicate=0, opponent_seed_salt=0)
+
+
 def keys(*, fog_only=False):
     for seed in PANEL:
-        for fog in ([True] if fog_only else [False, True]):
-            for seat in (0, 1):
-                yield dict(seed=seed, study="C", seat=seat, fog_honest=fog, opp="Basic",
-                           free_cities="Basic", max_turns=250, replicate=0, opponent_seed_salt=0)
+        yield from map_keys(seed, fog_only=fog_only)
 
 
 def mode(key):
@@ -459,7 +465,7 @@ def run_spec(path, run, variant, split, *, inputs=None, protocol=None):
     require(digest(dict(d, settings=settings)) == DESIGNS[variant], "unregistered design")
     workers = spec["workers"]
     require(spec["schema"] == "av2.run/1" and type(workers) is int
-            and (workers == 1 or (variant != "M" and workers == 6)) and spec["seeds"] == PANEL
+            and workers in (WORKERS if variant == "M" else (1, 6)) and spec["seeds"] == PANEL
             and spec["command"] == ("causes" if variant == "M" else "reference")
             and spec["split_sha256"] == split and spec["inputs_sha256"] == (inputs or {})
             and (protocol is None or spec["protocol_sha256"] == protocol)
@@ -860,11 +866,97 @@ def melee_witness(e, r, flags, sampled):
     return evidence["birth_source"], reason
 
 
+STRIKES = strike.DIRECT | strike.BOMBARD | {"priority_target", "theological_attack"}
+
+
+def check_strike(e, request):
+    """Bind both target inventories to the requested hex at the immediate order boundary."""
+    action = e["action"]
+    pos = action.get("target")
+    require(action.get("type") == request["kind"] and request["kind"] in STRIKES
+            and strike.position(pos) and uint(e.get("seat")), "invalid strike target")
+    require(isinstance(e.get("captures"), list) and all(
+        isinstance(item, dict) and set(item) == {"field", "before", "after"}
+        and isinstance(item["field"], str) for item in e["captures"]), "missing strike inventories")
+    records = fields(e, "captures")
+    expected = {"target", "projected_target"} if request["reconstructed"] else {"target"}
+    require(set(records) == expected, "wrong observed or projected strike inventories")
+    for pair in records.values():
+        for snapshot in pair:
+            strike.check_snapshot(snapshot, action, e["seat"])
+    strike.check_claims(records, request, e["seat"])
+    return records
+
+
+PARTNERS = {"link_units": "with", "combine_units": "with", "swap": "other", "condemn_heretic": "target_unit"}
+
+
+def partner_witness(e, r, flags):
+    """Match both pre-action partner lifetimes to the requested tuple."""
+    action = e["action"]
+    partner = action.get(PARTNERS[r["kind"]])
+    require(uint(partner) and uint(action.get("unit")) and uint(e["seat"])
+            and action["type"] == r["kind"], "incorrect partner operand")
+    evidence = fields(e, "units")
+    require("partner_inputs" in evidence, "missing partner evidence")
+    planned, observed = evidence["partner_inputs"]
+    advanced = "advanced" in flags
+    require(isinstance(observed, dict) and (planned is not None or
+            not r["reconstructed"] and not r["aligned_prefix"] and not r["links"]),
+            "missing partner projection")
+    sources = []
+    for side in (planned, observed):
+        if side is None:
+            continue
+        require(isinstance(side, dict) and set(side) == {"id", "owner", "birth", "source"}
+                and same(side["id"], partner) and (side["owner"] is None or uint(side["owner"])),
+                "wrong partner identity")
+        birth, source = side["birth"], side["source"]
+        if birth is None:
+            require(source is None, "producer without partner birth")
+            continue
+        require(side["owner"] is not None and not (advanced and side is observed)
+                and isinstance(birth, dict) and uint(birth.get("step")) and 0 < birth["step"] < r["step"]
+                and isinstance(source, dict) and same(source.get("step"), birth["step"]),
+                "unbound partner birth")
+        sources.append(source)
+    missing = observed["owner"] is None
+    collision = not missing and planned is not None and not same(planned["birth"], observed["birth"])
+    friendly = observed["owner"] == e["seat"]
+    wrong_owner = not missing and friendly == (r["kind"] == "condemn_heretic")
+    require(("missing_target" in flags) == (not advanced and missing)
+            and ("partner_collision" in flags) == (not advanced and collision)
+            and ("wrong_target" in flags) == (not advanced and (collision or wrong_owner)),
+            "wrong partner disposition")
+    return sources
+
+
 def invalidated_consumer(flags, reconstructed, difference):
     """Mirror the Rust sampler, after joining the probes and operand flags."""
     return (difference and reconstructed and "advanced" not in flags
             and bool(flags & {"authority_unavailable", "missing", "wrong_owner", "id_collision",
                               "wrong_target", "missing_target"}))
+
+
+def check_exact_effect(request, fields):
+    """Verify the four retained economic states underlying exact credit."""
+    require(request["reconstructed"] and request["legacy_covered"]
+            and len(request["choices"]) == 1 and request["choices"][0][2] is None
+            and not set(request["flags"]).intersection(
+                {"partial", "noop", "unknown_effect", "expansion", "refusal", "advanced"})
+            and fields.keys() >= {"prerequisites", "projected_effect", "actual_effect"},
+            "exact effect without a reconstructed successful request")
+    expected, observed = fields["prerequisites"]
+    start, end = fields["projected_effect"]
+    actual_start, actual_end = fields["actual_effect"]
+    required = {"gold", "faith", "government", "cards", "strategic", "routes", "titles", "war"}
+    require(all(isinstance(panel, dict) and panel.keys() >= required
+                and uint(panel["routes"]) and isinstance(panel.get("trade_routes", []), list)
+                and panel["routes"] == len(panel.get("trade_routes", []))
+                for panel in (start, end))
+            and same(expected, start) and same(observed, actual_start)
+            and same(start, actual_start) and same(end, actual_end),
+            "exact effect contradicts economic evidence")
 
 
 def check_samples(row, events, counts):
@@ -911,6 +1003,11 @@ def check_samples(row, events, counts):
         step, primary, flags, kind = r["step"], r["primary"], set(r["flags"]), r["kind"]
         difference, survived = survival(e, r, data, current)
         if current:
+            if kind in STRIKES:
+                records = check_strike(e, r)
+                strike.check_execution(records, r, e, data)
+            if "exact" in flags:
+                check_exact_effect(r, data)
             # One fork supplies the entire plan, including entries logged
             # after M has ended its turn. The producer freezes the last M
             # state. It never consults a later opponent board for this tail.
@@ -918,7 +1015,17 @@ def check_samples(row, events, counts):
             if plan in lost:
                 require(not r["reconstructed"] and not r["aligned_prefix"] and not r["links"],
                         "lost projection became available within one plan")
+                # The order which failed can have a known input. Later
+                # orders retain only the observed half of each operand.
+                require(all(field["before"] is None for field in e.get("units", ())
+                            if field["field"] in ("birth", "birth_source", "partner_inputs")),
+                        "stale projected operand after reconstruction failed")
             if not r["reconstructed"]:
+                require(not {"prerequisites", "projected_effect"}.intersection(data)
+                        and ("faith_probe" not in data or same(data["faith_probe"][0], {"reconstructed":False}))
+                        and all(field["field"] != "projected" for field in e.get("queues", ()))
+                        and all(field["field"] != "projected_target" for field in e.get("captures", ())),
+                        "projected output without a reconstructed order")
                 lost.add(plan)
             if "advanced" in flags:
                 before, after = data["state"]
@@ -965,6 +1072,8 @@ def check_samples(row, events, counts):
             births, reason = melee_witness(e, r, flags, sampled)
             if reason is not None:
                 melee[reason] += 1
+        elif current and kind in PARTNERS:
+            births = partner_witness(e, r, flags)
         for source in [r["root"], r["prior_auto"], *r["links"].values(), *r["ancestors"], *births]:
             if source is not None:
                 require(same(descriptions.setdefault(source["step"], source), source),
@@ -1122,29 +1231,35 @@ def branch_provenance(row, event, data):
         validate_state(final)
         require(summary["turn"] >= event["turn"] and final["log_len"] >= data["switch"][0]["log_len"],
                 "intervention after termination")
-        require(isinstance(raw, str), "missing capital history")
-        facts = decode(raw)
-        require(isinstance(facts, dict) and set(facts) == {"original_capital_id", "capital_changes"},
-                "malformed capital history")
-        ids, changes = facts["original_capital_id"], facts["capital_changes"]
-        require(isinstance(ids, list) and len(ids) == 3 and ids[2] is None and isinstance(changes,list)
-                and all(x is None or uint(x) for x in ids), "malformed capital IDs")
-        owners = {city:i for i,city in enumerate(ids) if city is not None}
-        require(len(owners) == sum(x is not None for x in ids), "duplicated original capital")
-        for change in changes:
-            require(isinstance(change, dict) and set(change) == {"city","from","to","military"}
-                    and type(change["military"]) is bool and uint(change["city"])
-                    and uint(change["from"]) and uint(change["to"]) and change["to"] < len(ids)
-                    and owners.get(change["city"]) == change["from"] != change["to"],
-                    "invalid capital transfer")
-            owners[change["city"]] = change["to"]
-        if summary["winner"] is not None:
-            # Match domination::verdict::classify, including a rival victory
-            # before either major has founded its first capital.
-            incoming = [v for v in changes if v["to"] == seat]
-            military = all(v["military"] for v in incoming) and any(v["city"] != ids[seat] for v in incoming)
-            verdict = 3 if None in ids[:2] else 1 if summary["winner"] != seat else 0 if military else 4
-            require(summary["verdict"] == verdict, "winner contradicts capital transfers")
+        validate_capital_verdict(summary, raw, seat)
+
+
+def validate_capital_verdict(summary, raw, seat):
+    """Check ordered capital transfers and the pinned domination judge's winner precedence."""
+    require(isinstance(raw, str), "missing capital history")
+    facts = decode(raw)
+    require(isinstance(facts, dict) and set(facts) == {"original_capital_id", "capital_changes"},
+            "malformed capital history")
+    ids, changes = facts["original_capital_id"], facts["capital_changes"]
+    require(isinstance(ids, list) and len(ids) == 3 and ids[2] is None and isinstance(changes,list)
+            and all(x is None or uint(x) and x < 2**32 for x in ids), "malformed capital IDs")
+    owners = {city:i for i,city in enumerate(ids) if city is not None}
+    require(len(owners) == sum(x is not None for x in ids), "duplicated original capital")
+    for change in changes:
+        require(isinstance(change, dict) and set(change) == {"city","from","to","military"}
+                and type(change["military"]) is bool and uint(change["city"])
+                and uint(change["from"]) and uint(change["to"]) and change["to"] < len(ids)
+                and owners.get(change["city"]) == change["from"] != change["to"],
+                "invalid capital transfer")
+        owners[change["city"]] = change["to"]
+    if summary["winner"] is not None:
+        # Match domination::verdict::classify, including a rival victory
+        # before either major has founded its first capital.
+        incoming = [v for v in changes if v["to"] == seat]
+        military = all(v["military"] for v in incoming) and any(v["city"] != ids[seat] for v in incoming)
+        verdict = 3 if None in ids[:2] else 1 if summary["winner"] != seat else 0 if military else 4
+        require(summary["verdict"] == verdict, "winner contradicts capital transfers")
+    return facts
 
 
 def compare_branch(data, activated, *, legacy=False):
@@ -1290,6 +1405,74 @@ def validate_continuation(trigger, e, data, gate, limit):
                             "turn boundary disagrees with first order")
 
 
+def check_native_m_log(row, events, e, expected):
+    """Join the first changed successful M order to the native tail and any retained step.
+
+    M stores the log entry before emitting its covering request. The first
+    expanded Move can differ from the request's MoveTo. AI snapshots cover
+    the batch, whereas a single Env attempt brackets exactly one order.
+    """
+    data = fields(e)
+    prefix, step = data["aligned"]
+    native, actual = data["entry"]
+    counts = row["ttm_detail"]["counters"]
+    source = e["source"]
+    require(uint(step) and step > 0 and same(prefix, counts["aligned_orders"])
+            and same(native, expected) and reference.is_log_entry(actual)
+            and not same(native, actual) and same(actual, [e["seat"], e["action"]]),
+            "false native first difference")
+    require(source in {"ai_log", "learner_attempt", "automatic"} and e["origin"] == "observed"
+            and all(e[k] is None for k in ("refused", "error", "index", "full_rank", "plan",
+                                           "parent", "frame", "end_cause"))
+            and same(e["prefix_len"], 0) and (source == "ai_log") == (e["seat"] != row["key"]["seat"]),
+            "invalid native M log source")
+    start, end = reference.log_lengths(e)
+    require(end <= counts["successful_orders"], "M log entry past the terminal boundary")
+    if source == "ai_log":
+        location(e)  # Only the offset within the enclosing AI batch is entry-specific.
+        require(counts.get("ai_batches", 0) > 0, "missing opponent batch")
+    else:
+        require(start == prefix and end == start + 1 and same(e["order_offset"], 0),
+                "detached M attempt span")
+        if source == "learner_attempt":
+            require(e["decision"] < row["coverage"]["decisions"], "missing learner decision")
+        else:
+            require(sum(totals(counts, "automatic.").values()) > 0, "missing automatic attempt")
+
+    # The stream is sparse. Some changed log entries have no retained
+    # request. Where both exist, join on either identifier to catch a
+    # shifted decision as well as a changed step.
+    for event in events:
+        parts = fields(event)
+        if event["status"] == "request":
+            request = parts["request"][1]
+            decisions = request["decisions"]
+            if request["step"] == step:
+                require(decisions and decisions[0][0] == step, "M log names a skipped request")
+            for i, ((sub, decision, _), (_, action, error)) in enumerate(
+                    zip(decisions, request["choices"], strict=True)):
+                if sub != step and (source != "learner_attempt" or decision != e["decision"]):
+                    continue
+                require(source == "learner_attempt" and sub == step and decision == e["decision"]
+                        and event["turn"] == e["turn"] and error is None and same(action, e["action"]),
+                        "M log contradicts retained choice")
+                # Intermediate snapshots of a multi-step move are not recorded.
+                for side, boundary in enumerate((i == 0, i == len(decisions) - 1)):
+                    if boundary:
+                        require(same(data["state"][side], parts["state"][side]),
+                                "M log contradicts request boundary")
+        elif "step" in parts:
+            fallback = event["status"] in {"synthetic_ends", "capture_fallbacks"}
+            if parts["step"][1] == step or (fallback and source == "learner_attempt"
+                                             and event["decision"] == e["decision"]):
+                # Env receives synthetic/capture fallbacks through step(index).
+                require(source == ("learner_attempt" if fallback else "automatic")
+                        and same(parts["step"][1], step) and same(parts["state"], data["state"])
+                        and event["turn"] == e["turn"] and same(event["action"], e["action"])
+                        and event["error"] is None and event["decision"] == e["decision"],
+                        "M log contradicts retained automatic or fallback order")
+
+
 def inspect_m(row, events, *, legacy=False):
     counts = check_m(row)
     require(not any(k.startswith(("branches.", "next_order_", "next_turn_", "terminal_")) for k in counts),
@@ -1304,8 +1487,11 @@ def inspect_m(row, events, *, legacy=False):
     first = effect = last_location = None
     statuses = Counter(e["status"] for e in events)
     prefix = counts["aligned_orders"]
-    require(prefix <= min(counts["successful_orders"], row["native_detail"]["counters"]["successful_orders"])
-            and fields(events[-1])["aligned"][1] == prefix
+    expected, aligned = fields(events[-1])["aligned"]
+    native_orders = row["native_detail"]["counters"]["successful_orders"]
+    require(prefix <= min(counts["successful_orders"], native_orders)
+            and same(aligned, prefix)
+            and (expected is None if prefix == native_orders else reference.is_log_entry(expected))
             and statuses["native_first_log"] == int(prefix < counts["successful_orders"])
             and all(statuses[k] == counts[k] <= 1 for k in
                     ("native_first_log", "native_first_boundary", "native_notes_drift")),
@@ -1338,9 +1524,7 @@ def inspect_m(row, events, *, legacy=False):
             request_join(e, r, data, row["coverage"]["decisions"])
             requests[step] = e
         elif e["status"] == "native_first_log":
-            location(e)
-            require(data["aligned"][0] == prefix and data["entry"][0] != data["entry"][1]
-                    and same(data["entry"][1], [e["seat"], e["action"]]), "false native first difference")
+            check_native_m_log(row, events, e, expected)
         elif e["status"] in ("counterfactual", "unknown_counterfactual"):
             switches.append(e)
         else:
@@ -1369,25 +1553,80 @@ def inspect_m(row, events, *, legacy=False):
                 native_order_prefix=prefix, native_first=next((location(x) for x in events if x["status"].startswith("native_")), None))
 
 
-def shards(directory):
+def check_maps(directory):
     require(not list(directory.glob("*.partial")), "partial M shards")
     require({p.name for p in directory.iterdir() if p.is_dir()} == set(map(str, PANEL)), "M map set")
-    expected = list(keys())
-    for i, seed in enumerate(PANEL):
-        path = directory / str(seed)
-        names = ("outcomes.jsonl", "uses.jsonl", "events.jsonl", "samples.jsonl")
-        require(read(path / "sha256.json") == {n:sha(path / n) for n in names}
-                and not (path / "samples.jsonl").stat().st_size, "changed shard or learner sample")
-        rows = list(lines(path / "outcomes.jsonl"))
-        check_keys(rows, expected[i*4:i*4+4])
-        require(same(list(lines(path / "uses.jsonl")), [r["key"] for r in rows]), "use order")
-        yield from groups(lines(path / "events.jsonl"), rows)
+
+
+def map_shard(directory, seed):
+    path = directory / str(seed)
+    names = ("outcomes.jsonl", "uses.jsonl", "events.jsonl", "samples.jsonl")
+    require(read(path / "sha256.json") == {n:sha(path / n) for n in names}
+            and not (path / "samples.jsonl").stat().st_size, "changed shard or learner sample")
+    rows = list(lines(path / "outcomes.jsonl"))
+    check_keys(rows, map_keys(seed))
+    require(same(list(lines(path / "uses.jsonl")), [r["key"] for r in rows]), "use order")
+    yield from groups(lines(path / "events.jsonl"), rows)
+
+
+def shards(directory):
+    check_maps(directory)
+    for seed in PANEL:
+        yield from map_shard(directory, seed)
 
 
 def schedule():
     for key in keys():
         for stage in ("N", "M", "M-toggle"):
             yield dict(seed=key["seed"], role="dev", stage=stage, seat=key["seat"], fog=key["fog_honest"])
+
+
+def by_map(starts):
+    maps = defaultdict(list)
+    for start in starts:
+        maps[start["seed"]].append(start)
+    return maps
+
+
+def parse_starts(raw, *, standalone=False):
+    markers = []
+    for line in raw.decode().splitlines():
+        tags = re.findall(r"av2_\w+\s+start\b", line)
+        if tags:
+            match = re.search(r"av2_controls start (\d+) (\S+) seat=([01]) fog=(true|false)$", line)
+            require(len(tags) == 1 and match and (not standalone or match.start() == 0),
+                    "invalid physical start marker")
+            seed, stage, seat, fog = match.groups()
+            markers.append(dict(seed=int(seed), stage=stage, seat=int(seat), fog=fog == "true", role="dev"))
+    return markers
+
+
+def parallel_starts(directory, stderr):
+    """Check each raw log before joining in map order. No cross-map time order is implied."""
+    require({p.name for p in directory.glob("*.stderr")} == {f"{s}.stderr" for s in PANEL},
+            "wrong set of map logs")
+    expected = by_map(schedule())
+    markers, hashes = [], {}
+    with stderr.open("rb") as merged:
+        for seed in PANEL:
+            path = directory / f"{seed}.stderr"
+            require(path.is_file() and not path.is_symlink(), "missing local worker log")
+            data = path.read_bytes()
+            actual = parse_starts(data, standalone=True)
+            require(data.endswith(b"\n") and same(actual, expected[seed]), f"wrong physical starts for map {seed}")
+            require(merged.read(len(data)) == data, "dispatcher and worker logs differ")
+            hashes[path.name] = hashlib.sha256(data).hexdigest()
+            markers.extend(actual)
+        require(not merged.read(1), "extra dispatcher log bytes")
+    return markers, hashes
+
+
+def check_stdout(directory, stdout):
+    with stdout.open("rb") as f:
+        for seed in PANEL:
+            payload = (directory / str(seed) / "outcomes.jsonl").read_bytes()
+            require(payload and f.read(len(payload)) == payload, "dispatcher and shards differ")
+        require(not f.read(1), "extra dispatcher output")
 
 
 def constructor_receipt(root, directory, build):
@@ -1398,11 +1637,16 @@ def constructor_receipt(root, directory, build):
     """
     dev = root.parent / "dev"
     planned, observed = read(dev / "plan.json"), read(dev / "observed.json")
+    manifest = directory / "run.json"
+    spec = read(manifest)
+    workers = spec["workers"]
+    require(type(workers) is int and workers in WORKERS and same(spec["build"], build),
+            "wrong constructor manifest")
     starts = list(schedule())
     source, argv = planned["source"], planned["argv"]
     require(len(starts) == 600 and same(planned["plan"], starts) and same(observed["starts"], starts)
             and same(observed["exit"], 0) and len(argv) == 6 and Path(argv[0]).name == "v2lab"
-            and argv[1:3] == ["causes", "--root"] and argv[4:] == ["--workers", "1"]
+            and argv[1:3] == ["causes", "--root"] and argv[4:] == ["--workers", str(workers)]
             and Path(argv[3]).name == root.name and directory.parent == root / "causes"
             and planned["binary_sha256"] == build["binary_sha256"]
             and planned["build_log"] == sha(root.parent / "build-lab.log")
@@ -1414,34 +1658,38 @@ def constructor_receipt(root, directory, build):
     # this exact run, including its prefix digest, not just an empty outstanding set.
     raw = (root / "ledger.jsonl").read_bytes()
     rows = raw.splitlines(keepends=True)
-    require(len(rows) == 5 and hashlib.sha256(b"".join(rows[:3])).hexdigest() == planned["ledger"],
+    require(hashlib.sha256(b"".join(rows[:3])).hexdigest() == planned["ledger"],
             "wrong pre-dispatch ledger")
     engineering = [dict(role="engineering", seed=100123, kind="game", row=None, episode=None)] * 4
     uses = [dict(role="dev", seed=s["seed"], kind="game", row=None, episode=None) for s in starts]
-    for i, record in enumerate(rows[1:]):
-        actual = decode(record)
-        expected = engineering if i < 2 else uses
-        require(actual["id"] == "task27/" + expected[0]["role"] and actual["event"] == ("plan","actual")[i % 2]
-                and same(actual["uses"], expected), "unrelated ledger or constructor count")
     require(all(observed[name] == sha(dev / (name+".log")) for name in ("stdout", "stderr")),
             "changed dispatcher output")
-    markers = []
-    for line in (dev / "stderr.log").read_text().splitlines():
-        tags = re.findall(r"av2_\w+\s+start\b", line)
-        if tags:
-            match = re.search(r"av2_controls start (\d+) (\S+) seat=([01]) fog=(true|false)$", line)
-            require(len(tags) == 1 and match, "invalid physical start marker")
-            seed, stage, seat, fog = match.groups()
-            markers.append(dict(seed=int(seed), stage=stage, seat=int(seat), fog=fog == "true", role="dev"))
+    if workers == 1:
+        reservations = [("task27/dev", uses)]
+        markers = parse_starts((dev / "stderr.log").read_bytes())
+        extra = {}
+    else:
+        require(build.get("profile") == "release" and same(read(root / "protocol.json")["initializer"], build),
+                "parallel evidence requires the initializing release")
+        require(planned.get("marker_order") == "map" and planned.get("run_sha256") == directory.name == sha(manifest),
+                "parallel plan differs from the run")
+        reservations = [(f"task27/dev/{directory.name}/{s}", group) for s, group in by_map(uses).items()]
+        markers, hashes = parallel_starts(directory, dev / "stderr.log")
+        require(observed.get("map_stderr") == hashes, "changed map logs")
+        extra = dict(workers=workers, marker_order="map", map_stderr=hashes)
+    events = ("plan", "actual")
+    records = [(event, "task27/engineering", engineering) for event in events]
+    records.extend((event, key, group) for event in events for key, group in reservations)
+    require(len(rows) == 1 + len(records), "wrong ledger length")
+    for record, (event, key, group) in zip(rows[1:], records, strict=True):
+        actual = decode(record)
+        require(actual["id"] == key and actual["event"] == event and same(actual["uses"], group),
+                "unrelated ledger or constructor count")
     require(same(markers, starts), "raw markers differ from recorded starts")
-    with (dev / "stdout.log").open("rb") as f:
-        for seed in PANEL:
-            payload = (directory / str(seed) / "outcomes.jsonl").read_bytes()
-            require(payload and f.read(len(payload)) == payload, "dispatcher and shards differ")
-        require(not f.read(1), "extra dispatcher output")
+    check_stdout(directory, dev / "stdout.log")
     return dict(starts=len(markers), run_sha256=directory.name, ledger_sha256=hashlib.sha256(raw).hexdigest(),
                 plan_sha256=sha(dev / "plan.json"), observed_sha256=sha(dev / "observed.json"),
-                stdout_sha256=observed["stdout"], stderr_sha256=observed["stderr"])
+                stdout_sha256=observed["stdout"], stderr_sha256=observed["stderr"], **extra)
 
 
 def bind(root):
@@ -1469,12 +1717,14 @@ def bound_run(root, path, run, binding):
     return spec
 
 
-def check_plan(root, path, binary):
+def check_plan(root, path, binary, *, workers=None):
     """Read a Rust preview. No reservation, simulated game or release clearance."""
+    workers = worker_count(workers)
     binding = fresh_inputs(root)
     inputs = {**binding, BINDING: sha(root / BINDING)}
     run = sha(path)
     spec = bound_run(root, path, run, inputs)
+    require(spec["workers"] == workers, "preview worker count mismatch")
     require(spec["build"]["binary_sha256"] == sha(binary), "preview belongs to another executable")
     return run
 
@@ -1572,7 +1822,7 @@ def report_text(matrix):
     return "\n".join(result)
 
 
-def report(root, witness=None):
+def _panel(root, consume):
     # Preserve diagnostics for previously completed attempts even after a
     # stricter reader discovers a blocker. A report never reserves a start.
     binding, frozen, records, endpoints = _read_evidence(root)
@@ -1584,8 +1834,6 @@ def report(root, witness=None):
     directory = runs[0]
     run = directory.name
     spec = bound_run(root, directory / "run.json", run, binding)
-    if witness is None:
-        require(all(not (dest / name).exists() for name in OUTPUTS), "refusing to overwrite evidence")
     modes = {"full":Counter(), "fog":Counter()}
     historical = historical_m()
     receipt = constructor_receipt(root, directory, spec["build"])
@@ -1595,58 +1843,111 @@ def report(root, witness=None):
                   historical_controls_sha256=HISTORICAL_M_SHA, historical_blockers=[],
                   priority=PRIORITY, confirmation="HOLD", private_ai_attempts="unknown",
                   historical_sha256=sha(ROOT / "results/ttm_basic_t250.jsonl"))
-    chosen = None
-    with TemporaryDirectory(dir=dest) as temporary:
+    for row, events in shards(directory):
+        key = row["key"]
+        k = case(key)
+        require(common(row, events, run, spec) == endpoints[k]["N"], f"wrong N source {k}")
+        frozen_pair(row, frozen[k])
+        require(same(row["ttm_detail"]["counters"].get("attribution_diagnostics"), 2),
+                "stale M evidence")
+        result = inspect_m(row, events)
+        melee = result.pop("melee")
+        if key["fog_honest"]:
+            diff = historical_difference(row, events[-1]["after"], historical.pop(k), melee)
+            if diff:
+                matrix["historical_blockers"].append(dict(key=key, differences=diff))
+        cov = row["coverage"]
+        arm = row["ttm_detail"]
+        c = modes[mode(key)]
+        c.update(arm["counters"])
+        c.update(cases=1, decisions=cov["decisions"], covered=sum(cov["covered"].values()),
+                 refusals=len(cov["refusals"]), legacy_progress=cov["move_to_progress"],
+                 overflows=arm["overflows"], caps=arm["caps"])
+        record_branch(c, result)
+        for name in ("requested", "covered", "produce"):
+            c.update({name+"."+item:n for item, n in cov[name].items()})
+        for v, ref in records[k].items():
+            matrix["reference"][f"{v}.{mode(key)}.{ref['mechanism']}"] += 1
+            if ref["blocking"]:
+                matrix["blockers"].append(dict(key=key, variant=v, reason=ref["mechanism"], first=ref["first"]))
+        command = f'python -m scripts.av2.causes --root "$OUT" --witness {k[0]} {k[1]} {k[2]}'
+        chain = dict(schema="task27.chain/1", key=key, arm="M", run_sha256=run, replay=command,
+                     reference=records[k], comparison=result, events=events,
+                     native=row["native"], ttm=row["ttm"], coverage=cov, counters=arm["counters"])
+        consume(row, chain)
+    require(not historical and all(c["cases"] == 100 for c in modes.values())
+            and sum(matrix["reference"].values()) == 1800, "incomplete matrix")
+    matrix.update(hypothesis=hypothesis(modes["fog"], matrix["historical_blockers"]),
+                  diagnostics="complete", integrity="verified",
+                  reference_gate="HOLD" if matrix["blockers"] else "no unexplained reference break")
+    return matrix
+
+
+def _render(root, consume, observe=None):
+    """Derive the two compact reports and stream canonical chain bytes once."""
+    digest = hashlib.sha256()
+
+    def emit(row, chain):
+        data = compact(chain, sort=True) + b"\n"
+        consume(data)
+        digest.update(data)
+        if observe is not None:
+            observe(row, chain)
+
+    matrix = _panel(root, emit)
+    matrix["chains_sha256"] = digest.hexdigest()
+    outputs = {"report.md": report_text(matrix).encode(),
+               "matrix.json": (json.dumps(matrix, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()}
+    return matrix, outputs
+
+
+def verify_report(root, *, observe=None):
+    """Rebuild from the ordered shards without staging files or replaying games.
+
+    Observers may collect provisional statistics. Use them only after the
+    final chain byte, matrix and report have all passed verification.
+    """
+    dest = root / "causes"
+    with (dest / "chains.jsonl").open("rb") as chains:
+        def compare(data):
+            require(chains.read(len(data)) == data, "changed chains.jsonl record")
+
+        matrix, outputs = _render(root, compare, observe)
+        require(not chains.read(1), "trailing chains.jsonl bytes")
+    for name, data in outputs.items():
+        require((dest / name).read_bytes() == data, f"changed {name}")
+    return _result(matrix)
+
+
+def report(root, witness=None):
+    if witness is not None:
+        selected = []
+
+        def remember(row, chain):
+            if case(row["key"]) == witness:
+                selected.append(chain)
+
+        _panel(root, remember)
+        require(len(selected) == 1, "witness outside C")
+        selected[0]["reference_events"] = [e for e in lines(root / "reference/first.jsonl") if case(e["key"]) == witness]
+        return selected[0]
+
+    dest = root / "causes"
+    require(all(not (dest / name).exists() for name in OUTPUTS), "refusing to overwrite evidence")
+    # Keep staging outside the directory whose only subdirectory must be the run.
+    with TemporaryDirectory(dir=root) as temporary:
         staging = Path(temporary)
         with (staging / "chains.jsonl").open("xb") as chains:
-            for row, events in shards(directory):
-                key = row["key"]
-                k = case(key)
-                require(common(row, events, run, spec) == endpoints[k]["N"], f"wrong N source {k}")
-                frozen_pair(row, frozen[k])
-                require(same(row["ttm_detail"]["counters"].get("attribution_diagnostics"), 2),
-                        "stale M evidence")
-                result = inspect_m(row, events)
-                melee = result.pop("melee")
-                if key["fog_honest"]:
-                    diff = historical_difference(row, events[-1]["after"], historical.pop(k), melee)
-                    if diff:
-                        matrix["historical_blockers"].append(dict(key=key, differences=diff))
-                cov = row["coverage"]
-                arm = row["ttm_detail"]
-                c = modes[mode(key)]
-                c.update(arm["counters"])
-                c.update(cases=1, decisions=cov["decisions"], covered=sum(cov["covered"].values()),
-                         refusals=len(cov["refusals"]), legacy_progress=cov["move_to_progress"],
-                         overflows=arm["overflows"], caps=arm["caps"])
-                record_branch(c, result)
-                for name in ("requested", "covered", "produce"):
-                    c.update({name+"."+item:n for item, n in cov[name].items()})
-                for v, ref in records[k].items():
-                    matrix["reference"][f"{v}.{mode(key)}.{ref['mechanism']}"] += 1
-                    if ref["blocking"]:
-                        matrix["blockers"].append(dict(key=key, variant=v, reason=ref["mechanism"], first=ref["first"]))
-                command = f'python -m scripts.av2.causes --root "$OUT" --witness {k[0]} {k[1]} {k[2]}'
-                chain = dict(schema="task27.chain/1", key=key, arm="M", run_sha256=run, replay=command,
-                             reference=records[k], comparison=result, events=events,
-                             native=row["native"], ttm=row["ttm"], coverage=cov, counters=arm["counters"])
-                if witness == k:
-                    chosen = chain
-                chains.write(compact(chain, sort=True) + b"\n")
-        require(not historical and all(c["cases"] == 100 for c in modes.values())
-                and sum(matrix["reference"].values()) == 1800, "incomplete matrix")
-        if witness is not None:
-            require(chosen is not None, "witness outside C")
-            chosen["reference_events"] = [e for e in lines(root / "reference/first.jsonl") if case(e["key"]) == witness]
-            return chosen
-        fog = modes["fog"]
-        matrix.update(hypothesis=hypothesis(fog, matrix["historical_blockers"]), diagnostics="complete", integrity="verified",
-                      reference_gate="HOLD" if matrix["blockers"] else "no unexplained reference break",
-                      chains_sha256=sha(staging / "chains.jsonl"))
-        (staging / "report.md").write_text(report_text(matrix))
-        (staging / "matrix.json").write_text(json.dumps(matrix, indent=2, sort_keys=True, allow_nan=False) + "\n")
+            matrix, outputs = _render(root, chains.write)
+        require(sha(staging / "chains.jsonl") == matrix["chains_sha256"], "incomplete staged chains.jsonl")
+        for name, data in outputs.items():
+            (staging / name).write_bytes(data)
         for name in OUTPUTS:
             (dest / name).hardlink_to(staging / name)
+    return _result(matrix)
+
+
+def _result(matrix):
     return {**{k:matrix[k] for k in ("run_sha256", "reference_gate", "hypothesis", "diagnostics",
                                      "integrity", "upstream_clearance", "acceptance", "confirmation",
                                      "constructor_receipt", "historical_controls_sha256")},
@@ -1656,14 +1957,18 @@ def report(root, witness=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--workers", type=int, choices=WORKERS, help="expected --check-plan workers (AV2_WORKERS or 4)")
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--reference-check", action="store_true", help="list blockers before binding, without writes")
     actions.add_argument("--bind", action="store_true")
+    actions.add_argument("--verify", action="store_true", help="recompute and compare all closed reports without writes")
     actions.add_argument("--check-plan", nargs=2, type=Path, metavar=("RUN_JSON", "BINARY"),
                          help="check the exact v2lab check-causes --format json preview without dispatch")
     actions.add_argument("--witness", nargs=3, metavar=("SEED", "SEAT", "MODE"))
-    actions.add_argument("--schedule", action="store_true", help="project a fresh one-worker run only")
+    actions.add_argument("--schedule", action="store_true", help="project a fresh panel in map order")
     args = parser.parse_args()
+    if args.workers is not None and not args.check_plan:
+        parser.error("--workers is only valid with --check-plan")
     if args.reference_check:
         result = reference_check(_read_evidence(args.root)[2])
         print(compact(result, sort=True).decode())
@@ -1672,7 +1977,7 @@ def main():
     elif args.bind:
         print(bind(args.root))
     elif args.check_plan:
-        print(check_plan(args.root, *args.check_plan))
+        print(check_plan(args.root, *args.check_plan, workers=args.workers))
     elif args.schedule:
         fresh_inputs(args.root)
         for start in schedule():
@@ -1682,7 +1987,7 @@ def main():
         if args.witness:
             seed, seat, label = args.witness
             k = int(seed), int(seat), label
-        result = report(args.root, k)
+        result = verify_report(args.root) if args.verify else report(args.root, k)
         print(compact(result, sort=True).decode())
         if result.get("blockers"):
             raise SystemExit(2)

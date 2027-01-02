@@ -1,0 +1,417 @@
+{
+  "promotion": "HOLD",
+  "refreshes": [
+    {
+      "before": {
+        "game": "fnv1a64:974f74e3e22cf9fb",
+        "log": "fnv1a64:17cdec5cbb11aabf",
+        "visible": "15ffe4dee28bcd78b076b19d9ca5c527bcd8c914272daf95fccc35eecd35f7f3"
+      },
+      "city": 5,
+      "decision": 6,
+      "first_plan": "5d3ff38fee6243aa7b463ebb0ed8b63f2384d4c6d30a7e32d1b5803b430802af",
+      "key": [
+        "M-V-1-checkpoint",
+        100139,
+        0
+      ],
+      "menu": [
+        {
+          "type": "end_turn"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "builder"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "slinger"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "warrior"
+          },
+          "type": "produce"
+        }
+      ],
+      "plan": 1,
+      "previous": "6ca36f7f429a858b018b15c42265b1d387b988ca652584d4f61866cb79a8ec19",
+      "turn": 2
+    },
+    {
+      "before": {
+        "game": "fnv1a64:e621bd9f71e70065",
+        "log": "fnv1a64:16eab588bfd8eb49",
+        "visible": "f4cc34c1a83d1bfd1eb7ed4626f782ce43786f0744ad1d3d9dedfba4b7f261fc"
+      },
+      "city": 5,
+      "decision": 4,
+      "first_plan": "04ed3c236b81134a7ab4353064dcf6208173b53ac9379ce939356a7b293e0f9a",
+      "key": [
+        "M-V-1-checkpoint",
+        100139,
+        1
+      ],
+      "menu": [
+        {
+          "type": "end_turn"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "builder"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "slinger"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "warrior"
+          },
+          "type": "produce"
+        }
+      ],
+      "plan": 1,
+      "previous": "fc86c6736c5d1f7553ee876bf4aaed0bb79127751c827c8088600abcdd3d7b16",
+      "turn": 1
+    },
+    {
+      "before": {
+        "game": "fnv1a64:c961f45f51319e63",
+        "log": "fnv1a64:ddf8cec19a311c44",
+        "visible": "47504610eb7f2914fd994d7adb7216c34d893dd2681fc8ae910efe0eac738bd0"
+      },
+      "city": 5,
+      "decision": 5,
+      "first_plan": "4c2c6d5631f5e859b2cad56447f0384fac427975fef41ef45c43b920d5134098",
+      "key": [
+        "M-V-2-checkpoint",
+        100123,
+        1
+      ],
+      "menu": [
+        {
+          "type": "end_turn"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "builder"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "slinger"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "warrior"
+          },
+          "type": "produce"
+        }
+      ],
+      "plan": 2,
+      "previous": "59d30a9ba422e54a34b328d60c9488ef8c9d4d38a9f2768d1d3c900c2ebf12f0",
+      "turn": 1
+    },
+    {
+      "before": {
+        "game": "fnv1a64:974f74e3e22cf9fb",
+        "log": "fnv1a64:17cdec5cbb11aabf",
+        "visible": "15ffe4dee28bcd78b076b19d9ca5c527bcd8c914272daf95fccc35eecd35f7f3"
+      },
+      "city": 5,
+      "decision": 6,
+      "first_plan": "5d3ff38fee6243aa7b463ebb0ed8b63f2384d4c6d30a7e32d1b5803b430802af",
+      "key": [
+        "M-V-2-checkpoint",
+        100139,
+        0
+      ],
+      "menu": [
+        {
+          "type": "end_turn"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "builder"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "slinger"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "warrior"
+          },
+          "type": "produce"
+        }
+      ],
+      "plan": 1,
+      "previous": "08883e1feb2e5d9020826d28a5380339332981540883bf0fdbae305061a6301d",
+      "turn": 2
+    },
+    {
+      "before": {
+        "game": "fnv1a64:e621bd9f71e70065",
+        "log": "fnv1a64:16eab588bfd8eb49",
+        "visible": "f4cc34c1a83d1bfd1eb7ed4626f782ce43786f0744ad1d3d9dedfba4b7f261fc"
+      },
+      "city": 5,
+      "decision": 4,
+      "first_plan": "04ed3c236b81134a7ab4353064dcf6208173b53ac9379ce939356a7b293e0f9a",
+      "key": [
+        "M-V-2-checkpoint",
+        100139,
+        1
+      ],
+      "menu": [
+        {
+          "type": "end_turn"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "builder"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "slinger"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "warrior"
+          },
+          "type": "produce"
+        }
+      ],
+      "plan": 1,
+      "previous": "bfa8c46bbcba8d8bf4f6fd8455b0cc34787714741b479820dd8a602868770432",
+      "turn": 1
+    },
+    {
+      "before": {
+        "game": "fnv1a64:c961f45f51319e63",
+        "log": "fnv1a64:ddf8cec19a311c44",
+        "visible": "47504610eb7f2914fd994d7adb7216c34d893dd2681fc8ae910efe0eac738bd0"
+      },
+      "city": 5,
+      "decision": 5,
+      "first_plan": "4c2c6d5631f5e859b2cad56447f0384fac427975fef41ef45c43b920d5134098",
+      "key": [
+        "M-V-2-fresh",
+        100123,
+        1
+      ],
+      "menu": [
+        {
+          "type": "end_turn"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "builder"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "slinger"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "warrior"
+          },
+          "type": "produce"
+        }
+      ],
+      "plan": 2,
+      "previous": "b2e4629f28524f1f694e30dfe79de96eb2af885bc217c7c617bb98f8b2e22b78",
+      "turn": 1
+    },
+    {
+      "before": {
+        "game": "fnv1a64:974f74e3e22cf9fb",
+        "log": "fnv1a64:17cdec5cbb11aabf",
+        "visible": "15ffe4dee28bcd78b076b19d9ca5c527bcd8c914272daf95fccc35eecd35f7f3"
+      },
+      "city": 5,
+      "decision": 6,
+      "first_plan": "5d3ff38fee6243aa7b463ebb0ed8b63f2384d4c6d30a7e32d1b5803b430802af",
+      "key": [
+        "M-V-2-fresh",
+        100139,
+        0
+      ],
+      "menu": [
+        {
+          "type": "end_turn"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "builder"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "slinger"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "warrior"
+          },
+          "type": "produce"
+        }
+      ],
+      "plan": 1,
+      "previous": "346b9c8e3d4e66a1d03cb23e9ffb869dafb2093e44c302b9672e0ab88f1c66c0",
+      "turn": 2
+    },
+    {
+      "before": {
+        "game": "fnv1a64:e621bd9f71e70065",
+        "log": "fnv1a64:16eab588bfd8eb49",
+        "visible": "f4cc34c1a83d1bfd1eb7ed4626f782ce43786f0744ad1d3d9dedfba4b7f261fc"
+      },
+      "city": 5,
+      "decision": 4,
+      "first_plan": "04ed3c236b81134a7ab4353064dcf6208173b53ac9379ce939356a7b293e0f9a",
+      "key": [
+        "M-V-2-fresh",
+        100139,
+        1
+      ],
+      "menu": [
+        {
+          "type": "end_turn"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "builder"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "slinger"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "warrior"
+          },
+          "type": "produce"
+        }
+      ],
+      "plan": 1,
+      "previous": "ffa343331c307c76c6c912eaa649d05dafb1f4a3964009c3fd51db4941b10ccc",
+      "turn": 1
+    }
+  ],
+  "schema": "av2.founding-prediction/1",
+  "scope": "engineering",
+  "source": "84c162740bbd46356c6a85e6ce62a7f5dee8e417cc3ce43d8eafd5a9d3baba4d",
+  "trials": 36
+}

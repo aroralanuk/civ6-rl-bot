@@ -1,0 +1,1183 @@
+{
+  "checks": {
+    "by_seed": {
+      "100123": 159,
+      "100139": 29
+    },
+    "python": 2333,
+    "revision": "5ef6fec32a42d000a689b9a8db3d9fe0913d71a9",
+    "rust": 67,
+    "seconds": 1346.2695731660351,
+    "starts": 188,
+    "targets": 41,
+    "tests": 2400
+  },
+  "controls": [
+    [
+      {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "9220787948bf64f8f37b5d0c3be84481500e3a4989570bf00139190745cd07aa",
+      {
+        "cities": [
+          1,
+          1
+        ],
+        "power": [
+          20.0,
+          20.0
+        ],
+        "score": [
+          7,
+          16
+        ],
+        "turn": 4,
+        "verdict": 2,
+        "winner": null
+      },
+      "69df3d81beaabe6a0a5f18496f19e8c4b7958fc70fc989f13624a66a5539ec6f"
+    ],
+    [
+      {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "e52650c1dee235a32f3f65e162a24d0aa4ffb7a701fb401789c34bc476051e99",
+      {
+        "cities": [
+          1,
+          1
+        ],
+        "power": [
+          20.0,
+          20.0
+        ],
+        "score": [
+          10,
+          7
+        ],
+        "turn": 4,
+        "verdict": 2,
+        "winner": null
+      },
+      "0fb7eea81aea5a68c6f706335e4b127e84f9409e976b80daabdc569704b8bf1a"
+    ],
+    [
+      {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Random",
+        "opponent_seed_salt": 12754194144738843674,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "9220787948bf64f8f37b5d0c3be84481500e3a4989570bf00139190745cd07aa",
+      {
+        "cities": [
+          1,
+          1
+        ],
+        "power": [
+          20.0,
+          20.0
+        ],
+        "score": [
+          7,
+          10
+        ],
+        "turn": 4,
+        "verdict": 2,
+        "winner": null
+      },
+      "d69640c3ec55090664790919406b742f15d392580f4faa1b347cb1c80440ad58"
+    ],
+    [
+      {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Random",
+        "opponent_seed_salt": 12754194144738843675,
+        "replicate": 1,
+        "seat": 0,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "9220787948bf64f8f37b5d0c3be84481500e3a4989570bf00139190745cd07aa",
+      {
+        "cities": [
+          1,
+          1
+        ],
+        "power": [
+          20.0,
+          20.0
+        ],
+        "score": [
+          7,
+          10
+        ],
+        "turn": 4,
+        "verdict": 2,
+        "winner": null
+      },
+      "555501fb624feed85f4d888561a58921c956e2fd5d1d62a875a0e816b5120f9f"
+    ],
+    [
+      {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Random",
+        "opponent_seed_salt": 12754194144738843659,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "e52650c1dee235a32f3f65e162a24d0aa4ffb7a701fb401789c34bc476051e99",
+      {
+        "cities": [
+          1,
+          0
+        ],
+        "power": [
+          20.0,
+          20.0
+        ],
+        "score": [
+          10,
+          0
+        ],
+        "turn": 4,
+        "verdict": 2,
+        "winner": null
+      },
+      "a2fa2f9db887cba2dad4cc59d6a0f768314ded34c2791a7542309e2fceba51ec"
+    ],
+    [
+      {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Random",
+        "opponent_seed_salt": 12754194144738843658,
+        "replicate": 1,
+        "seat": 1,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "e52650c1dee235a32f3f65e162a24d0aa4ffb7a701fb401789c34bc476051e99",
+      {
+        "cities": [
+          1,
+          1
+        ],
+        "power": [
+          20.0,
+          0.0
+        ],
+        "score": [
+          10,
+          7
+        ],
+        "turn": 4,
+        "verdict": 2,
+        "winner": null
+      },
+      "6a0a856108de5dda403a7a11b82ca8780c21f2672f76860270d7628eeaf2a422"
+    ]
+  ],
+  "faith": {
+    "cases": [
+      {
+        "actual_birth": {
+          "formation": 0,
+          "id": 127,
+          "kind": "pikeman",
+          "moves": 2.0,
+          "owner": 1,
+          "pos": [
+            5,
+            8
+          ]
+        },
+        "adopt": {
+          "menu_rank": null,
+          "view_rank": 85
+        },
+        "after": {
+          "attacker": [
+            127,
+            1,
+            "pikeman",
+            [
+              5,
+              8
+            ],
+            90
+          ],
+          "defender": [
+            36,
+            0,
+            "slinger",
+            [
+              5,
+              9
+            ],
+            26
+          ]
+        },
+        "before": {
+          "attacker": [
+            127,
+            1,
+            "pikeman",
+            [
+              5,
+              8
+            ],
+            100
+          ],
+          "defender": [
+            36,
+            0,
+            "slinger",
+            [
+              5,
+              9
+            ],
+            100
+          ]
+        },
+        "bridge": [
+          {
+            "action": {
+              "city": 5,
+              "item": {
+                "unit": "trebuchet"
+              },
+              "type": "produce"
+            },
+            "error": null,
+            "menu_rank": 37,
+            "view_rank": 37
+          },
+          {
+            "action": {
+              "city": 16,
+              "item": {
+                "unit": "pikeman"
+              },
+              "type": "produce"
+            },
+            "error": null,
+            "menu_rank": 30,
+            "view_rank": 51
+          },
+          {
+            "action": {
+              "to": [
+                -1,
+                11
+              ],
+              "type": "move",
+              "unit": 55
+            },
+            "error": null,
+            "menu_rank": 16,
+            "view_rank": 13
+          }
+        ],
+        "city": 16,
+        "defender": 36,
+        "effect": {
+          "applied": true,
+          "damage": 74,
+          "menu_rank": 19,
+          "removed": false,
+          "view_rank": 19
+        },
+        "error": null,
+        "hill_deployed": false,
+        "paid": 153.0,
+        "planned": {
+          "target": [
+            5,
+            9
+          ],
+          "type": "attack",
+          "unit": 128
+        },
+        "purchase": {
+          "menu_rank": null,
+          "view_rank": 69
+        }
+      },
+      {
+        "actual_birth": {
+          "formation": 0,
+          "id": 127,
+          "kind": "pikeman",
+          "moves": 2.0,
+          "owner": 1,
+          "pos": [
+            2,
+            6
+          ]
+        },
+        "adopt": {
+          "menu_rank": null,
+          "view_rank": 79
+        },
+        "after": {
+          "attacker": [
+            127,
+            1,
+            "pikeman",
+            [
+              2,
+              6
+            ],
+            80
+          ],
+          "defender": [
+            37,
+            0,
+            "warrior",
+            [
+              1,
+              7
+            ],
+            63
+          ]
+        },
+        "before": {
+          "attacker": [
+            127,
+            1,
+            "pikeman",
+            [
+              2,
+              6
+            ],
+            100
+          ],
+          "defender": [
+            37,
+            0,
+            "warrior",
+            [
+              1,
+              7
+            ],
+            100
+          ]
+        },
+        "bridge": [],
+        "city": 41,
+        "defender": 37,
+        "effect": {
+          "applied": true,
+          "damage": 37,
+          "menu_rank": 17,
+          "removed": false,
+          "view_rank": 16
+        },
+        "error": null,
+        "hill_deployed": true,
+        "paid": 153.0,
+        "planned": {
+          "target": [
+            1,
+            7
+          ],
+          "type": "attack",
+          "unit": 130
+        },
+        "purchase": {
+          "menu_rank": null,
+          "view_rank": 77
+        }
+      }
+    ],
+    "confirmation": "HOLD",
+    "reference": "078e38dd0d4b7e6f75cf9895aefc80d150e035016bff340d072428ddcb152092",
+    "seat": 1,
+    "seed": 10028,
+    "turn": 137
+  },
+  "initial_reader": "5fbb2e3744ef5b6f60d9f88b000b66c75e506f85",
+  "menu_change": {
+    "choices": 10,
+    "current_queue_turn": 1,
+    "current_sha256": "742166b1949fef0cda7dc2d3628b02b466d64b4700f5f26b4680cae60af08aa1",
+    "decision": 5,
+    "key": {
+      "fog_honest": true,
+      "free_cities": "Basic",
+      "max_turns": 3,
+      "opp": "Basic",
+      "opponent_seed_salt": 0,
+      "replicate": 0,
+      "seat": 1,
+      "seed": 100123,
+      "study": "engineering"
+    },
+    "matched_control": "F-R-2-checkpoint",
+    "original_queue_turn": 2,
+    "original_sha256": "ee822e767592a937b352966cd813470668b4565a31c9ceea8c9722c77dd7e0e9",
+    "prefix_events": 13,
+    "summary": {
+      "cities": [
+        1,
+        1
+      ],
+      "power": [
+        20.0,
+        20.0
+      ],
+      "score": [
+        10,
+        7
+      ],
+      "turn": 4,
+      "verdict": 2,
+      "winner": null
+    },
+    "variant": "F-V-2-checkpoint"
+  },
+  "pairs": {
+    "controls": 6,
+    "menu": {
+      "cases": 12,
+      "decisions": 126,
+      "events": 297,
+      "replans": 9
+    },
+    "native_paths": [
+      "0fb7eea81aea5a68c6f706335e4b127e84f9409e976b80daabdc569704b8bf1a",
+      "555501fb624feed85f4d888561a58921c956e2fd5d1d62a875a0e816b5120f9f",
+      "69df3d81beaabe6a0a5f18496f19e8c4b7958fc70fc989f13624a66a5539ec6f",
+      "6a0a856108de5dda403a7a11b82ca8780c21f2672f76860270d7628eeaf2a422",
+      "a2fa2f9db887cba2dad4cc59d6a0f768314ded34c2791a7542309e2fceba51ec",
+      "d69640c3ec55090664790919406b742f15d392580f4faa1b347cb1c80440ad58"
+    ],
+    "pairs": 22,
+    "replay": {
+      "cases": 10,
+      "decisions": 108,
+      "events": 140,
+      "replans": 0
+    }
+  },
+  "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "promotion": "HOLD",
+  "refresh": {
+    "cases": [
+      {
+        "before": {
+          "game": "fnv1a64:b45d558eb9f2c4c0",
+          "log": "fnv1a64:906cabb851ed675f",
+          "visible": "8e1b47a4a8129a0a0a25af329eb034ad49f7d4dd112602002397f00eb0df41eb"
+        },
+        "budget": 0,
+        "changed_decisions": [
+          6,
+          7,
+          8
+        ],
+        "city": 5,
+        "decision": 6,
+        "guard": {
+          "offset": 2,
+          "view": "997250fdfc5884f3bd3fb92b4e2d4612c545cb1e90ca04457a25f2d973e6fe23"
+        },
+        "original": {
+          "action": {
+            "type": "end_turn"
+          },
+          "after": {
+            "game": "fnv1a64:6219be112e8857ee",
+            "log": "fnv1a64:37a3f5f8a2b687fd",
+            "visible": "40f8a03f10dee3dd9a539a67cdd53413dc86fbf86dafb219b2550b7adef228c8"
+          },
+          "decisions": 9,
+          "disposition": "exact",
+          "final": {
+            "game": "fnv1a64:665fa954d3a01d05",
+            "log": "fnv1a64:5d9bc5ebfbd6284e",
+            "visible": "65059eb752ed3c3b107294e7c1651db4a1279b0c5603545c49e44371e207138f"
+          },
+          "index": 0,
+          "plan": 1,
+          "queue": "deferred",
+          "queue_decision": 7,
+          "queue_turn": 3,
+          "queued": {
+            "unit": "scout"
+          },
+          "refused": false,
+          "source": "learner_attempt",
+          "ttm": {
+            "cities": [
+              1,
+              1
+            ],
+            "power": [
+              20.0,
+              20.0
+            ],
+            "score": [
+              7,
+              16
+            ],
+            "turn": 4,
+            "verdict": 2,
+            "winner": null
+          }
+        },
+        "refresh": {
+          "action": {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "after": {
+            "game": "fnv1a64:2b46e234a6a5f28a",
+            "log": "fnv1a64:cfa8dab269fef52d",
+            "visible": "fec0e5bd7824f9975a8213198f9ef1cd4f66d04b3419cc1b1899c7c6e9ab704f"
+          },
+          "decisions": 9,
+          "disposition": "exact",
+          "final": {
+            "game": "fnv1a64:99f7c7f864f63e93",
+            "log": "fnv1a64:712b7ff192cd7633",
+            "visible": "9016a5dfcea905ff9795f0785c62a2c5a5c4365146859bce870b6dd201907ede"
+          },
+          "index": 2,
+          "plan": 2,
+          "proposal": [
+            {
+              "action": {
+                "city": 5,
+                "item": {
+                  "unit": "scout"
+                },
+                "type": "produce"
+              },
+              "target": null
+            },
+            {
+              "action": {
+                "type": "end_turn"
+              },
+              "target": null
+            }
+          ],
+          "queue": "now",
+          "queue_decision": 6,
+          "queue_turn": 2,
+          "queued": {
+            "unit": "scout"
+          },
+          "refused": false,
+          "source": "learner_attempt",
+          "ttm": {
+            "cities": [
+              1,
+              1
+            ],
+            "power": [
+              20.0,
+              20.0
+            ],
+            "score": [
+              7,
+              16
+            ],
+            "turn": 4,
+            "verdict": 2,
+            "winner": null
+          }
+        },
+        "same_final": false,
+        "same_summary": true,
+        "seat": 0,
+        "seed": 100123,
+        "turn": 2
+      },
+      {
+        "before": {
+          "game": "fnv1a64:263940f86d4da5b2",
+          "log": "fnv1a64:c44ba323174ad5b4",
+          "visible": "308056788aa413680eac15b6051200f30921384ea1954ae93928a9aec2fa3e78"
+        },
+        "budget": 0,
+        "changed_decisions": [
+          8
+        ],
+        "city": 6,
+        "decision": 8,
+        "guard": {
+          "offset": 2,
+          "view": "c55167b8efe4f45585e98dccf4a6632bc06bfad3c58871a542a5ebf2affd9aed"
+        },
+        "original": {
+          "action": {
+            "type": "end_turn"
+          },
+          "after": {
+            "game": "fnv1a64:caf623ea5cbf841c",
+            "log": "fnv1a64:e5bf588a82b6d8e4",
+            "visible": "4987faab398aa86b4fee7e3e242fffba93bf98feaa8960bb6c51f79ce7de338e"
+          },
+          "decisions": 9,
+          "disposition": "closing_player_changed",
+          "final": {
+            "game": "fnv1a64:0598265b6068ae8a",
+            "log": "fnv1a64:e5bf588a82b6d8e4",
+            "visible": "fff887dfa13988ffadbda6ebc11ed955e54a2f17436c1052494f24df6b3033fa"
+          },
+          "index": 0,
+          "plan": 1,
+          "queue": "absent",
+          "queue_decision": null,
+          "queue_turn": null,
+          "queued": null,
+          "refused": false,
+          "source": "learner_attempt",
+          "ttm": {
+            "cities": [
+              1,
+              1
+            ],
+            "power": [
+              20.0,
+              20.0
+            ],
+            "score": [
+              7,
+              7
+            ],
+            "turn": 4,
+            "verdict": 2,
+            "winner": null
+          }
+        },
+        "refresh": {
+          "action": {
+            "city": 6,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "after": {
+            "game": "fnv1a64:34330f8d96207e2c",
+            "log": "fnv1a64:4cb05df9d17645cd",
+            "visible": "017868e919fb22fda8adc985b8a6d75fddc5f437bc84d028110b73a11ed2963b"
+          },
+          "decisions": 9,
+          "disposition": "exact",
+          "final": {
+            "game": "fnv1a64:1c5842d9b76fb514",
+            "log": "fnv1a64:0ca12a8aef23c2ac",
+            "visible": "883e1145b298fd6c4af0ad1fa0a34220b0550233f5dac57ca733a7625688d53f"
+          },
+          "index": 2,
+          "plan": 2,
+          "proposal": [
+            {
+              "action": {
+                "city": 6,
+                "item": {
+                  "unit": "scout"
+                },
+                "type": "produce"
+              },
+              "target": null
+            },
+            {
+              "action": {
+                "type": "end_turn"
+              },
+              "target": null
+            }
+          ],
+          "queue": "now",
+          "queue_decision": 8,
+          "queue_turn": 3,
+          "queued": {
+            "unit": "scout"
+          },
+          "refused": false,
+          "source": "learner_attempt",
+          "ttm": {
+            "cities": [
+              1,
+              1
+            ],
+            "power": [
+              20.0,
+              20.0
+            ],
+            "score": [
+              7,
+              7
+            ],
+            "turn": 4,
+            "verdict": 2,
+            "winner": null
+          }
+        },
+        "same_final": false,
+        "same_summary": true,
+        "seat": 1,
+        "seed": 100123,
+        "turn": 3
+      },
+      {
+        "before": {
+          "game": "fnv1a64:c961f45f51319e63",
+          "log": "fnv1a64:ddf8cec19a311c44",
+          "visible": "47504610eb7f2914fd994d7adb7216c34d893dd2681fc8ae910efe0eac738bd0"
+        },
+        "budget": 1,
+        "changed_decisions": [
+          5,
+          6,
+          7
+        ],
+        "city": 5,
+        "decision": 5,
+        "guard": {
+          "offset": 2,
+          "view": "85b14bda9fd62141445c0d0d2eed770649a0ca1dfcf3a4447560597a39c14212"
+        },
+        "original": {
+          "action": {
+            "type": "end_turn"
+          },
+          "after": {
+            "game": "fnv1a64:53c49ec70df3759f",
+            "log": "fnv1a64:e2aea4d93d0cedde",
+            "visible": "5161d8e505d4755f8e6c7aa601ac96977ef9190de21a24ace7641156a0f5115d"
+          },
+          "decisions": 9,
+          "disposition": "closing_player_changed",
+          "final": {
+            "game": "fnv1a64:4fd2fedf8f9b45eb",
+            "log": "fnv1a64:3324b90f303e7b25",
+            "visible": "c79957770351f3ca2a6a8fdaf671e4538c3bf39669b16b76e08841df85b77ebf"
+          },
+          "index": 0,
+          "plan": 2,
+          "queue": "deferred",
+          "queue_decision": 6,
+          "queue_turn": 2,
+          "queued": {
+            "unit": "scout"
+          },
+          "refused": false,
+          "source": "learner_attempt",
+          "ttm": {
+            "cities": [
+              1,
+              1
+            ],
+            "power": [
+              20.0,
+              20.0
+            ],
+            "score": [
+              10,
+              7
+            ],
+            "turn": 4,
+            "verdict": 2,
+            "winner": null
+          }
+        },
+        "refresh": {
+          "action": {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "after": {
+            "game": "fnv1a64:95c9017bea72afdd",
+            "log": "fnv1a64:7300dc4546c7e566",
+            "visible": "dd7f38e486f7fd793789dce07285046b33ab73bcdf726fd11f6dce4acc6455da"
+          },
+          "decisions": 9,
+          "disposition": "exact",
+          "final": {
+            "game": "fnv1a64:e0b590211e1fccae",
+            "log": "fnv1a64:2f64e46e2574792f",
+            "visible": "7f72349f1ca2f53a91a677738d56b1d2cba4abc0128452abcf4e79df48e8a0fd"
+          },
+          "index": 2,
+          "plan": 3,
+          "proposal": [
+            {
+              "action": {
+                "city": 5,
+                "item": {
+                  "unit": "scout"
+                },
+                "type": "produce"
+              },
+              "target": null
+            },
+            {
+              "action": {
+                "type": "end_turn"
+              },
+              "target": null
+            }
+          ],
+          "queue": "now",
+          "queue_decision": 5,
+          "queue_turn": 1,
+          "queued": {
+            "unit": "scout"
+          },
+          "refused": false,
+          "source": "learner_attempt",
+          "ttm": {
+            "cities": [
+              1,
+              1
+            ],
+            "power": [
+              20.0,
+              20.0
+            ],
+            "score": [
+              10,
+              7
+            ],
+            "turn": 4,
+            "verdict": 2,
+            "winner": null
+          }
+        },
+        "same_final": false,
+        "same_summary": true,
+        "seat": 1,
+        "seed": 100123,
+        "turn": 1
+      },
+      {
+        "before": {
+          "game": "fnv1a64:aaf9df4c72a3987b",
+          "log": "fnv1a64:d5ec52291160ed56",
+          "visible": "474aec232127bc4f3637edd349f5836f1a74b2c65e74500f9b382a0e9b8d93b8"
+        },
+        "budget": 0,
+        "changed_decisions": [
+          6,
+          7,
+          8
+        ],
+        "city": 5,
+        "decision": 6,
+        "guard": {
+          "offset": 2,
+          "view": "e8e4120d534a8a735c4913e49f840741667732f0654fc45dc315d52a9dc9cc5c"
+        },
+        "original": {
+          "action": {
+            "type": "end_turn"
+          },
+          "after": {
+            "game": "fnv1a64:149c71d42ca9fded",
+            "log": "fnv1a64:73ff46f459e23fa8",
+            "visible": "43963ef5ba2802de077509104c7ab20cf7fabc3fcaaf29b35c5a1915a1f83ee1"
+          },
+          "decisions": 9,
+          "disposition": "city_changed",
+          "final": {
+            "game": "fnv1a64:513b46a9f427969d",
+            "log": "fnv1a64:7e4a9aea74f0daa6",
+            "visible": "31a58ed40369b3c938372eaaf8394e000be90bba59e3a34162f222f37bb8e95e"
+          },
+          "index": 0,
+          "plan": 1,
+          "queue": "deferred",
+          "queue_decision": 7,
+          "queue_turn": 3,
+          "queued": {
+            "unit": "scout"
+          },
+          "refused": false,
+          "source": "learner_attempt",
+          "ttm": {
+            "cities": [
+              1,
+              1
+            ],
+            "power": [
+              20.0,
+              20.0
+            ],
+            "score": [
+              10,
+              7
+            ],
+            "turn": 4,
+            "verdict": 2,
+            "winner": null
+          }
+        },
+        "refresh": {
+          "action": {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "after": {
+            "game": "fnv1a64:c745c9aa40172bb9",
+            "log": "fnv1a64:ad566f04719117f8",
+            "visible": "1ab994dfb60b7587f77eff04e9c310392ce9991d7a6d0612903b32aa8e91db18"
+          },
+          "decisions": 9,
+          "disposition": "exact",
+          "final": {
+            "game": "fnv1a64:17cbc8fca247b648",
+            "log": "fnv1a64:8efe21f584d332a1",
+            "visible": "24c0c8405934b5d4d23eea7f7220991aec9380d968aa7ae454c1e8b9cce33f9d"
+          },
+          "index": 2,
+          "plan": 2,
+          "proposal": [
+            {
+              "action": {
+                "city": 5,
+                "item": {
+                  "unit": "scout"
+                },
+                "type": "produce"
+              },
+              "target": null
+            },
+            {
+              "action": {
+                "type": "end_turn"
+              },
+              "target": null
+            }
+          ],
+          "queue": "now",
+          "queue_decision": 6,
+          "queue_turn": 2,
+          "queued": {
+            "unit": "scout"
+          },
+          "refused": false,
+          "source": "learner_attempt",
+          "ttm": {
+            "cities": [
+              1,
+              1
+            ],
+            "power": [
+              20.0,
+              20.0
+            ],
+            "score": [
+              10,
+              7
+            ],
+            "turn": 4,
+            "verdict": 2,
+            "winner": null
+          }
+        },
+        "same_final": false,
+        "same_summary": true,
+        "seat": 0,
+        "seed": 100139,
+        "turn": 2
+      },
+      {
+        "before": {
+          "game": "fnv1a64:e621bd9f71e70065",
+          "log": "fnv1a64:16eab588bfd8eb49",
+          "visible": "f4cc34c1a83d1bfd1eb7ed4626f782ce43786f0744ad1d3d9dedfba4b7f261fc"
+        },
+        "budget": 0,
+        "changed_decisions": [
+          4,
+          5,
+          6
+        ],
+        "city": 5,
+        "decision": 4,
+        "guard": {
+          "offset": 4,
+          "view": "0ac7bde5a6ad81c0c8b66549f261456e0aa13f99093a530aa234695cfa945acf"
+        },
+        "original": {
+          "action": {
+            "type": "end_turn"
+          },
+          "after": {
+            "game": "fnv1a64:8f69e3d863da9347",
+            "log": "fnv1a64:ba5e6613b717b9d9",
+            "visible": "8a4d33dbb140c2ac8c945a3f6a925ff9850b1d5fd3f4c7c2235496c54a00796e"
+          },
+          "decisions": 9,
+          "disposition": "city_changed",
+          "final": {
+            "game": "fnv1a64:fe1fad5575ce409f",
+            "log": "fnv1a64:89f57042c5ecb2ca",
+            "visible": "6c27a05e265c6349be7d7f5907b1c046af90649e22515b87537d34c4ac3b1dcf"
+          },
+          "index": 0,
+          "plan": 1,
+          "queue": "deferred",
+          "queue_decision": 5,
+          "queue_turn": 2,
+          "queued": {
+            "unit": "scout"
+          },
+          "refused": false,
+          "source": "learner_attempt",
+          "ttm": {
+            "cities": [
+              1,
+              1
+            ],
+            "power": [
+              14.0,
+              20.0
+            ],
+            "score": [
+              7,
+              10
+            ],
+            "turn": 4,
+            "verdict": 2,
+            "winner": null
+          }
+        },
+        "refresh": {
+          "action": {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "after": {
+            "game": "fnv1a64:87abb835d37e10cf",
+            "log": "fnv1a64:d5a7a3fc0d733a61",
+            "visible": "04fdde01da434ac4c7fe21b7f8436fec7100678432515adf6dde85ef9e3a16b3"
+          },
+          "decisions": 9,
+          "disposition": "exact",
+          "final": {
+            "game": "fnv1a64:79bf38b8e6d456fc",
+            "log": "fnv1a64:2e0fb5521b118a8d",
+            "visible": "d25b348df08435c841af32b9e26c611a5a5d1cc9d1caf62c31a9303a849c179d"
+          },
+          "index": 2,
+          "plan": 2,
+          "proposal": [
+            {
+              "action": {
+                "city": 5,
+                "item": {
+                  "unit": "scout"
+                },
+                "type": "produce"
+              },
+              "target": null
+            },
+            {
+              "action": {
+                "type": "end_turn"
+              },
+              "target": null
+            }
+          ],
+          "queue": "now",
+          "queue_decision": 4,
+          "queue_turn": 1,
+          "queued": {
+            "unit": "scout"
+          },
+          "refused": false,
+          "source": "learner_attempt",
+          "ttm": {
+            "cities": [
+              1,
+              1
+            ],
+            "power": [
+              14.0,
+              20.0
+            ],
+            "score": [
+              7,
+              10
+            ],
+            "turn": 4,
+            "verdict": 2,
+            "winner": null
+          }
+        },
+        "same_final": false,
+        "same_summary": true,
+        "seat": 1,
+        "seed": 100139,
+        "turn": 1
+      }
+    ],
+    "counts": {
+      "changed_at_guard": 5,
+      "original": {
+        "absent": 1,
+        "deferred": 4,
+        "now": 0
+      },
+      "refresh": {
+        "absent": 0,
+        "deferred": 0,
+        "now": 5
+      },
+      "same_final": 0,
+      "same_summary": 5
+    },
+    "promotion": "HOLD",
+    "scope": "engineering",
+    "starts": 10
+  },
+  "release": "a13d7289133e649d52166b9ced821348653ae59c"
+}

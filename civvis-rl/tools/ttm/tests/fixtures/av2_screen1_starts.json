@@ -1,0 +1,26 @@
+{
+  "build": {
+    "repo_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "clean": true,
+    "civvis_commit": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+    "submodule_clean": true,
+    "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "civvis_lock_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "scripts_config_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "binary_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "rustc": "synthetic",
+    "platform": "fixture",
+    "profile": "release",
+    "rustflags": "",
+    "features": [
+      "v2-lab",
+      "civvis-domination/testing",
+      "civvis-env/trace",
+      "civvis/closed-experiments"
+    ],
+    "rules_fingerprint": "synthetic"
+  },
+  "protocol_sha256": "8e8c72849b94161fdeba06501196103d6fbff566255536f6eeec6e9b4ea0421a",
+  "split_sha256": "8d72b97ec3b9ca5cbc42e7a4f62bda6d4845de91e39f1db1ae9bd7aaefb1fcf6",
+  "markers_sha256": "1e2f93c44bb67f3015d3aeecb20f455a848cc19680fc6e33c8fb348eaa1b45a1"
+}

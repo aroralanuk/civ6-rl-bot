@@ -2,12 +2,39 @@
 #![forbid(unsafe_code)]
 
 use civvis_ttm::lab::{
-    handler,
+    attribution, handler,
     protocol::Split,
     runner::{causes_spec, check_causes, dispatch, init, Inputs},
     Result,
 };
-use std::{env, fs, path::PathBuf, process, thread};
+use std::{env, ffi::OsStr, fs, path::PathBuf, process, thread};
+
+fn worker_count(
+    command: &str,
+    explicit: Option<usize>,
+    configured: Option<&OsStr>,
+) -> Result<usize> {
+    // Private children replay their parent's exact count. Other commands may
+    // have frozen one-worker receipts, so opt in only reviewed map handlers.
+    if let Some(n) = explicit {
+        return Ok(n);
+    }
+    // The later development panels stay unavailable until their handlers
+    // are registered. Final, registered and confirmation settings stay fixed.
+    if !matches!(
+        command,
+        "controls" | "causes" | "check-causes" | "screen" | "samples" | "scenarios"
+    ) {
+        return Ok(1);
+    }
+    match configured {
+        None => Ok(attribution::MAX_WORKERS),
+        Some(value) => match value.to_str() {
+            Some(n @ ("1" | "2" | "3" | "4")) => Ok(n.parse()?),
+            _ => Err("AV2_WORKERS must be 1, 2, 3 or 4".into()),
+        },
+    }
+}
 
 fn run() -> Result<()> {
     let mut args = env::args().skip(1);
@@ -29,7 +56,7 @@ fn run() -> Result<()> {
         }
     }
     let root = root.ok_or("missing --root")?;
-    let workers = workers.unwrap_or(1);
+    let workers = worker_count(&command, workers, env::var_os("AV2_WORKERS").as_deref())?;
     if workers == 0 {
         return Err("--workers must be positive".into());
     }
@@ -47,8 +74,12 @@ fn run() -> Result<()> {
     }
     let check = command == "check-causes";
     let command = if check {
-        if worker.is_some() || workers != 1 {
-            return Err("check-causes requires a single coordinator".into());
+        if worker.is_some() || workers > attribution::MAX_WORKERS {
+            return Err(format!(
+                "check-causes requires a single coordinator and 1..={} workers",
+                attribution::MAX_WORKERS
+            )
+            .into());
         }
         "causes".into()
     } else {
@@ -86,5 +117,56 @@ fn main() {
     if let Err(error) = result {
         eprintln!("v2lab: {error}");
         process::exit(2);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn worker_defaults_bind_preview_and_execution_to_the_same_budget() {
+        for cmd in [
+            "controls",
+            "check-causes",
+            "causes",
+            "screen",
+            "samples",
+            "scenarios",
+        ] {
+            assert_eq!(worker_count(cmd, None, None).unwrap(), 4);
+            for n in 1..=4 {
+                let value = n.to_string();
+                assert_eq!(
+                    worker_count(cmd, None, Some(OsStr::new(&value))).unwrap(),
+                    n
+                );
+            }
+            assert_eq!(
+                worker_count(cmd, Some(1), Some(OsStr::new("4"))).unwrap(),
+                1
+            );
+            for bad in ["", "0", "5", "04", "many"] {
+                assert!(worker_count(cmd, None, Some(OsStr::new(bad))).is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn worker_defaults_preserve_serial_and_frozen_commands() {
+        for cmd in [
+            "init",
+            "reference",
+            "executor",
+            "interventions",
+            "registered",
+            "pilot",
+            "samples-final",
+            "scenarios-final",
+            "confirm",
+        ] {
+            assert_eq!(worker_count(cmd, None, Some(OsStr::new("4"))).unwrap(), 1);
+        }
+        assert_eq!(worker_count("reference", Some(6), None).unwrap(), 6);
     }
 }

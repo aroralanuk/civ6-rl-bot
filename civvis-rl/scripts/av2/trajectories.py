@@ -44,13 +44,17 @@ def _validate_arm(row, arm, limit):
     if not isinstance(snapshots, list) or len(snapshots) != len(HORIZONS):
         raise ValueError(f"invalid {arm} snapshot count")
 
-    # The last played turn is both at risk and terminal, including when
-    # the finalizer advances the summary clock to max_turns + 1.
+    # Economy::observe emits a live snapshot only if the board survives
+    # the turn wrap. At h+1 the terminal clock alone cannot tell whether
+    # the game finished during that wrap or after the next turn began.
+    # The ordered Screen1 events resolve this one ambiguous boundary.
     previous = [0, 0]
     for h, point in zip(HORIZONS, snapshots):
         if (not isinstance(point, dict) or point.keys() != _SNAPSHOT
                 or type(point["horizon"]) is not int or point["horizon"] != h
-                or point["at_risk"] is not (h <= turns) or point["terminal"] is not (h >= turns)):
+                or point["at_risk"] is not (h <= turns) or type(point["terminal"]) is not bool
+                or (point["terminal"] is not (h >= turns)
+                    and not (point["terminal"] and h + 1 == turn and detail.get("end_cause") == "finished"))):
             raise ValueError(f"invalid {arm} snapshot at turn {h}")
         _check_state(point, f"{arm} turn {h}")
         if point["terminal"] and any(point[f] != end[f] for f in _UNITS):

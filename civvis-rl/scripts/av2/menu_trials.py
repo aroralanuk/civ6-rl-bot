@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import re
 
-from . import causes, continuations, execution, interventions as iv, turn_receipts
+from . import causes, continuations, execution, interventions as iv, screen_cadence, turn_receipts
 from .causes import require, same
 
 TEST = "both_seats_share_a_native_trace_across_legacy_full_and_observed_menus"
@@ -47,33 +47,50 @@ def check_identity(row, seat, label):
             and row["run_sha256"] == "engineering-fixture", "wrong menu trial identity")
 
 
-def _trial(case, seat, label, reference):
+def _trial(case, seat, label, reference, *, clocked=False):
+    require(type(clocked) is bool, "expected a boolean menu trial clock mode")
     row, events = case["row"], case["events"]
     check_identity(row, seat, label)
+    settings = iv.contrast_plan()["variants"][label]
+    # validate_path splits at the observed native finalizer, checks both
+    # clocks against their arm details and requires matching modes at reset.
+    turn_receipts.validate_path(row, events, settings)
+    require((screen_cadence.clock(events[0]) is not None) == clocked, "wrong menu trial seat clock mode")
+    decisions, reports = iv.transcript(case)
+    execution.validate_reports(row, settings, reports)
+    turn_receipts.validate(row, decisions, reports, settings)
+
+    # Only the Task 28 comparison sees the old wire format. Keep the full
+    # observations for evidence fingerprints and cross-treatment pairing.
+    compared = events
+    if clocked:
+        compared = [e if screen_cadence.clock(e) is None else dict(e, resources=e["resources"][:-1])
+                    for e in events]
     native = reference["row"]
     before = [e for e in reference["events"] if e["arm"] == "N"]
+    split = row["native_detail"]["counters"]["ai_turns"] + 1
     require(same(row["key"], native["key"]) and same(row["native"], native["native"])
             and iv.fingerprint(row["native_detail"]) == iv.fingerprint(native["native_detail"])
-            and same(events[:len(before)], before)
-            and all(e["arm"] == row["executor"] for e in events[len(before):]),
+            and same(compared[:split], before),
             "native trace differs from the release")
     if label == "M":
         # Variant labels are different in the two studies. Preserve every
         # decision, including its menu, automatic steps and finalizer.
-        require(iv.fingerprint(dict(row=dict(row, variant=iv.LEGACY), events=events)) == iv.fingerprint(reference),
-                "legacy M differs from the release")
-    settings = iv.contrast_plan()["variants"][label]
-    decisions, reports = iv.transcript(case)
-    execution.validate_reports(row, settings, reports)
-    turn_receipts.validate(row, decisions, reports, settings)
+        legacy = dict(case, row=dict(row, variant=iv.LEGACY), events=compared)
+        require(iv.fingerprint(legacy) == iv.fingerprint(reference), "legacy M differs from the release")
     return decisions, reports
 
 
-def analyze(text, reference):
+def analyze(text, reference, *, clocked=False):
+    """Compare authenticated Basic menu pairs with the unclocked Task 28 release.
+
+    Set clocked=True for a seat clock on every playing event of both arms.
+    The caller separately verifies the full panel with engineering_pairs.verify.
+    """
     cases = dict(zip(product(range(2), LABELS), parse(text), strict=True))
     histories, comparisons, receipts = {}, [], []
     for (seat, name), case in cases.items():
-        history = _trial(case, seat, name, reference[iv.LEGACY, 100123, seat])
+        history = _trial(case, seat, name, reference[iv.LEGACY, 100123, seat], clocked=clocked)
         histories[seat, name] = history
         choices, turns = history
         receipts.append(dict(seat=seat, variant=name, plans=sum(r["plans"] for r in turns.values()),

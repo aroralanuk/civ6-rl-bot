@@ -1,0 +1,142 @@
+{
+  "cases": [
+    {
+      "decisions": 11,
+      "gameplay_equal": true,
+      "native": "fnv1a64:e1a4572a7c3b037c",
+      "opp": "Basic",
+      "replay": "fnv1a64:e1a4572a7c3b037c",
+      "replicate": 0,
+      "requested": 11,
+      "seat": 0,
+      "summary_equal": true,
+      "variant": "U"
+    },
+    {
+      "decisions": 11,
+      "gameplay_equal": true,
+      "native": "fnv1a64:e1a4572a7c3b037c",
+      "opp": "Basic",
+      "replay": "fnv1a64:f566eafb0605ca04",
+      "replicate": 0,
+      "requested": 11,
+      "seat": 0,
+      "summary_equal": true,
+      "variant": "U-no-endpoints"
+    },
+    {
+      "decisions": 10,
+      "gameplay_equal": false,
+      "native": "fnv1a64:e1a4572a7c3b037c",
+      "opp": "Basic",
+      "replay": "fnv1a64:e88699ebb743fbbd",
+      "replicate": 0,
+      "requested": 12,
+      "seat": 0,
+      "summary_equal": true,
+      "variant": "U-without-Q"
+    },
+    {
+      "decisions": 11,
+      "gameplay_equal": true,
+      "native": "fnv1a64:e381314ea5c59218",
+      "opp": "Random",
+      "replay": "fnv1a64:e381314ea5c59218",
+      "replicate": 0,
+      "requested": 11,
+      "seat": 0,
+      "summary_equal": true,
+      "variant": "U"
+    },
+    {
+      "decisions": 11,
+      "gameplay_equal": true,
+      "native": "fnv1a64:4fb3463c8dced402",
+      "opp": "Random",
+      "replay": "fnv1a64:4fb3463c8dced402",
+      "replicate": 1,
+      "requested": 11,
+      "seat": 0,
+      "summary_equal": true,
+      "variant": "U"
+    },
+    {
+      "decisions": 11,
+      "gameplay_equal": true,
+      "native": "fnv1a64:a705e3b7a2276c21",
+      "opp": "Basic",
+      "replay": "fnv1a64:a705e3b7a2276c21",
+      "replicate": 0,
+      "requested": 11,
+      "seat": 1,
+      "summary_equal": true,
+      "variant": "U"
+    },
+    {
+      "decisions": 11,
+      "gameplay_equal": true,
+      "native": "fnv1a64:a705e3b7a2276c21",
+      "opp": "Basic",
+      "replay": "fnv1a64:cad0c7d30a113731",
+      "replicate": 0,
+      "requested": 11,
+      "seat": 1,
+      "summary_equal": true,
+      "variant": "U-no-endpoints"
+    },
+    {
+      "decisions": 10,
+      "gameplay_equal": false,
+      "native": "fnv1a64:a705e3b7a2276c21",
+      "opp": "Basic",
+      "replay": "fnv1a64:4c633992e39ddf78",
+      "replicate": 0,
+      "requested": 13,
+      "seat": 1,
+      "summary_equal": true,
+      "variant": "U-without-Q"
+    },
+    {
+      "decisions": 11,
+      "gameplay_equal": true,
+      "native": "fnv1a64:cb0dc36f7bce1e0e",
+      "opp": "Random",
+      "replay": "fnv1a64:cb0dc36f7bce1e0e",
+      "replicate": 0,
+      "requested": 11,
+      "seat": 1,
+      "summary_equal": true,
+      "variant": "U"
+    },
+    {
+      "decisions": 11,
+      "gameplay_equal": true,
+      "native": "fnv1a64:0a498d9a2789d3f4",
+      "opp": "Random",
+      "replay": "fnv1a64:0a498d9a2789d3f4",
+      "replicate": 1,
+      "requested": 11,
+      "seat": 1,
+      "summary_equal": true,
+      "variant": "U"
+    }
+  ],
+  "events": 140,
+  "fingerprint": "8eeb0021db30b8c12aea1b962296c9b2ba5c6128a9d70989d8a04423c2cc5a29",
+  "promotion": "HOLD",
+  "random_streams": [
+    {
+      "common": "fnv1a64:1b4da2fe93eb96ae",
+      "first_split": 1,
+      "opponent": 1,
+      "teacher": 0
+    },
+    {
+      "common": "fnv1a64:0000000000000000",
+      "first_split": 1,
+      "opponent": 0,
+      "teacher": 1
+    }
+  ],
+  "scope": "engineering"
+}

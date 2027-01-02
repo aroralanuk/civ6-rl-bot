@@ -4,8 +4,132 @@ The caller owns the treatment, custody and terminal checks. AI batches expose no
 individual attempts. Only indexed Env steps have corresponding Report.attempts.
 """
 from collections import Counter
+import re
 
+from . import screen_cadence
 from .causes import fields, require, same, uint
+
+
+def _stamp(value):
+    return (isinstance(value, dict) and value.keys() == {"game", "log", "visible"}
+            and all(isinstance(v, str) for v in value.values())
+            and all(re.fullmatch("fnv1a64:[0-9a-f]{16}", value[k]) for k in ("game", "log"))
+            and re.fullmatch("[0-9a-f]{64}", value["visible"]) is not None)
+
+
+def validate_path(row, events, settings=None):
+    """Join a checked N prefix to the physical Env path, including automation.
+
+    An executor report describes the turn just played. It is emitted at the
+    next pending decision, which can follow an opponent batch or even the
+    terminal advance. The report itself makes no state transition.
+    """
+    try:
+        _path(row, events, settings)
+    except (KeyError, TypeError, IndexError, AttributeError) as error:
+        raise ValueError("malformed executor path") from error
+
+
+_AUTOPILOT = ({"type": "government", "government": "oligarchy"},
+              {"type": "slot_policy", "policy": "agoge"},
+              {"type": "slot_policy", "policy": "discipline"})
+
+
+def _automatic(event, settings, detail, cursor):
+    """The wire source folds turn-entry autopilot, singletons and dead-seat ends together."""
+    action = event["action"]
+    if settings["automation"] and action in _AUTOPILOT:
+        rank = _AUTOPILOT.index(action)
+        require(event["order_offset"] == 0 and rank >= cursor, "automatic order outside turn entry")
+        return rank + 1
+    # Normal menus always include EndTurn. Only mandatory capture decisions
+    # can produce a different singleton. Env aborts if a singleton is refused.
+    end = action == {"type": "end_turn"}
+    single = settings["auto_single"] and (end or action["type"] in CAPTURES)
+    stamp = screen_cadence.clock(event)
+    alive = detail["alive"][0] if stamp is None else stamp["before"]["alive"][event["seat"]]
+    dead = end and event["order_offset"] == 0 and cursor == 0 and not alive
+    require(not event["refused"] and (single or dead), "automatic order disabled or impossible")
+    return len(_AUTOPILOT)
+
+
+def _path(row, events, settings):
+    key, arm = row["key"], row["executor"]
+    seat = key["seat"]
+    batches = row["native_detail"]["counters"]["ai_turns"]
+    require(uint(batches) and batches > 0 and arm in ("L", "R", "V"), "missing control or executor")
+    split = batches + 1
+    native, played = events[:split], events[split:]
+    screen_cadence.check(key, "N", native, detail=row["native_detail"])
+    screen_cadence.check(key, arm, played, detail=row["ttm_detail"], executor_report=bool(row["coverage"]["turns"]))
+    screen_cadence.check_opening(key, native, played)
+    previous = native[0]["before"]
+    choices = reports = orders = cursor = 0
+    pending = None
+    prior = None
+    for i, event in enumerate(played):
+        status, source = event["status"], event["source"]
+        before, after = event["before"], event["after"]
+        require(event["origin"] == "observed" and event["decision"] == choices
+                and (status == "terminal" or event["end_cause"] is None)
+                and _stamp(before) and _stamp(after), "invalid observation or decision clock")
+        # Env emits a self-pair AFTER finalization. Rescoring a draw can
+        # change the game and visible hashes, but must preserve the order log.
+        if status == "terminal":
+            cause = row["ttm_detail"]["end_cause"]
+            require(prior is not None and source == "boundary" and event["end_cause"] == cause
+                    and same(event["turn"], row["ttm"]["turn"]) and same(event["seat"], seat)
+                    and before == after and previous["log"] == before["log"]
+                    and (cause == "turn_cap" or previous == before)
+                    and event["plan"] is None and event["resources"] == [], "detached executor terminal")
+        else:
+            require(previous == before, "disconnected executor transition")
+        if status in ("terminal", "teacher_turn", "ai_batch"):
+            require(all(event[k] is None for k in ("index", "action", "error", "refused",
+                                                   "parent", "frame", "full_rank"))
+                    and event["prefix_len"] == event["order_offset"] == 0,
+                    "action attached to a non-choice boundary")
+        if status == "teacher_turn":
+            old, report = fields(event)["executor"]
+            # Env drains all AI and automatic transitions before returning
+            # a pending offer. The previous turn's report immediately precedes
+            # the next indexed decision, or follows the terminal observation.
+            require(source == "boundary" and same(event["seat"], seat) and pending is not None
+                    and pending == event["turn"] == report["turn"]
+                    and (prior["status"] == "terminal" or
+                         played[i+1]["index"] is not None and played[i+1]["turn"] > pending)
+                    and same(event["plan"], report["plans"]) and old is None
+                    and before == after and len(event["resources"]) == 1, "detached teacher report")
+            pending = None
+            reports += 1
+        elif status == "ai_batch":
+            # Audit::observe folds AI fallback EndTurn into the AI batch.
+            require(source == "ai_log" and event["seat"] != seat and event["plan"] is None
+                    and before["log"] != after["log"], "wrong AI issuer or missing batch")
+            orders = cursor = 0
+        elif status != "terminal":
+            require(same(event["seat"], seat) and event["order_offset"] == orders
+                    and isinstance(event["action"], dict) and isinstance(event["action"]["type"], str)
+                    and type(event["refused"]) is bool
+                    and (before == after if event["refused"] else before["log"] != after["log"]),
+                    "foreign or mistimed order in executor path")
+            if event["index"] is not None:
+                require(source in ("learner_attempt", "fallback")
+                        and pending in (None, event["turn"]), "choice crossed an unreported turn")
+                pending = event["turn"]
+                choices += 1
+                orders += 1
+            else:
+                require(source == "automatic"
+                        and event["plan"] is event["parent"] is event["frame"] is event["full_rank"] is None
+                        and event["prefix_len"] == 0
+                        and event["refused"] == (event["error"] is not None)
+                        and status == ("refused" if event["refused"] else "applied"), "invalid automatic order")
+                if settings is not None:
+                    cursor = _automatic(event, settings, row["ttm_detail"], cursor)
+        previous, prior = after, event
+    require(pending is None and choices == row["coverage"]["decisions"]
+            and reports == row["coverage"]["turns"], "incomplete executor path")
 
 
 # Audit::report adds every numeric Report field except turn to the arm counters,
@@ -16,20 +140,20 @@ COUNTS = set("""
     replan_decisions reversals forgotten_moves skipped_conditions expansions arrivals
     partial synthetic unchanged captures planning_ns replan_ns wall_ns
 """.split())
-CAPTURES = ("keep_city", "liberate_city", "raze_city")
+CAPTURES = screen_cadence.CAPTURE_CHOICES
 # Bindings::check can fail before submitting a request or after an applied order.
 CHECK = {"roster_changed", "unbound_unit", "missing_unit", "unit_changed", "unbound_city",
          "missing_city", "city_changed", "economy_or_relations_changed"}
 DECLINED = CHECK | {"cancelled", "advanced", "condition_false", "invalid_target", "wrong_unit_owner",
                     "wrong_city_owner", "unbound_target", "missing_target", "wrong_spy_owner",
-                    "prevented", "reversal", "mandatory", "unoffered"}
+                    "prevented", "reversal", "mandatory", "unoffered", "production_opened"}
 APPLIED = CHECK | {"exact", "no_effect", "partial", "sighting", "projection_changed", "end_failed",
                    "boundary_changed", "closing_player_changed", "ambiguous_buy", "ambiguous_city",
                    "unexpected_creation", "automatic_change"}
 EXPANDED = {"arrival", "partial", "sighting", "step_changed", "prevented", "reversal"}
 
 
-def _production(item):
+def production_label(item):
     """The payload label ignores the site and preserves the formation tier."""
     if "formation" in item:
         return f"formation:{item['unit']}:{item['formation']}"
@@ -68,7 +192,11 @@ def _choice(row, event, attempt, turn, decision, order, settings):
         require(isinstance(event["error"], str) and event["error"].strip()
                 and same(event["before"], event["after"]) and not event["units"]
                 and not event["captures"] and not event["queues"]
-                and data.keys() <= {"offered_prefix", "ambiguous_label"}, "invalid or mutable refusal")
+                and data.keys() <= {"offered_prefix", "ambiguous_label", "seat_clock"}, "invalid or mutable refusal")
+        stamp = screen_cadence.clock(event)
+        if stamp is not None:
+            require(screen_cadence.supports_clock(row["key"], row["executor"]), "unexpected refusal clock")
+            require(stamp["before"] == stamp["after"], "refusal changed seat clock")
     else:
         require(event["error"] is None, "applied choice with error")
     if "ambiguous_label" in data:
@@ -260,6 +388,37 @@ def _frames(r, requests, steps, failed, born, bindings, extra):
             "invalid unchanged-frame stop")
 
 
+def _production_refresh(entry, events, menus, pos, born, plans, settings):
+    """The declined end consumes no decision. The next index sees the same offer."""
+    plan = entry["plan"]
+    require(settings["mode"] == "V" and entry["action"] == {"type": "end_turn"}
+            and plan < plans <= 1 + settings["extra"] and pos < len(events)
+            and events[pos]["plan"] > plan, "invalid production refresh")
+    open_cities = set()
+    refused = []
+    for event in events[:pos]:
+        action = event["action"]
+        if event["refused"]:
+            refused.append(action)
+            continue
+        if event["plan"] != plan:
+            continue
+        captures, queues = fields(event, "captures"), fields(event, "queues")
+        for city in born["city"]:
+            key = str(city)
+            if (action["type"] == "found_city"
+                    and same(captures.get(key), (None, [event["seat"], None]))
+                    and same(queues.get(key), (None, []))):
+                open_cities.add(city)
+            elif (key in captures or key in queues or
+                  (action["type"] == "produce" and action["city"] == city)):
+                open_cities.discard(city)
+    menu = menus[pos]
+    require(entry["action"] in menu and entry["action"] not in refused
+            and any(a["type"] == "produce" and uint(a["city"]) and a["city"] in open_cities
+                    and a not in refused for a in menu), "missing open production choice")
+
+
 def _turn(r, events, menus, settings, coverage):
     mode = settings["mode"]
     legacy = mode == "L"
@@ -311,7 +470,7 @@ def _turn(r, events, menus, settings, coverage):
         steps[plan] += len(group)
         coverage["requested"][kind] += 1
         if kind == "produce":
-            coverage["produce"][_production(action["item"])] += 1
+            coverage["produce"][production_label(action["item"])] += 1
         if legacy:
             require(kind != "end_turn" or status in ("applied", "advanced"), "incorrect legacy end")
         else:
@@ -333,6 +492,8 @@ def _turn(r, events, menus, settings, coverage):
             counts["ambiguous"] += status in ("ambiguous_buy", "ambiguous_city")
             counts["skipped_conditions"] += status == "condition_false"
         _submission(d, group, legacy, born, bindings, counts, coverage)
+        if status == "production_opened":
+            _production_refresh(d, events, menus, pos, born, plans, settings)
         if status in ("unoffered", "mandatory"):
             require(pos < len(events) and action not in menus[pos], "declined an offered request")
             mandatory = not legacy and kind != "move_to" and any(a["type"] in CAPTURES for a in menus[pos])

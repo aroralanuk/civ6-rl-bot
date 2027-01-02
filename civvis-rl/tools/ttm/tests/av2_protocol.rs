@@ -347,7 +347,12 @@ fn split_cli_only_needs_the_split_and_writes_nothing() {
         assert!(!check(cmd, workers).status.success());
     }
     // A check cannot run a worker, write shards or use a split by itself.
-    assert!(!check("check-causes", "1").status.success());
+    for workers in ["1", "2", "3", "4"] {
+        let result = check("check-causes", workers);
+        assert!(!result.status.success());
+        assert!(!String::from_utf8_lossy(&result.stderr).contains("single coordinator"));
+        assert!(result.stdout.is_empty());
+    }
     for (command, formats) in [
         ("check-split", &["--format", "json"][..]),
         ("init", &["--format", "json"]),
@@ -365,7 +370,7 @@ fn split_cli_only_needs_the_split_and_writes_nothing() {
         assert!(String::from_utf8_lossy(&result.stderr).contains("unknown or repeated option"));
     }
     for rejected in [
-        check("check-causes", "2"),
+        check("check-causes", "5"),
         Command::new(env!("CARGO_BIN_EXE_v2lab"))
             .args(["check-causes", "--root"])
             .arg(&root)

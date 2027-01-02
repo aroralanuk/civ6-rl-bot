@@ -235,6 +235,44 @@ impl std::fmt::Display for ReplayFailure {
 
 impl std::error::Error for ReplayFailure {}
 
+/// Audit only. Keep absolute CIVVIS seats (major 0, major 1, Free Cities)
+/// even when the teacher is seat 1. A batch can eliminate or revive a major.
+#[derive(Debug, serde::Serialize)]
+pub(super) struct SeatClock {
+    pub(super) turn: u32,
+    pub(super) seat: usize,
+    pub(super) alive: [bool; 3],
+    pub(super) finished: bool,
+}
+
+impl SeatClock {
+    // Capture on the public rehearsal world too. Serialization is selected by
+    // the comparison design, so earlier studies on the same map stay intact.
+    pub(super) fn supported(key: &CaseKey) -> bool {
+        key.study == Study::Screen1
+            || (key.study == Study::Engineering
+                && key.seed == 100_123
+                && key.fog_honest
+                && key.max_turns == 3
+                && matches!(
+                    (key.opp, key.replicate),
+                    (SeatKind::Basic, 0) | (SeatKind::Random, 0 | 1)
+                )
+                && key.validate().is_ok())
+    }
+
+    pub(super) fn capture(key: &CaseKey, before: &Game, after: &Game) -> Option<[Self; 2]> {
+        Self::supported(key).then(|| {
+            [before, after].map(|game| Self {
+                turn: game.turn,
+                seat: game.current,
+                alive: [0, 1, 2].map(|seat| game.players[seat].alive),
+                finished: game.is_finished(),
+            })
+        })
+    }
+}
+
 /// Log slices are [before.log_len, after_ai.log_len). A fallback, if any,
 /// is outside that slice and inside the judge's single batch. No claim
 /// about private attempts is possible, including on an empty slice.
@@ -245,6 +283,8 @@ pub struct Turn {
     pub before: Fingerprint,
     pub after_ai: Fingerprint,
     pub after: Fingerprint,
+    /// Bracket the whole batch, including fallback, before any turn-cap finalizer.
+    pub(super) seat_clock: Option<[SeatClock; 2]>,
     pub fallback: bool,
     /// Only for U teacher turns. Index by TurnState::orders. The length is
     /// the end sentinel, even for a terminal action without an EndTurn.
@@ -747,6 +787,7 @@ pub(super) fn simulate(case: &CaseKey, cfg: &EnvConfig, replay: bool) -> Result<
                 before: pre,
                 after_ai,
                 after,
+                seat_clock: SeatClock::capture(case, &before, &game),
                 fallback,
                 orders,
                 proposal,
@@ -775,7 +816,44 @@ pub fn native(case: &CaseKey) -> Result<Episode> {
 }
 
 pub(super) fn env_episode(case: &CaseKey, cfg: EnvConfig) -> Result<Episode> {
+    gated_env_episode(case, cfg, |_| Ok(()))
+}
+
+pub(super) fn gated_env_episode(
+    case: &CaseKey,
+    cfg: EnvConfig,
+    gate: impl FnOnce(&CaseKey) -> Result<()>,
+) -> Result<Episode> {
     validate_config(case, &cfg)?;
+    traced_episode(case, cfg, |key| {
+        gate(key)?;
+        start(key, "N");
+        Ok(())
+    })
+}
+
+// Only the independent control producer can supply this single-use gate.
+// In particular, a valid Screen1 CaseKey alone cannot opt into a reset.
+pub(super) fn control_episode(
+    case: &CaseKey,
+    start: super::interventions::controls::Start<'_>,
+) -> Result<Episode> {
+    let cfg = match case.study {
+        Study::Screen1 if case.fog_honest => {
+            case.validate()?;
+            teacher_config(case)
+        }
+        Study::Engineering => config(case)?,
+        _ => return Err("invalid standalone control study or mode".into()),
+    };
+    traced_episode(case, cfg, |key| start.mark(key))
+}
+
+fn traced_episode(
+    case: &CaseKey,
+    cfg: EnvConfig,
+    before_reset: impl FnOnce(&CaseKey) -> Result<()>,
+) -> Result<Episode> {
     let started = Instant::now();
     // Mirror Task 16's explicit teacher check even when called standalone.
     // This probe cannot inspect Env's private controller. Label it separately.
@@ -788,7 +866,7 @@ pub(super) fn env_episode(case: &CaseKey, cfg: EnvConfig) -> Result<Episode> {
     let profile = domination_profile(Default::default(), Default::default());
     let mut env = Env::try_new(cfg, profile)?;
     env.set_trace(true);
-    start(case, "N");
+    before_reset(case)?;
     let status = env.try_reset(case.seed)?;
     let mut events = env.drain_trace().into_iter().peekable();
     if !status.terminated || status.truncated || status.seat.is_some() || status.refused {
@@ -845,6 +923,7 @@ pub(super) fn env_episode(case: &CaseKey, cfg: EnvConfig) -> Result<Episode> {
                         before: pre,
                         after_ai,
                         after,
+                        seat_clock: SeatClock::capture(case, &before, &game),
                         fallback,
                         orders: vec![],
                         proposal: None,

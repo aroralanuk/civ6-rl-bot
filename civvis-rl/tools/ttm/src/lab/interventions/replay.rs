@@ -314,7 +314,18 @@ impl Continuation {
     }
 
     fn next(self, game: &Game, turn: &TurnState) -> Selection {
-        if !active(game, turn) {
+        if (game.current, game.turn) != (turn.seat, turn.turn) {
+            return Selection::Stop("advanced");
+        }
+        // A winning capture can be the final step. Let choose verify the
+        // arrival, but never enumerate or submit a step on a finished board.
+        if game.is_finished()
+            && !(self.previous.is_some()
+                && game
+                    .units
+                    .get(&self.unit)
+                    .is_some_and(|u| u.pos == self.target))
+        {
             return Selection::Stop("advanced");
         }
         let actor = game

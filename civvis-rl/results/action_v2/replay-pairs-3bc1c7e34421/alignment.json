@@ -1,0 +1,335 @@
+{
+  "boundaries": [
+    {
+      "first_difference": {
+        "U": {
+          "game": null,
+          "log": 1
+        },
+        "U-no-endpoints": {
+          "game": null,
+          "log": null
+        },
+        "U-without-Q": {
+          "game": 3,
+          "log": 1
+        }
+      },
+      "seat": 0,
+      "variant": "M"
+    },
+    {
+      "first_difference": {
+        "U": {
+          "game": null,
+          "log": 1
+        },
+        "U-no-endpoints": {
+          "game": null,
+          "log": null
+        },
+        "U-without-Q": {
+          "game": 3,
+          "log": 1
+        }
+      },
+      "seat": 0,
+      "variant": "F"
+    },
+    {
+      "first_difference": {
+        "U": {
+          "game": 1,
+          "log": 1
+        },
+        "U-no-endpoints": {
+          "game": 1,
+          "log": 1
+        },
+        "U-without-Q": {
+          "game": 1,
+          "log": 1
+        }
+      },
+      "seat": 0,
+      "variant": "F-V-2-checkpoint"
+    },
+    {
+      "first_difference": {
+        "U": {
+          "game": 1,
+          "log": 1
+        },
+        "U-no-endpoints": {
+          "game": 1,
+          "log": 1
+        },
+        "U-without-Q": {
+          "game": 1,
+          "log": 1
+        }
+      },
+      "seat": 0,
+      "variant": "F-V-0-checkpoint"
+    },
+    {
+      "first_difference": {
+        "U": {
+          "game": 1,
+          "log": 1
+        },
+        "U-no-endpoints": {
+          "game": 1,
+          "log": 1
+        },
+        "U-without-Q": {
+          "game": 1,
+          "log": 1
+        }
+      },
+      "seat": 0,
+      "variant": "F-R-2-checkpoint"
+    },
+    {
+      "first_difference": {
+        "U": {
+          "game": 1,
+          "log": 1
+        },
+        "U-no-endpoints": {
+          "game": 1,
+          "log": 1
+        },
+        "U-without-Q": {
+          "game": 1,
+          "log": 1
+        }
+      },
+      "seat": 0,
+      "variant": "F-R-0-checkpoint"
+    },
+    {
+      "first_difference": {
+        "U": {
+          "game": null,
+          "log": 2
+        },
+        "U-no-endpoints": {
+          "game": null,
+          "log": null
+        },
+        "U-without-Q": {
+          "game": 2,
+          "log": 2
+        }
+      },
+      "seat": 1,
+      "variant": "M"
+    },
+    {
+      "first_difference": {
+        "U": {
+          "game": null,
+          "log": 2
+        },
+        "U-no-endpoints": {
+          "game": null,
+          "log": null
+        },
+        "U-without-Q": {
+          "game": 2,
+          "log": 2
+        }
+      },
+      "seat": 1,
+      "variant": "F"
+    },
+    {
+      "first_difference": {
+        "U": {
+          "game": 2,
+          "log": 2
+        },
+        "U-no-endpoints": {
+          "game": 2,
+          "log": 2
+        },
+        "U-without-Q": {
+          "game": 4,
+          "log": 2
+        }
+      },
+      "seat": 1,
+      "variant": "F-V-2-checkpoint"
+    },
+    {
+      "first_difference": {
+        "U": {
+          "game": 2,
+          "log": 2
+        },
+        "U-no-endpoints": {
+          "game": 2,
+          "log": 2
+        },
+        "U-without-Q": {
+          "game": 2,
+          "log": 2
+        }
+      },
+      "seat": 1,
+      "variant": "F-V-0-checkpoint"
+    },
+    {
+      "first_difference": {
+        "U": {
+          "game": 6,
+          "log": 2
+        },
+        "U-no-endpoints": {
+          "game": 6,
+          "log": 6
+        },
+        "U-without-Q": {
+          "game": 2,
+          "log": 2
+        }
+      },
+      "seat": 1,
+      "variant": "F-R-2-checkpoint"
+    },
+    {
+      "first_difference": {
+        "U": {
+          "game": 2,
+          "log": 2
+        },
+        "U-no-endpoints": {
+          "game": 2,
+          "log": 2
+        },
+        "U-without-Q": {
+          "game": 2,
+          "log": 2
+        }
+      },
+      "seat": 1,
+      "variant": "F-R-0-checkpoint"
+    }
+  ],
+  "native_matches": 36,
+  "opponent": "Basic",
+  "peer_comparison": [
+    {
+      "decisions": 13,
+      "relation": "matched_choices",
+      "seat": 0
+    },
+    {
+      "R": {
+        "action": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "proposal": [
+          {
+            "type": "found_city",
+            "unit": 3
+          },
+          {
+            "to": [
+              3,
+              10
+            ],
+            "type": "move",
+            "unit": 4
+          },
+          {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          {
+            "type": "end_turn"
+          }
+        ]
+      },
+      "V": {
+        "action": {
+          "type": "end_turn"
+        },
+        "proposal": [
+          {
+            "type": "found_city",
+            "unit": 3
+          },
+          {
+            "to": [
+              3,
+              10
+            ],
+            "type": "move",
+            "unit": 4
+          },
+          {
+            "type": "end_turn"
+          }
+        ]
+      },
+      "before": {
+        "game": "fnv1a64:c961f45f51319e63",
+        "log": "fnv1a64:ddf8cec19a311c44",
+        "visible": "47504610eb7f2914fd994d7adb7216c34d893dd2681fc8ae910efe0eac738bd0"
+      },
+      "decision": 5,
+      "matched_prefix": 5,
+      "menu": [
+        {
+          "type": "end_turn"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "builder"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "slinger"
+          },
+          "type": "produce"
+        },
+        {
+          "city": 5,
+          "item": {
+            "unit": "warrior"
+          },
+          "type": "produce"
+        }
+      ],
+      "plan": 2,
+      "seat": 1,
+      "turn": 1
+    }
+  ],
+  "promotion": "HOLD",
+  "schema": "task29.paired-engineering-joins/1",
+  "scope": "engineering",
+  "seat_ends_per_game": 6,
+  "seed": 100123,
+  "terminal_records_per_game": 1
+}

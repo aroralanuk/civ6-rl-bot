@@ -6,6 +6,8 @@ import pytest
 
 from scripts.av2 import continuations as ct
 from scripts.av2 import interventions as iv
+from scripts.av2 import screen_receipts
+from test_av2_screen_receipts import _case
 
 
 VARIANT = "M-R-2-fresh"
@@ -368,6 +370,127 @@ def test_unreceipted_descriptive_inputs_cannot_promote_to_a_verified_comparison(
         ct.verified_compare(VARIANT, cases())
 
 
+def screen_cases(variant=VARIANT, *, reset=True):
+    group = {}
+    for name in (variant, *ct.controls(variant).values()):
+        pair = _case(name, 1, reset=reset)
+        screen_receipts.verify(*pair)
+        group[name] = dict(row=pair[-2], events=pair[-1])
+    return group
+
+
+@pytest.mark.parametrize("variant", [VARIANT, "F-V-1-checkpoint", "F-R-0-fresh"])
+def test_opening_finish_compares_all_outcomes_without_teacher_choices(variant):
+    group = screen_cases(variant)
+    original = deepcopy(group)
+    result = ct.verified_compare(variant, group)
+    assert group == original and result == ct.compare(variant, group)
+    refs = ct.controls(variant)
+    assert result["schema"] == "task29.continuations/1" and result["promotion"] == "HOLD"
+    assert result["controls"] == refs and result["comparisons"].keys() == refs.keys()
+    assert result["records"] == [] and result["extra_plans"] == result["recovered"] == 0
+    assert result["outcomes"].keys() == {"selected", "native", *refs}
+    native = result["outcomes"]["native"]
+    assert native["turns"] == 1 and native["terminal"] == group[variant]["events"][-1]["after"]
+    assert all(outcome == native for outcome in result["outcomes"].values())
+    matches = dict(same_summary=True, same_economy=True, same_terminal=True, same_outcome=True)
+    assert ("legacy_vs_zero" in result) == ("zero" in refs)
+    if "zero" in refs:
+        assert result["legacy_vs_zero"] == matches
+    for pair in result["comparisons"].values():
+        assert pair == dict(matches, first_split=dict(relation="matched_choices", decisions=0),
+                            matched_choices=0, aligned_choices=0, proposal_matches=0, proposal_differences=[])
+
+
+@pytest.mark.parametrize("name", [VARIANT, "M", ZERO, PEER])
+def test_played_turn_still_needs_its_report(name):
+    group = screen_cases(reset=False)
+    result = ct.verified_compare(VARIANT, group)
+    assert all(pair["matched_choices"] == 1 for pair in result["comparisons"].values())
+    assert group[name]["events"].pop()["status"] == "teacher_turn"
+    with pytest.raises(ValueError):
+        ct.verified_compare(VARIANT, group)
+    group[name]["row"]["coverage"]["turns"] = 0
+    with pytest.raises(ValueError):
+        ct.verified_compare(VARIANT, group)
+
+
+def test_played_trial_can_diverge_only_after_the_opening_opponent():
+    group = screen_cases(reset=False)
+    row, events = group[PEER]["row"], group[PEER]["events"]
+    opponent, step, end, report = events[-4:]
+    step["after"] = dict(step["after"], game="fnv1a64:" + "c"*16)
+    end["before"] = end["after"] = report["before"] = report["after"] = step["after"]
+    row["ttm"]["score"] = [8, 3]
+    for snap in row["ttm_detail"]["snapshots"]:
+        snap["score"] = [8, 3]
+    pair = ct.verified_compare(VARIANT, group)["comparisons"]["peer"]
+    assert not pair["same_outcome"] and not pair["same_terminal"]
+    assert pair["first_split"]["relation"] == "different_result"
+    opponent["after"] = step["before"] = dict(step["before"], visible="d"*64)
+    with pytest.raises(ValueError):
+        ct.verified_compare(VARIANT, group)
+
+
+@pytest.mark.parametrize("fault", ["terminal", "summary", "economy", "provenance", "counter", "coverage", "caps"])
+def test_opening_finish_must_have_the_native_outcome_and_empty_receipts(fault):
+    group = screen_cases()
+    row, events = group[ZERO]["row"], group[ZERO]["events"]
+    detail = row["ttm_detail"]
+    if fault == "terminal":
+        events[-1]["before"] = events[-1]["after"] = stamp(9)
+    elif fault == "summary":
+        row["ttm"]["score"] = [8, 3]
+        for snap in detail["snapshots"]:
+            snap["score"] = [8, 3]
+    elif fault == "economy":
+        for state in [detail, *detail["snapshots"]]:
+            state["growth"] = [0, 1]
+    elif fault == "provenance":
+        detail["military_provenance"] += " "
+    elif fault == "counter":
+        detail["counters"]["plans"] = 0
+    elif fault == "caps":
+        detail["caps"] = 1
+    else:
+        row["coverage"]["covered"] = {"end_turn": 1}
+    with pytest.raises(ValueError):
+        ct.verified_compare(VARIANT, group)
+
+
+@pytest.mark.parametrize("fault", ["interleave", "native_issuer", "trial_issuer", "opening", "path"])
+def test_opening_finish_preserves_the_ordered_native_and_opponent_proof(fault):
+    group = screen_cases()
+    for name, item in group.items():
+        events = item["events"]
+        native, control, opponent, trial = events
+        if fault == "interleave":
+            events[1], events[2] = events[2], events[1]
+        elif fault == "native_issuer":
+            native["seat"] = 1
+        elif fault == "trial_issuer":
+            opponent["seat"] = 1
+        elif fault == "opening":
+            opponent["after"] = trial["before"] = trial["after"] = stamp(9)
+        elif fault == "path" and name == PEER:
+            native["after"] = control["before"] = control["after"] = stamp(9)
+            opponent["after"] = trial["before"] = trial["after"] = stamp(9)
+    with pytest.raises(ValueError):
+        ct.verified_compare(VARIANT, group)
+
+
+@pytest.mark.parametrize("reset", [True, False])
+def test_only_one_arm_ending_after_the_opening_opponent_is_invalid(reset):
+    group = screen_cases(reset=reset)
+    for name, item in group.items():
+        _, _, _, row, events = _case(name, 1, reset=not reset)
+        item["row"].update(native=row["native"], native_detail=row["native_detail"])
+        item["events"] = [e for e in events if e["arm"] == "N"] + [
+            e for e in item["events"] if e["arm"] != "N"]
+    with pytest.raises(ValueError):
+        ct.verified_compare(VARIANT, group)
+
+
 def test_menu_trials_are_engineering_only_and_cannot_replace_the_screen():
     from scripts.av2 import menu_trials as trials
 
@@ -410,3 +533,62 @@ def test_menu_trials_need_each_constructor_and_case_in_order():
     for variant in (lines[1:], lines[:-1], lines+lines, lines[:31]+lines[32:]):
         with pytest.raises(ValueError):
             trials.parse("\n".join(variant))
+
+
+def _automatic_only(case):
+    # Seat 1 gets only a forced end as Env drains the reset. The opponent's
+    # opening was nonterminal, so N's second (teacher) batch still exists.
+    row, events = case["row"], case["events"]
+    report = events.pop()
+    assert report["status"] == "teacher_turn"
+    attempt, terminal = events[-2:]
+    attempt.update(source="automatic", index=None, prefix_len=0, full_rank=None,
+                   plan=None, frame=None, parent=None, resources=attempt["resources"][-1:])
+    terminal["decision"] = 0
+    row["coverage"].update(decisions=0, turns=0, covered={}, requested={})
+    row["ttm_detail"].update(branching=[], counters={})
+
+
+@pytest.mark.parametrize("all_automatic", [True, False])
+def test_automatic_only_turns_are_distinct_from_an_opening_opponent_finish(all_automatic):
+    group = screen_cases(reset=False)
+    for name, case in group.items():
+        if name == VARIANT or all_automatic:
+            _automatic_only(case)
+            run, spec, key, _, _ = _case(name, 1)
+            receipt = screen_receipts.verify(run, spec, key, case["row"], case["events"])
+            assert receipt["teacher_turns"] == receipt["decisions"] == 0
+    report = ct.verified_compare(VARIANT, group)
+    assert report["extra_plans"] == report["recovered"] == 0
+    for peer in report["comparisons"].values():
+        assert peer["matched_choices"] == 0
+        assert peer["first_split"]["relation"] == ("matched_choices" if all_automatic else "unmatched")
+
+
+def test_verified_comparison_rejects_a_shared_impossible_opening_batch():
+    group = screen_cases(reset=False)
+    for item in group.values():
+        item["events"][0]["seat"] = item["events"][3]["seat"] = 2
+    with pytest.raises(ValueError):
+        ct.verified_compare(VARIANT, group)
+
+
+def test_refused_unindexed_action_cannot_fabricate_a_control_divergence():
+    name = "F-V-1-checkpoint"
+    group = screen_cases(name, reset=False)
+    item = group[name]
+    run, spec, key, _, _ = _case(name, 1)
+    events = item["events"]
+    step = events[4]
+    fake = dict(step, source="automatic", action=dict(type="fortify", unit=3),
+                status="refused", after=step["before"], refused=True, error="not offered",
+                index=None, prefix_len=0, full_rank=None, plan=None, frame=None, parent=None, resources=[])
+    for event in events[4:]:
+        event["sequence"] += 1
+    mark = step["resources"][-1]["before"]
+    fake["resources"].append(dict(field="seat_clock", before=mark, after=mark))
+    events.insert(4, fake)
+    with pytest.raises(ValueError, match="automatic"):
+        screen_receipts.verify(run, spec, key, item["row"], events)
+    with pytest.raises(ValueError, match="automatic"):
+        ct.verified_compare(name, group)

@@ -1,0 +1,213 @@
+{
+  "binary": "8d024f49fcad224797ca9a8edadfcef2a4d6581582e770d6b36086117bc884c4",
+  "cases": [
+    {
+      "fog": true,
+      "misses": {
+        "unit_missing": 2
+      },
+      "observations": {
+        "advanced": 0,
+        "covered": 4151,
+        "decisions": 4153,
+        "events": 1994,
+        "exact": 4,
+        "melee": 8,
+        "missed_melee": 2,
+        "missing": 2,
+        "partial": 5,
+        "refusal": 0,
+        "requested": 15203,
+        "strike": 11
+      },
+      "seat": 1,
+      "seed": 100123,
+      "sha256": "1ab0abf4b2ef256ad0f58df41f619de0730bcc16eabb02a189884c6c515e0a7f"
+    },
+    {
+      "fog": true,
+      "misses": {
+        "no_moves": 1,
+        "other": 1,
+        "unit_missing": 3
+      },
+      "observations": {
+        "advanced": 0,
+        "covered": 2997,
+        "decisions": 3006,
+        "events": 2669,
+        "exact": 5,
+        "melee": 26,
+        "missed_melee": 5,
+        "missing": 3,
+        "partial": 18,
+        "refusal": 0,
+        "requested": 16513,
+        "strike": 29
+      },
+      "seat": 0,
+      "seed": 100123,
+      "sha256": "210e030d6a039e5e8425f1d48b0beb63511d0c12092e3f6572979b9910e7c09c"
+    },
+    {
+      "fog": false,
+      "misses": {
+        "other": 1,
+        "unit_missing": 8
+      },
+      "observations": {
+        "advanced": 0,
+        "covered": 3651,
+        "decisions": 3662,
+        "events": 632,
+        "exact": 0,
+        "melee": 12,
+        "missed_melee": 9,
+        "missing": 18,
+        "partial": 5,
+        "refusal": 0,
+        "requested": 9663,
+        "strike": 25
+      },
+      "seat": 1,
+      "seed": 100123,
+      "sha256": "0ed41d7bff049d979e1d013c56be6250beaae81de98feab7647b285b032b48d4"
+    },
+    {
+      "fog": false,
+      "misses": {
+        "unit_missing": 14
+      },
+      "observations": {
+        "advanced": 0,
+        "covered": 3203,
+        "decisions": 3206,
+        "events": 968,
+        "exact": 0,
+        "melee": 14,
+        "missed_melee": 14,
+        "missing": 14,
+        "partial": 3,
+        "refusal": 0,
+        "requested": 11258,
+        "strike": 17
+      },
+      "seat": 0,
+      "seed": 100123,
+      "sha256": "623dbd5f6bb9daedea789965d5fccf620946559964cd75897f435634436ac514"
+    },
+    {
+      "fog": true,
+      "misses": {
+        "unit_missing": 23
+      },
+      "observations": {
+        "advanced": 0,
+        "covered": 3931,
+        "decisions": 3941,
+        "events": 1572,
+        "exact": 18,
+        "melee": 55,
+        "missed_melee": 23,
+        "missing": 29,
+        "partial": 17,
+        "refusal": 0,
+        "requested": 12586,
+        "strike": 67
+      },
+      "seat": 1,
+      "seed": 100139,
+      "sha256": "1b03e8b7d00024eaf1a496a382698844b82fbd8bc58b1f106be214a74ca118fe"
+    },
+    {
+      "fog": true,
+      "misses": {
+        "unit_missing": 1
+      },
+      "observations": {
+        "advanced": 0,
+        "covered": 4746,
+        "decisions": 4753,
+        "events": 2137,
+        "exact": 0,
+        "melee": 1,
+        "missed_melee": 1,
+        "missing": 2,
+        "partial": 1,
+        "refusal": 0,
+        "requested": 16691,
+        "strike": 3
+      },
+      "seat": 0,
+      "seed": 100139,
+      "sha256": "0e727a88097068b852a3a59c998cef1079f02de0029f4aebbf157eca470e3b5e"
+    },
+    {
+      "fog": false,
+      "misses": {},
+      "observations": {
+        "advanced": 0,
+        "covered": 3163,
+        "decisions": 3164,
+        "events": 918,
+        "exact": 0,
+        "melee": 3,
+        "missed_melee": 0,
+        "missing": 0,
+        "partial": 6,
+        "refusal": 0,
+        "requested": 9745,
+        "strike": 7
+      },
+      "seat": 1,
+      "seed": 100139,
+      "sha256": "bcd2bc88d2c633e2560722c478da8a20e61f8420e1ae50d417ba358f603ba2a5"
+    },
+    {
+      "fog": false,
+      "misses": {},
+      "observations": {
+        "advanced": 0,
+        "covered": 5386,
+        "decisions": 5390,
+        "events": 1480,
+        "exact": 0,
+        "melee": 1,
+        "missed_melee": 0,
+        "missing": 0,
+        "partial": 3,
+        "refusal": 0,
+        "requested": 13343,
+        "strike": 3
+      },
+      "seat": 0,
+      "seed": 100139,
+      "sha256": "8c5b25e3329f3ed3c522d856e192df5446b8766fe004992917db2fbbf5095c0e"
+    }
+  ],
+  "ledger": "01d6610bd51e62e65e55bcf8e5bc8135e0b369aab89c77b41f44100d939a957c",
+  "melee_misses": {
+    "no_moves": 1,
+    "other": 2,
+    "unit_missing": 51
+  },
+  "qualification": "HOLD",
+  "reader": "b2920fc0ad46dfb927eeb86eddbd24abc0990c9e",
+  "revision": "67344d2f80d3fdd346dafb55165168c54e2dc0a2",
+  "scope": "engineering",
+  "starts": 24,
+  "totals": {
+    "advanced": 0,
+    "covered": 31228,
+    "decisions": 31275,
+    "events": 12370,
+    "exact": 27,
+    "melee": 120,
+    "missed_melee": 54,
+    "missing": 68,
+    "partial": 58,
+    "refusal": 0,
+    "requested": 105002,
+    "strike": 162
+  }
+}

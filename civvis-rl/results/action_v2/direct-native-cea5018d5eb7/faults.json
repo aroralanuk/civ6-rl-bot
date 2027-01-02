@@ -1,0 +1,12 @@
+{
+  "accepted": 36,
+  "tamper_rejections": {
+    "cities": 4,
+    "game": 32,
+    "log": 32,
+    "power": 4,
+    "score": 4,
+    "swapped_finalizer": 4,
+    "visible": 32
+  }
+}

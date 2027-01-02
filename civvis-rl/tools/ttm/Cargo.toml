@@ -30,3 +30,11 @@ sha2 = { version = "0.10.9", optional = true }
 [[example]]
 name = "av2_boundary"
 required-features = ["v2-lab"]
+
+[[example]]
+name = "av2_opening_probe"
+required-features = ["v2-lab"]
+
+[[example]]
+name = "av2_causes_probe"
+required-features = ["v2-lab"]

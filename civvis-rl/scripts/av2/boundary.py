@@ -65,6 +65,31 @@ def subsequent_split(row, events):
                 mechanism=reason, gap=gap["sequence"], split=split["sequence"])
 
 
+def archived_batch(pair, event):
+    """Recover the successful teacher slice from the pinned Task 26 witnesses."""
+    # d9e6289 Replay::attempt calls complete_batch *before* resetting offset or
+    # incrementing coverage.decisions. Offset counts attempts within the
+    # turn. Decision counts learner attempts across turns. Both include
+    # refusals, so check the refusal history through this boundary first.
+    native, coverage = pair["native_detail"], pair["coverage"]
+    counters = pair["ttm_detail"]["counters"]
+    refusals = coverage["refusals"]
+    offset, decision = event["order_offset"], event["decision"]
+    end = causes.fields(event)["state"][0]["log_len"]
+    require(causes.uint(offset) and causes.uint(decision) and causes.uint(end)
+            and causes.uint(coverage["decisions"]) and offset <= decision < coverage["decisions"]
+            and decision < end and same(counters.get("dead_seat_ends", 0), 0)
+            and isinstance(refusals, list) and same(counters.get("refusal", 0), len(refusals))
+            and all(causes.uint(turn) and turn > event["turn"] for turn, _ in refusals),
+            "unsupported teacher decision or order offset")
+    # N counts post-AI fallback ends across the entire episode. Only zero
+    # identifies the fallback status of this particular batch unambiguously.
+    require(native["id"] == "N" and same(native["counters"].get("ai_fallbacks"), 0),
+            "unsupported native fallback evidence")
+    orders = offset + 1
+    return dict(start=end - orders, orders=orders, decision=decision, fallback=False)
+
+
 def targets(first):
     """Deduplicate only identical pre-log-break endpoints, retaining all arm joins."""
     require(sha(first) == EVENTS, "expected archived Task 26 first.jsonl")
@@ -84,7 +109,7 @@ def targets(first):
                     and left["log_len"] == right["log_len"] and left["log"] == right["log"]
                     and left["fog_memory"] != right["fog_memory"], "unsupported batch")
             row = dict(key=key, turn=e["turn"], native=left, scalar=right,
-                       terminal=causes.fields(events[-1])["state"][0])
+                       terminal=causes.fields(events[-1])["state"][0], **archived_batch(pair, e))
             prior = joined.setdefault((seed, seat), dict(**row, arms=[], later={}))
             require(arm not in prior["arms"] and same(prior, dict(**row, arms=prior["arms"], later=prior["later"])),
                     "conflicting archive witnesses")
@@ -107,11 +132,28 @@ def log_after(previous, orders):
     return f"fnv1a64:{value:016x}"
 
 
+def gameplay_paths(paths):
+    """Check the probe's escaped field paths against C14's gameplay projection."""
+    if not isinstance(paths, list):
+        return False
+    for path in paths:
+        if not isinstance(path, str) or not re.fullmatch(r"(?:/(?:[^/~\s]|~[01])+)+", path):
+            return False
+        parts = path.split("/")[1:]
+        if parts[0] == "players" and (len(parts) < 3 or parts[1] not in {"0", "1", "2"}):
+            return False
+        if "fog_memory" in parts or MEMORY.intersection(parts):
+            return False
+    return len(paths) == len(set(paths))
+
+
 def compare(target, out):
     """Only the paired flush intervention can earn a mechanism label.
 
-    The local clones have the native AI's old notes. Check their material
-    fingerprints. Check all fields, including notes, on the rolling path.
+    Both local clones replay successful logged orders from the native
+    snapshot with its old notes. Compare material fingerprints there. The
+    rolling path has no deferred arm. Check its immediate endpoint including
+    notes, without inferring any private attempts or a rolling intervention.
     """
     before, prefix = out["before"], out["prefix"]
     expected, scalar = target["native"], target["scalar"]
@@ -128,6 +170,8 @@ def compare(target, out):
             and causes.stable(out["deferred"], expected)
             and out["native_only"] == [] and out["native_only_memory"] == []
             and isinstance(actions, list) and actions and type(fallback) is bool
+            and fallback is target["fallback"] and same(len(actions), target["orders"])
+            and same(before["log_len"], target["start"])
             and causes.digest(actions) == out["action_sha256"]
             and all(isinstance(a, list) and len(a) == 2 and same(a[0], seat)
                     and isinstance(a[1], dict) and isinstance(a[1].get("type"), str) for a in actions)
@@ -138,7 +182,7 @@ def compare(target, out):
             and all(set(f) == {"seat", "field"} and causes.uint(f["seat"]) and f["seat"] < 3
                     and f["field"] in MEMORY for f in fields)
             and len(fields) == len({(f["seat"], f["field"]) for f in fields})
-            and isinstance(paths, list) and all(isinstance(p, str) and p.startswith("/") for p in paths)
+            and gameplay_paths(paths)
             and bool(paths) == (expected["game"] != scalar["game"])):
         return "unexplained"
     return "deferred_visibility_and_gameplay" if paths else "deferred_visibility"
@@ -192,12 +236,18 @@ def check_stamp(stamp, source, binary):
             "expected the clean lab release with the Task 26 rules and unchanged simulator")
 
 
-def verify(root, rows):
+def _report(root, rows, *, archived_build=None):
     """Read back the full schedule, source, markers and actuals before reporting."""
     baseline.campaign(root)
     require(sha(root / "split.json") == SPLIT and same(read(root / "batches.json"), batches(rows))
             and causes.digest(batches(rows)) == SCHEDULE, "changed campaign")
-    build = read(root / "build.json")
+    build_bytes = (root / "build.json").read_bytes()
+    build_hash = baseline.digest(build_bytes)
+    if archived_build is not None:
+        # The reviewed build digest binds the 44fb274 source, both lockfiles,
+        # release stamp, binary and cargo log independently of their agreement.
+        require(build_hash == archived_build, "unreviewed visibility build")
+    build = decode(build_bytes)
     baseline.check_source(build["source"], build["commit"])
     check_stamp(build["stamp"], build["source"], build["binary"])
     require(build["argv"] == BUILD and re.fullmatch("[0-9a-f]{40}", build["commit"])
@@ -222,13 +272,24 @@ def verify(root, rows):
                             orders=len(out["actions"]), fallback=out["fallback"], memory=out["memory"],
                             gameplay=out["gameplay"], native_only=out["native_only"],
                             proof=sha(folder / "proof.json")))
-    return dict(schema="av2.boundary/1", events=EVENTS, pairs=PAIRS, build=sha(root / "build.json"),
+    return dict(schema="av2.boundary/1", events=EVENTS, pairs=PAIRS, build=build_hash,
                 ledger=sha(root / "ledger.jsonl"), starts=len(rows), confirmation="HOLD",
                 batches=Counter(r["reason"] for r in results),
                 comparisons=Counter(r["reason"] for r in results for _ in r["arms"]), results=results)
 
 
-def link_proof(entry, result, arm):
+def verify(root, rows):
+    """A closed archive must reproduce the reviewed receipt, including build.json."""
+    path = root / "report.json"
+    data = path.read_bytes()
+    require(baseline.digest(data) == REPORT, "missing or changed visibility report")
+    frozen = decode(data)
+    report = _report(root, rows, archived_build=frozen["build"])
+    require(same(report, frozen) and sha(path) == REPORT, "inconsistent visibility evidence")
+    return report
+
+
+def link_proof(entry, result, arm, *, decision):
     """Only attach a verified batch to its observed break and separate later omission."""
     require(arm in {"E+-exact", "E+-expanded", "F+-exact", "F+-expanded"}
             and arm in result["arms"] and arm in result["later"], "wrong visibility arm")
@@ -237,7 +298,11 @@ def link_proof(entry, result, arm):
     reason = "deferred_visibility_and_gameplay" if result["gameplay"] else "deferred_visibility"
     require(entry["blocking"] is True and entry["mechanism"] == "unknown_boundary"
             and entry["log_equal"] is False and result["reason"] == reason
+            and gameplay_paths(result["gameplay"])
             and first and first["status"] == "first_board_difference"
+            and causes.uint(first["order_offset"]) and causes.uint(decision)
+            and same(first["decision"], decision) and first["order_offset"] <= decision < later["prefix"]
+            and same(first["order_offset"] + 1, result["orders"]) and result["fallback"] is False
             and split and split["status"] == "first_log_difference"
             and first["arm"] == split["arm"] == arm
             and first["seat"] == split["seat"] == result["seat"]
@@ -265,16 +330,18 @@ def attach(root, binding, records, specs):
     original = causes.reference_check(records)
     require(baseline.digest(compact(original, sort=True) + b"\n") == ORIGINAL,
             "unexpected unresolved reference panel")
-    report = verify(folder, targets(root / "reference/first.jsonl"))
-    require(same(report, read(path)) and sha(path) == REPORT, "inconsistent visibility evidence")
+    rows = targets(root / "reference/first.jsonl")
+    report = verify(folder, rows)
     pending = {(causes.case(item["key"]), item["variant"]) for item in original["blockers"]}
     resolved = {}
-    for result in report["results"]:
+    for row, result in zip(rows, report["results"], strict=True):
         slot = (result["seed"], result["seat"], "full")
         for arm in result["arms"]:
             key = (slot, arm)
             require(key in pending and key not in resolved, "unrelated or duplicate visibility proof")
-            resolved[key] = link_proof(records[slot][arm], result, arm)
+            # The frozen report has no learner decision column. Carry it
+            # directly from the joined Task 26 event, keeping the receipt intact.
+            resolved[key] = link_proof(records[slot][arm], result, arm, decision=row["decision"])
     require(resolved.keys() == pending and len(pending) == 62, "incomplete visibility evidence")
     for (slot, arm), item in resolved.items():
         records[slot][arm] = item
@@ -315,11 +382,10 @@ def main():
     rows = targets(args.first)
     if args.run:
         run(args.root, rows, args.run)
-    report = verify(args.root, rows)
-    if args.run:
+        report = _report(args.root, rows)
         baseline.write_json(args.root / "report.json", report)
     else:
-        require(same(read(args.root / "report.json"), report), "changed report")
+        report = verify(args.root, rows)
     print(json.dumps(report["batches"], sort_keys=True))
     return 2 if report["batches"]["unexplained"] else 0
 

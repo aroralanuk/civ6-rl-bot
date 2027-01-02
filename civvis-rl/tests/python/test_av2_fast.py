@@ -1,15 +1,16 @@
 """Synthetic fast-suite checks. Never execute a real test command here."""
-import importlib.util
 import json
 from pathlib import Path
 from subprocess import CompletedProcess
+import sys
+from threading import Barrier, Lock
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("av2_fast", ROOT / "scripts/av2/fast.py")
-fast = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(fast)
+sys.path.insert(0, str(ROOT))
+from scripts.av2 import fast, offline
+sys.path.pop(0)
 
 
 def roster(accepted=None, task=21):
@@ -84,7 +85,8 @@ def test_complete_demands_every_component_and_a_real_check():
     checks, pending = fast.plan(roster(list(range(20, 49)), 49), True)
     assert not pending
     assert {n for n, _ in checks} == set(range(20, 50))
-    for target in ("av2_trace", "av2_executor", "av2_paths", "av2_isolation", "av2_studies"):
+    for target in ("av2_trace", "av2_executor", "av2_native_paths", "av2_memory_privacy",
+                   "av2_paths", "av2_isolation", "av2_studies"):
         assert any(target in argv for _, argv in checks)
 
 
@@ -96,15 +98,37 @@ def test_controls_include_the_offline_terminal_audit(doc):
     ]
 
 
+def test_attribution_slot_checks_strike_evidence():
+    checks, _ = fast.plan(roster(task=27), False)
+    assert [argv for task, argv in checks if task == 27] == [
+        fast.rust_test("causes"), fast.python_test("causes"), fast.python_test("causes_dispatch"),
+        fast.python_test("strike"),
+    ]
+
+
+def test_executor_slot_checks_fixed_prefix_replays():
+    checks, _ = fast.plan(roster(task=28), False)
+    assert [argv for task, argv in checks if task == 28] == [
+        fast.rust_test("executor"), fast.rust_test("native_paths"),
+        fast.domain("memory_privacy"), fast.python_test("refresh"),
+    ]
+
+
 @pytest.mark.parametrize("doc", [roster(task=29), roster([29],30)])
 def test_intervention_slot_covers_replay_and_purchase_witnesses(doc):
     checks, _ = fast.plan(doc, False)
     assert [argv for task, argv in checks if task == 29] == [
         fast.rust_test("interventions"), fast.rust_test("contrasts"), fast.rust_test("replay"),
-        fast.rust_test("menu_trials"),
-        fast.python_test("interventions"), fast.python_test("faith"), fast.python_test("purchase_opening"),
+        fast.rust_test("menu_trials"), fast.rust_test("opening"), fast.rust_test("replay_variants"),
+        fast.rust_test("replay_pairs"),
+        fast.python_test("interventions"), fast.python_test("faith"), fast.python_test("faith_attack"),
+        fast.python_test("engineering_pairs"), fast.python_test("retention"), fast.python_test("purchase_opening"),
         fast.python_test("trajectories"), fast.python_test("replay_fixture"), fast.python_test("turn_receipts"),
-        fast.python_test("execution"), fast.python_test("continuations"),
+        fast.python_test("execution"), fast.python_test("continuations"), fast.python_test("screen_starts"),
+        fast.python_test("screen_control_starts"), fast.python_test("screen_pairs"), fast.python_test("screen_shards"),
+        fast.python_test("screen_evidence"),
+        fast.python_test("screen_receipts"), fast.python_test("screen_panel"), fast.python_test("screen_cadence"), fast.python_test("replay_variants"),
+        fast.python_test("replay_receipts"), fast.python_test("menu_trials"),
     ]
 
 
@@ -176,6 +200,79 @@ def test_dispatch_runs_every_declared_check_from_any_cwd(tmp_path, monkeypatch):
     assert calls == [argv for _, argv in checks]
     assert [r["passed"] for r in report] == [False, True, True, True]
     assert all(r["seconds"] >= 0 for r in report)
+
+
+@pytest.mark.parametrize("configured,expected", [(None, 4), ("2", 2), ("1", 1)])
+def test_parallel_fixtures_obey_the_budget_and_signed_order(monkeypatch, capsys, configured, expected):
+    if configured is None:
+        monkeypatch.delenv("AV2_WORKERS", raising=False)
+    else:
+        monkeypatch.setenv("AV2_WORKERS", configured)
+    group = [argv for argv in fast.CHECKS[29] if argv[0] == sys.executable][:8]
+    checks = [(29, argv) for argv in group] + [(29, fast.rust_test("opening")), (30, fast.domain("profile"))]
+    barrier = Barrier(expected, timeout=3)
+    lock = Lock()
+    finished = []
+    active = peak = 0
+
+    def execute(argv, **kwargs):
+        nonlocal active, peak
+        if argv[0] == "cargo":
+            assert not active and len(finished) == len(group)
+            if argv == fast.rust_test("opening"):
+                assert kwargs["env"]["RUST_TEST_THREADS"] == "1"
+            return CompletedProcess(argv, 0, OK)
+        assert "no:cacheprovider" in argv
+        assert kwargs["env"]["AV2_WORKERS"] == "1"
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        barrier.wait()
+        with lock:
+            active -= 1
+            finished.append(argv)
+        return CompletedProcess(argv, int(argv == group[2]), argv[-1] + " 1 passed in 0.1s")
+
+    monkeypatch.setattr(fast.subprocess, "run", execute)
+    report = fast.run(checks)
+    assert peak == expected and sorted(finished) == sorted(group)
+    assert [row["command"] for row in report] == [cmd for _, cmd in checks]
+    assert [row["command"] for row in report if not row["passed"]] == [group[2]]
+    assert [line.split()[0] for line in capsys.readouterr().err.splitlines()[:8]] == [cmd[-1] for cmd in group]
+
+
+@pytest.mark.parametrize("bad", ["", "0", "5", "04", "1.5", "auto"])
+def test_bad_budget_cannot_start_a_signed_check(monkeypatch, bad):
+    monkeypatch.setenv("AV2_WORKERS", bad)
+    monkeypatch.setattr(fast.subprocess, "run", lambda *a, **kw: pytest.fail("started a check"))
+    with pytest.raises(ValueError, match="AV2_WORKERS"):
+        fast.run([(29, fast.rust_test("opening"))])
+
+
+def test_offline_only_runs_local_fixture_modules(tmp_path, monkeypatch):
+    tests = tmp_path / "tests/python"
+    tests.mkdir(parents=True)
+    for name in ("av2_a", "av2_b", "av2_screen_panel", "other"):
+        (tests / f"test_{name}.py").touch()
+    monkeypatch.setattr(fast, "ROOT", tmp_path)
+    commands = []
+
+    def run(checks):
+        commands.extend(checks)
+        return [{"passed": ok} for ok in results]
+
+    monkeypatch.setattr(fast, "run", run)
+    results = [True, False, True]
+    assert offline.main([]) == 1
+    assert commands == [(None, fast.python_test(name)) for name in ("screen_panel", "a", "b")]
+    commands.clear()
+    results = [True]
+    assert offline.main(["b"]) == 0
+    assert commands == [(None, fast.python_test("b"))]
+    for invalid in (["other"], ["a", "a"], ["../a"], ["-k", "b"]):
+        with pytest.raises(SystemExit):
+            offline.main(invalid)
+    assert len(commands) == 1
 
 
 OK = "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"
@@ -402,3 +499,23 @@ def test_reference_slot_covers_the_offline_batch_comparison(doc):
         fast.rust_test("reference"), fast.python_test("reference"), fast.python_test("boundary"),
         fast.python_test("reference_effects"),
     ]
+
+
+@pytest.mark.parametrize(("task", "target"), [
+    (28, "executor"), (28, "native_paths"), (28, "memory_privacy"), (29, "opening"),
+])
+def test_control_runs_serially_with_all_constructor_markers(monkeypatch, task, target):
+    # Keep constructor ordering and diagnostics local to the signed targets.
+    monkeypatch.setenv("RUST_TEST_THREADS", "8")
+    monkeypatch.setenv("RUST_TEST_NOCAPTURE", "0")
+    calls = stub_suite(monkeypatch, [])
+    command = fast.domain(target) if target == "memory_privacy" else fast.rust_test(target)
+    assert command in fast.CHECKS[task]
+    checks = [(task, command), (29, fast.python_test("purchase_opening"))]
+    assert all(r["passed"] for r in fast.run(checks))
+    assert [(env["RUST_TEST_THREADS"], env["RUST_TEST_NOCAPTURE"])
+            for _, _, env in calls] == [("1", "1"), ("8", "0")]
+
+
+def test_purchase_rollout_inference_retains_the_codec_gate():
+    assert fast.CHECKS[35] == [fast.domain("codec"), fast.python_test("purchase_rollouts")]

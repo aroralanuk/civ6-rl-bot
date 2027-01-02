@@ -51,6 +51,8 @@ Each clause is pinned by tests named `c<N>_*` (Rust) or `test_C<N>_*` (Python). 
 | `terminated`, `truncated`, `refused`, `autoreset` | bool | (N,) | |
 | `episode` | uint64 | (N,) | |
 
+Plane 40 encodes remembered enemy military strength using the same public unit fields as a live sighting. The encoder redacts a copy of the last sighting before computing strength. Private levy bonuses must never appear in this plane. This fog-isolation correction preserves the C6 shapes, indices and candidate vocabulary.
+
 The `raw` profile fills only the `cand_kind`, `cand_mask`, `cand_count`, `overflow`, `seat`, `reward`, `verdict`, flags, `turn` and `episode` keys. Its `spatial`, `global`, `cand_feats`, `cand_id`, and `cand_tiles` have size 0 on the feature/payload axis (or dummy zeroed shape matching `ObsSpec`).
 
 **Design decisions and their sources**

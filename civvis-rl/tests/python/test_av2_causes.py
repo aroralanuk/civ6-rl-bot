@@ -1,4 +1,5 @@
 """Task 27 uses synthetic cases and frozen public controls. No simulator starts."""
+import gzip
 import json
 import sys
 from collections import Counter
@@ -133,6 +134,7 @@ def test_workers_are_bound_to_the_reviewed_reference_set_only(monkeypatch):
 @pytest.mark.parametrize("change", ["none", "binary", "rules", "protocol", "inputs", "receipt",
                                     "started", "extra_worker", "vocabulary", "bytes"])
 def test_preview_is_the_exact_report_manifest_before_reservation(tmp_path, monkeypatch, change):
+    monkeypatch.delenv("AV2_WORKERS", raising=False)
     root = tmp_path / "campaign"
     root.mkdir()
     lab = tmp_path / "lab"
@@ -172,10 +174,23 @@ def test_preview_is_the_exact_report_manifest_before_reservation(tmp_path, monke
     path = tmp_path / "preview.json"
     path.write_bytes(c.compact(spec) + (b"\n" if change == "bytes" else b""))
     if change == "none":
-        assert c.check_plan(root, path, lab) == c.digest(spec)
+        assert c.check_plan(root, path, lab, workers=1) == c.digest(spec)
+        with pytest.raises(ValueError, match="worker"):
+            c.check_plan(root, path, lab)
+        for n in (2, 3, 4):
+            parallel = dict(spec, workers=n)
+            path.write_bytes(c.compact(parallel))
+            assert c.check_plan(root, path, lab, workers=n) == c.digest(parallel)
+            with pytest.raises(ValueError, match="worker"):
+                c.check_plan(root, path, lab, workers=1)
+        assert c.check_plan(root, path, lab) == c.digest(parallel)
+        monkeypatch.setenv("AV2_WORKERS", "2")
+        with pytest.raises(ValueError, match="worker"):
+            c.check_plan(root, path, lab)
+        assert c.check_plan(root, path, lab, workers=4) == c.digest(parallel)
     else:
         with pytest.raises(ValueError):
-            c.check_plan(root, path, lab)
+            c.check_plan(root, path, lab, workers=1)
     assert (root / "causes").exists() == (change == "started")
     assert not (root / "ledger.jsonl").exists()
 
@@ -219,9 +234,11 @@ def test_only_the_version_marker_may_change_a_frozen_design(tmp_path, monkeypatc
     with pytest.raises(ValueError):
         validate(1)
     d["settings"]["attribution_diagnostics"] = 2
-    validate(1)
-    with pytest.raises(ValueError):
-        validate(6)
+    for workers in (1, 2, 3, 4):
+        validate(workers)
+    for workers in (0, True, 4.0, 5, 6):
+        with pytest.raises(ValueError):
+            validate(workers)
 
 
 def test_reference_reader_checks_each_omission_class_before_accounting():
@@ -305,6 +322,8 @@ def test_schedule_is_three_real_resets_per_key_with_no_extra_controls():
 
 def receipt_fixture(root, directory, build):
     """Fabricate the coordinator's public receipts without a simulator."""
+    if not (directory / "run.json").exists():
+        (directory / "run.json").write_bytes(c.compact(dict(workers=1, build=build)))
     dev = root.parent / "dev"
     dev.mkdir()
     starts = list(c.schedule())
@@ -337,6 +356,85 @@ def receipt_fixture(root, directory, build):
     actual = dict(starts=starts,exit=0,stdout=c.sha(dev/"stdout.log"),stderr=c.sha(dev/"stderr.log"))
     (dev/"observed.json").write_bytes(c.compact(actual))
     return dev
+
+
+def parallel_fixture(tmp_path):
+    root = tmp_path / "attempt"
+    build = dict(repo_commit="1"*40, binary_sha256="2"*64, cargo_lock_sha256="3"*64,
+                 civvis_lock_sha256="4"*64, profile="release")
+    spec = dict(build=build, workers=4)
+    run = root / "causes" / c.digest(spec)
+    run.mkdir(parents=True)
+    (root / "protocol.json").write_bytes(c.compact(dict(initializer=build)))
+    (run / "run.json").write_bytes(c.compact(spec))
+    dev = receipt_fixture(root, run, build)
+    plan = c.read(dev / "plan.json")
+    plan["argv"][-1] = "4"
+    plan.update(run_sha256=run.name, marker_order="map")
+    (dev / "plan.json").write_bytes(c.compact(plan))
+    lines = (dev / "stderr.log").read_bytes().splitlines(keepends=True)
+    logs = {}
+    for i in reversed(range(len(c.PANEL))):  # Workers finish out of order.
+        path = run / f"{c.PANEL[i]}.stderr"
+        path.write_bytes(b"".join(lines[12*i:12*i+12]))
+        logs[path.name] = c.sha(path)
+    observed = c.read(dev / "observed.json")
+    (dev / "observed.json").write_bytes(c.compact(dict(observed, map_stderr=logs)))
+    rows = list(c.lines(root / "ledger.jsonl"))
+    ledger = rows[:3]
+    for row in rows[3:]:
+        for i, seed in enumerate(c.PANEL):
+            ledger.append(dict(row, id=f"task27/dev/{run.name}/{seed}", uses=row["uses"][12*i:12*i+12]))
+    (root / "ledger.jsonl").write_bytes(b"".join(c.compact(row) + b"\n" for row in ledger))
+    return root, run, build, dev
+
+
+@pytest.mark.parametrize("change", ["missing", "extra", "swapped", "order", "duplicate", "ledger",
+                                    "plan", "run", "hash", "merged", "prefix", "init"])
+def test_parallel_receipt_checks_each_physical_map_and_reservation(tmp_path, change):
+    root, run, build, dev = parallel_fixture(tmp_path)
+    receipt = c.constructor_receipt(root, run, build)
+    assert receipt["workers"] == 4 and receipt["starts"] == 600
+    raw = run / "10000.stderr"
+    plan, observed = c.read(dev / "plan.json"), c.read(dev / "observed.json")
+    if change == "missing":
+        raw.unlink()
+    elif change == "extra":
+        (run / "10050.stderr").write_bytes(b"")
+    elif change == "swapped":
+        # The merged bytes still match if we split one map across two logs.
+        other = run / "10001.stderr"
+        first, rest = other.read_bytes().split(b"\n", 1)
+        raw.write_bytes(raw.read_bytes() + first + b"\n")
+        other.write_bytes(rest)
+    elif change in ("order", "duplicate", "prefix"):
+        lines = raw.read_bytes().splitlines(keepends=True)
+        if change == "prefix":
+            lines[0] = b"quoted " + lines[0]
+        else:
+            lines[:2] = lines[1::-1] if change == "order" else lines[:1]*2
+        raw.write_bytes(b"".join(lines))
+        (dev / "stderr.log").write_bytes(b"".join((run / f"{s}.stderr").read_bytes() for s in c.PANEL))
+    elif change == "init":
+        (root / "protocol.json").write_bytes(c.compact(dict(initializer=dict(build, profile="debug"))))
+    elif change == "ledger":
+        ledger = root / "ledger.jsonl"
+        ledger.write_bytes(ledger.read_bytes().replace(b"/10000\"", b"/10001\"", 1))
+    elif change == "plan":
+        plan["argv"][-1] = "2"
+    elif change == "run":
+        plan["run_sha256"] = "f"*64
+    elif change == "merged":
+        (dev / "stderr.log").write_bytes(b"unbound\n" + (dev / "stderr.log").read_bytes())
+    elif change == "hash":
+        observed["map_stderr"][raw.name] = "0"*64
+    if change != "hash":
+        observed["map_stderr"] = {p.name:c.sha(p) for p in run.glob("*.stderr")}
+    observed["stderr"] = c.sha(dev / "stderr.log")
+    (dev / "observed.json").write_bytes(c.compact(observed))
+    (dev / "plan.json").write_bytes(c.compact(plan))
+    with pytest.raises(ValueError):
+        c.constructor_receipt(root, run, build)
 
 
 @pytest.mark.parametrize("change", ["empty", "short", "reuse", "log", "stdout", "binary", "exit", "stale"])
@@ -486,6 +584,11 @@ def synthetic_case():
                  reconstructed=True, legacy_covered=not advanced, pre_advance_arrival=first,
                  tensor_sha256=None if advanced else "1"*64)
         resources = [resource("request", r), resource("state",state,state)]
+        if primary == "exact":
+            economy = dict(gold=25., faith=0., government=None, cards=[], strategic={},
+                           routes=1, titles=0, war=[], trade_routes=[dict(origin=42, dest=43)])
+            for label in ("prerequisites", "projected_effect", "actual_effect"):
+                resources.append(resource(label, deepcopy(economy), deepcopy(economy)))
         if not advanced:
             movement = dict(moved=True,advanced=True,arrived=True,to=[5,9],**{"from":[4,9]})
             probe = dict(rank=None if first else 3, error=None, movement=movement if first else None)
@@ -503,7 +606,7 @@ def synthetic_case():
     events.extend([dict(status="unknown_counterfactual", before=state, after=state, parent=None,
                         resources=[resource("state",state,state)]),
                    dict(status="terminal", resources=[resource("first",None,1),
-                       resource("aligned",2,2), resource("state",state,state)])])
+                       resource("aligned",2), resource("state",state,state)])])
     return row,events
 
 
@@ -559,6 +662,41 @@ def test_cap_effect_is_supported_even_without_a_new_learner_decision():
     counts["consequential_game.advanced"] = 1
     counts["consequential_turn.advanced"] = 1
     assert c.inspect_m(row,events)["consequential"] == 4
+
+
+@pytest.mark.parametrize("damage", ["lost", "missing", "unknown", "earlier", "later",
+                                    "projected_start", "actual_start", "extra_assignment"])
+def test_exact_effect_requires_a_reconstructed_consistent_economy(damage):
+    row, events = synthetic_case()
+    assert c.inspect_m(row, events)["first"] == 1
+    counts = row["ttm_detail"]["counters"]
+    found = events[1]
+    data = c.fields(found)
+    if damage == "lost":
+        for e in events[1:3]:
+            r = c.fields(e)["request"][1]
+            r["reconstructed"] = r["root"]["known"] = False
+            r["flags"].append("unknown_prefix")
+            counts["flag.unknown_prefix"] = counts.get("flag.unknown_prefix", 0) + 1
+        found["resources"][:] = [f for f in found["resources"]
+                                 if f["field"] not in ("prerequisites", "projected_effect")]
+    elif damage == "missing":
+        found["resources"][:] = [f for f in found["resources"] if f["field"] != "actual_effect"]
+    elif damage == "unknown":
+        for label in ("prerequisites", "projected_effect", "actual_effect"):
+            for panel in data[label]:
+                panel.clear()
+    elif damage == "earlier":
+        for panel in (data["prerequisites"][0], data["projected_effect"][0]):
+            panel["gold"] += 1
+    elif damage == "later":
+        data["projected_effect"][1]["trade_routes"][0]["dest"] = 44
+    elif damage == "extra_assignment":
+        data["actual_effect"][1]["assigned_cities"] = [42]
+    else:
+        data["prerequisites"][int(damage == "actual_start")]["gold"] += 1
+    with pytest.raises(ValueError, match="exact effect"):
+        c.inspect_m(row, events)
 
 
 @pytest.mark.parametrize("mutation", [
@@ -737,6 +875,14 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
     monkeypatch.setattr(c, "common", lambda *a: {})
     monkeypatch.setattr(c, "inspect_m", lambda row, events: dict(
         gate="unknown", melee=reasons.get(c.case(row["key"]), Counter()), **c.compare_branch({}, False)))
+    if drift == "none":
+        # A partial staged write must fail before any report can be published.
+        with monkeypatch.context() as patch:
+            render = c._render
+            patch.setattr(c, "_render", lambda root, write: render(root, lambda buf: write(buf[:-1])))
+            with pytest.raises(ValueError, match="incomplete staged chains"):
+                c.report(root)
+        assert not any((dest / name).exists() for name in c.OUTPUTS)
     result = c.report(root)
     assert (result["reference_gate"] == "HOLD") == (drift == "reference")
     assert result["blockers"] == expected
@@ -767,6 +913,32 @@ def test_synthetic_matrix_routes_blockers_and_never_overwrites(tmp_path, monkeyp
     assert ("unknown_boundary" in (dest / "report.md").read_text()) == (drift == "reference")
     with pytest.raises(ValueError):
         c.report(root)
+
+    # A closed campaign is sealed. Neither a witness lookup nor an audit
+    # may create a temporary file or silently replace a published result.
+    (root / "reference").mkdir()
+    (root / "reference/first.jsonl").write_bytes(b"")
+    before = {name:c.sha(dest / name) for name in c.OUTPUTS}
+    monkeypatch.setattr(c, "TemporaryDirectory", lambda **kw: pytest.fail("staged a read-only audit"))
+    key = c.case(rows[-1][0]["key"])
+    assert c.case(c.report(root, key)["key"]) == key
+    seen = []
+    assert c.verify_report(root, observe=lambda row, chain: seen.append((row["key"], chain["key"]))) == result
+    assert seen == [(key, key) for key in c.keys()]
+    assert {name:c.sha(dest / name) for name in c.OUTPUTS} == before
+    if drift == "none":
+        for name in c.OUTPUTS:
+            path = dest / name
+            original = path.read_bytes()
+            path.write_bytes(original + b"\n")
+            with pytest.raises(ValueError, match=name):
+                c.verify_report(root)
+            assert path.read_bytes() == original + b"\n"
+            path.write_bytes(original)
+        path = dest / "chains.jsonl"
+        path.write_bytes(path.read_bytes()[1:])
+        with pytest.raises(ValueError, match="chains.jsonl"):
+            c.verify_report(root)
 
 
 def test_intervention_reports_log_only_changes_and_absent_comparisons_separately():
@@ -879,6 +1051,13 @@ def two_attacks():
         r.update(step=step+1,kind="attack",primary="missing",links={"birth":producer},
                  root=producer, ancestors=[producer], local=4, flags=["missing","declined","post_treatment",
                  "prior_divergence","unknown_consequence"])
+        target = dict(pos=[5,10], city=None, units=[[50,1]], visible=True, defense=None,
+                      targetable_defense=False, blocked_by_defense=False,
+                      targetable_units=[50], blocking_units=[], war={"1": True})
+        attack["captures"] = [dict(field=name, before=deepcopy(target), after=deepcopy(target))
+                              for name in ("target", "projected_target")]
+        attack["resources"].extend(dict(field=name, before={"war":[[0,1]]}, after={"war":[[0,1]]})
+                                   for name in ("prerequisites", "projected_effect", "actual_effect"))
         attack.update(plan=1, turn=2, order_offset=step-3,action=act,parent=step,prefix_len=3,units=[
             dict(field="actor",before=None,after=None),
             dict(field="birth",before=dict(step=step,owner=0,kind="warrior",pos=[3,5]),after=None),
@@ -895,6 +1074,66 @@ def test_each_melee_order_and_each_distinct_invalidated_producer_has_a_witness()
             c.check_samples(row, events[:offset]+events[offset+1:], counts)
     with pytest.raises(ValueError,match="invalidated producers"):
         c.check_samples(row, events, counts + Counter(invalidated_producers=1))
+
+
+@pytest.mark.parametrize("field", ["target", "projected_target"])
+@pytest.mark.parametrize("damage", ["omit", "before", "after", "visible", "coordinate_type"])
+def test_retained_strikes_bind_both_boards_to_the_requested_tile(field, damage):
+    row, events, counts = two_attacks()
+    e = events[3]
+    item = next(x for x in e["captures"] if x["field"] == field)
+    if damage == "omit":
+        e["captures"].remove(item)
+    elif damage == "visible":
+        item["after"]["visible"] = 1
+    elif damage == "coordinate_type":
+        item["before"]["pos"][0] = 5.0
+    else:
+        item[damage]["pos"][0] += 1
+    with pytest.raises(ValueError, match="strike"):
+        c.check_samples(row, events, counts)
+
+
+@pytest.mark.parametrize("name", ["targetable_defense", "blocked_by_defense", "blocking_units", "war"])
+@pytest.mark.parametrize("field,sides", [
+    ("target", ("before", "after")), ("projected_target", ("before",)), ("projected_target", ("after",)),
+])
+def test_live_strike_requires_each_witness_field_on_both_boards(name, field, sides):
+    row, events, counts = two_attacks()
+    record = next(x for x in events[3]["captures"] if x["field"] == field)
+    # Keep the skipped board frozen so the equality check can't catch the omission.
+    for side in sides:
+        del record[side][name]
+    with pytest.raises(ValueError, match="strike"):
+        c.check_samples(row, events, counts)
+
+
+def test_skipped_attack_cannot_remove_a_real_defender():
+    row, events, counts = two_attacks()
+    e = events[3]
+    # Projection can kill the defender. The real board did not apply this attack.
+    c.fields(e, "captures")["projected_target"][1].update(units=[], targetable_units=[], war={})
+    assert c.check_samples(row, events, counts) == Counter(unit_missing=2)
+    c.fields(e, "captures")["target"][1].update(units=[], targetable_units=[], war={})
+    with pytest.raises(ValueError, match="strike"):
+        c.check_samples(row, events, counts)
+
+
+@pytest.mark.parametrize("damage", ["vacant", "treaty"])
+def test_sampled_attack_checks_executable_prerequisites_even_when_skipped(damage):
+    row, events, counts = two_attacks()
+    e = events[3]
+    if damage == "vacant":
+        # No unit, city, district or competing physical difference. Both
+        # sides now agree but a successful projected attack is impossible.
+        for left, right in c.fields(e, "captures").values():
+            for snapshot in (left, right):
+                snapshot.update(units=[], targetable_units=[], war={})
+        c.fields(e)["request"][1]["flags"].append("missing_target")
+    else:
+        c.fields(e)["prerequisites"][0]["war"] = []
+    with pytest.raises(ValueError, match="strike (success without|detached hostility)"):
+        c.check_samples(row, events, counts)
 
 
 @pytest.mark.parametrize("name", ["kind.attack.missing", "applied_kind.attack", "refused_kind.attack"])
@@ -1439,3 +1678,235 @@ def test_lost_projection_stays_unknown_through_advanced_tail():
         r["flags"].append("unknown_prefix")
         counts["flag.unknown_prefix"] += 1
     c.check_samples(row, events, counts)
+
+
+@pytest.mark.parametrize("stale", ["birth", "birth_source", "partner_inputs", "queue", "target", "effect", "faith"])
+def test_failed_reconstruction_cannot_supply_a_later_actor_or_production_queue(stale):
+    row, events, counts = repeated_tail()
+    failed, later = events[2:4]
+    for event in (failed, later):
+        r = c.fields(event)["request"][1]
+        r["reconstructed"] = r["root"]["known"] = False
+        r["flags"].append("unknown_prefix")
+        counts["flag.unknown_prefix"] += 1
+    # The first failed action still has a known pre-state. The next one
+    # cannot reuse its stale lineage, even if it mentions the same unit.
+    failed["units"] = [dict(field="birth", before=dict(step=1), after=None)]
+    r = c.fields(later)["request"][1]
+    later["action"] = {
+        "queue": dict(type="produce", city=5, item=dict(unit="scout")),
+        "target": dict(type="ranged", unit=7, target=[2, 1]),
+        "partner_inputs": {"type": "link_units", "unit": 7, "with": 8},
+    }.get(stale, dict(type="fortify", unit=7))
+    kind = later["action"]["type"]
+    r["kind"] = kind
+    r["root"].update(kind=kind, action=later["action"])
+    counts["kind.end_turn.advanced"] -= 1
+    counts[f"kind.{kind}.advanced"] += 1
+    if stale == "partner_inputs":
+        partner = dict(id=8, owner=0, birth=None, source=None)
+        later["units"] = [dict(field=stale, before=None, after=partner)]
+    elif stale == "target":
+        target = dict(pos=[2, 1], city=None, units=[], visible=False, defense=None,
+                      targetable_defense=False, blocked_by_defense=False,
+                      targetable_units=[], blocking_units=[], war={})
+        later["captures"] = [dict(field="target", before=target, after=deepcopy(target))]
+        # Even an advanced tail retains both readings of the frozen M state.
+        later["resources"].append(dict(field="actual_effect", before=dict(war=[]), after=dict(war=[])))
+    c.check_samples(row, events, counts)
+    if stale == "partner_inputs":
+        later["units"][0]["before"] = partner
+    elif stale == "queue":
+        later["queues"] = [dict(field="projected", before=[], after=[])]
+    elif stale == "target":
+        later["captures"].append(dict(field="projected_target", before={}, after={}))
+    elif stale == "effect":
+        later["resources"].append(dict(field="projected_effect", before={}, after={}))
+    elif stale == "faith":
+        later["resources"].append(dict(field="faith_probe", before=dict(reconstructed=False,
+            projected_government="theocracy", projected_births=[8]), after={}))
+    else:
+        later["units"] = [dict(field=stale, before=dict(step=1), after=None)]
+    with pytest.raises(ValueError, match="projected"):
+        c.check_samples(row, events, counts)
+
+
+def partner_request(kind="link_units", field="with"):
+    source = {"step": 4, "kind": "buy", "action": {"type": "buy", "unit": "battering_ram"}}
+    planned = dict(id=19, owner=0, birth=dict(step=4, owner=0, kind="battering_ram", pos=[3, 5]), source=source)
+    observed = dict(id=19, owner=None, birth=None, source=None)
+    e = dict(action={"type": kind, "unit": 12, field: 19}, seat=0,
+             units=[dict(field="partner_inputs", before=planned, after=observed)])
+    r = dict(step=7, kind=kind, reconstructed=True, aligned_prefix=False, links={"birth": source})
+    return e, r, planned, observed
+
+
+@pytest.mark.parametrize("kind,field", [
+    ("link_units", "with"), ("combine_units", "with"), ("swap", "other"), ("condemn_heretic", "target_unit")
+])
+def test_partner_lifetime_is_separate_from_presence_and_owner(kind, field):
+    e, r, planned, observed = partner_request(kind, field)
+    planned["owner"] = int(kind == "condemn_heretic")
+    assert c.partner_witness(e, r, {"missing_target"}) == [planned["source"]]
+    observed.update(deepcopy(planned))
+    r["links"] = {}
+    assert len(c.partner_witness(e, r, set())) == 2
+    observed["owner"] = 1 - planned["owner"]
+    c.partner_witness(e, r, {"wrong_target"})
+    observed["owner"] = planned["owner"]
+    observed["birth"]["step"] = observed["source"]["step"] = 5
+    c.partner_witness(e, r, {"partner_collision", "wrong_target"})
+    with pytest.raises(ValueError):
+        c.partner_witness(e, r, {"wrong_target"})
+
+
+@pytest.mark.parametrize("mutation", [
+    lambda e,r,p,o: e["units"].clear(),
+    lambda e,r,p,o: o.update(id=18),
+    lambda e,r,p,o: e["action"].update({"with": True}),
+    lambda e,r,p,o: p.update(owner=False),
+    lambda e,r,p,o: p.update(source=None),
+    lambda e,r,p,o: p["birth"].update(step=7),
+    lambda e,r,p,o: o.update(source=p["source"], birth=p["birth"]),
+    lambda e,r,p,o: e["units"][0].update(before=None),
+    lambda e,r,p,o: o.update(owner=0),
+])
+def test_reject_detached_partner_evidence(mutation):
+    args = partner_request()
+    mutation(*args)
+    with pytest.raises(ValueError):
+        c.partner_witness(*args[:2], {"missing_target"})
+
+
+def test_lost_partner_projection_and_advanced_tail_do_not_imply_a_collision():
+    e, r, planned, observed = partner_request()
+    r.update(reconstructed=False, links={})
+    e["units"][0]["before"] = None
+    observed.update(deepcopy(planned))
+    assert c.partner_witness(e, r, {"unknown_prefix"}) == [observed["source"]]
+    with pytest.raises(ValueError):
+        c.partner_witness(e, r, {"unknown_prefix", "wrong_target", "partner_collision"})
+    with pytest.raises(ValueError):
+        c.partner_witness(e, r, {"unknown_prefix", "advanced"})
+    observed.update(birth=None, source=None, owner=None)
+    assert c.partner_witness(e, r, {"unknown_prefix", "advanced"}) == []
+
+
+def m_from_release():
+    """Guarded T3, seat 1, 100123. Preserve the observed expansion and terminal entry."""
+    path = Path(__file__).resolve().parents[1] / "fixtures/av2_m_t3.jsonl.gz"
+    row, *events = map(c.decode, gzip.decompress(path.read_bytes()).splitlines())
+    assert c.digest([row, events]) == "5e3cf1a3f913217ebe90e6958e1cdef61265bc7844dffb0ec7f5f6d4ebabaf6f"
+    return row, events
+
+
+def inspect_release(row, events):
+    c.common(row, events, "fixture", dict(design=dict(arms=["N", "M"], variant="M", executor="L")))
+    return c.inspect_m(row, events)
+
+
+def test_native_m_log_matches_the_actual_step_and_the_unreplayed_native_tail():
+    row, events = m_from_release()
+    result = inspect_release(row, events)
+    assert result["gate"] == "move_to_endpoint" and result["native_order_prefix"] == 7
+    assert result["native_first"]["action"] == dict(type="move", unit=3, to=[5, 9])
+    assert result["first"] == 4 and result["consequential"] is None
+    assert result["terminal_log_changed"] and not result["terminal_board_changed"]
+
+
+@pytest.mark.parametrize("damage", [
+    "native_tail", "expected", "both_untyped", "other_move", "other_seat", "proposal",
+    "ai", "automatic", "reconstructed", "refused", "decision", "step", "turn", "offset",
+    "start", "end", "false_index", "wrong_game", "different_error", "log_prefix_bool",
+])
+def test_native_m_log_cannot_contradict_its_retained_expansion(damage):
+    row, events = m_from_release()
+    log = next(e for e in events if e["status"] == "native_first_log")
+    data = {x["field"]: x for x in log["resources"]}
+    tail = next(x for x in events[-1]["resources"] if x["field"] == "aligned")
+    if damage == "native_tail":
+        tail["before"] = None
+    elif damage == "expected":
+        data["entry"]["before"][1]["unit"] += 1
+    elif damage == "both_untyped":
+        data["entry"]["before"] = tail["before"] = [True, {"type": "end_turn"}]
+    elif damage == "other_move":
+        log["action"]["to"] = data["entry"]["after"][1]["to"] = [4, 9]
+    elif damage == "other_seat":
+        log["seat"] = data["entry"]["after"][0] = 0
+    elif damage in {"proposal", "ai", "automatic"}:
+        log["source"] = "ai_log" if damage == "ai" else damage
+    elif damage == "reconstructed":
+        log["origin"] = "reconstructed"
+    elif damage == "refused":
+        log["refused"] = True
+    elif damage == "decision":
+        log["decision"] += 1
+    elif damage == "step":
+        data["aligned"]["after"] += 1
+    elif damage == "turn":
+        log["turn"] += 1
+    elif damage == "offset":
+        log["order_offset"] = 512
+    elif damage == "start":
+        data["state"]["before"]["log_len"] -= 1
+    elif damage == "end":
+        data["state"]["after"]["log_len"] += 1
+    elif damage == "false_index":
+        log.update(prefix_len=15, index=4)
+    elif damage == "wrong_game":
+        log["before"]["game"] = data["state"]["before"]["game"] = "fnv1a64:0000000000000000"
+    elif damage == "different_error":
+        log["error"] = "not your unit"
+    else:
+        data["aligned"]["after"] = True
+    with pytest.raises(ValueError):
+        inspect_release(row, events)
+
+
+def test_m_ai_offset_indexes_the_log_entry_but_effects_belong_to_the_whole_batch():
+    row, events = m_from_release()
+    log = events[1]
+    parts = {x["field"]: x for x in log["resources"]}
+    log.update(seat=0, source="ai_log", order_offset=2)
+    parts["entry"]["after"][0] = 0
+    parts["state"]["before"]["log_len"] -= 2
+    parts["state"]["after"]["log_len"] += 1
+    native = parts["entry"]["before"]
+    c.check_native_m_log(row, [log], log, native)
+    assert c.location(log)["state_scope"] == "ai_batch"
+    for change in (dict(seat=1), dict(order_offset=0), dict(source="learner_attempt")):
+        with pytest.raises(ValueError):
+            c.check_native_m_log(row, [log], dict(log, **change), native)
+
+
+@pytest.mark.parametrize("fallback", [False, True])
+def test_m_single_step_witness_joins_an_automatic_or_selected_end(fallback):
+    row, events = m_from_release()
+    log, actual = events[1], events[4]
+    step = c.fields(actual)["step"][1]
+    before, after = c.fields(actual)["state"]
+    row["ttm_detail"]["counters"]["aligned_orders"] = before["log_len"]
+    log.update(decision=actual["decision"], action=actual["action"], source="automatic",
+               before=actual["before"], after=actual["after"])
+    if fallback:
+        actual.update(source="fallback", status="synthetic_ends")
+        log["source"] = "learner_attempt"
+    parts = {x["field"]: x for x in log["resources"]}
+    parts["aligned"].update(before=before["log_len"], after=step)
+    parts["entry"].update(after=[actual["seat"], actual["action"]])
+    parts["state"].update(before=before, after=after)
+    native = parts["entry"]["before"]
+    c.check_native_m_log(row, [actual, log], log, native)
+    with pytest.raises(ValueError):
+        c.check_native_m_log(row, [dict(actual, decision=0), log], log, native)
+
+
+def test_lone_native_tail_needs_an_entry_even_with_no_differing_m_order():
+    row, events = synthetic_case()
+    row["native_detail"]["counters"]["successful_orders"] += 1
+    with pytest.raises(ValueError):
+        c.inspect_m(row, events)
+    tail = next(x for x in events[-1]["resources"] if x["field"] == "aligned")
+    tail["before"] = [0, {"type": "end_turn"}]
+    assert c.inspect_m(row, events)["native_first"] is None

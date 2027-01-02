@@ -186,11 +186,27 @@ pub(super) fn verify(initial: &Game, city: u32, hill: Pos, predicted: u32) {
     assert!(legacy_control(&mut invalid, &orders[..3]).is_err());
     assert!(legacy_control(&mut invalid, &[Action::EndTurn, Action::EndTurn]).is_err());
     assert!(invalid.script.taken.is_empty());
+    // Compare across the whole matrix. Within-cell prefix equality alone
+    // would miss a treatment that changes the initial menu in both arms.
+    let start = invalid.offer().unwrap();
+    let initial_decision = (
+        start.view.digest(),
+        start.menu.clone(),
+        start.refused.clone(),
+    );
+    let initial_plan = plan(&start.view, city, hill);
     for faith in [Faith::Offered, Faith::Omitted, Faith::Refused] {
+        let (legacy_buy, observed_buy) = match faith {
+            Faith::Offered => ("applied", "exact"),
+            Faith::Omitted => ("unoffered", "unoffered"),
+            Faith::Refused => ("refused", "refused"),
+        };
         for allow_gold in [false, true] {
             let mut legacy = Market::new(initial, city, faith, allow_gold);
             let control = legacy_control(&mut legacy, &orders).unwrap();
             assert_eq!(control.plans, 1);
+            assert_eq!(legacy.decisions[0], initial_decision);
+            assert_eq!(control.ledger[1].status, legacy_buy);
             assert_eq!(control.ledger.len(), orders.len());
             for (record, order) in control.ledger.iter().zip(&orders) {
                 assert_eq!(&record.action, order);
@@ -205,7 +221,11 @@ pub(super) fn verify(initial: &Game, city: u32, hill: Pos, predicted: u32) {
                     .unwrap();
                 // Compare the entire original proposal modulo the projected ID.
                 assert_eq!(report.original_requests, 4);
+                assert_eq!(market.decisions[0], initial_decision);
+                assert_eq!(report.ledger[1].status, observed_buy);
                 for (i, request) in report.ledger[..4].iter().enumerate() {
+                    // This includes the projected actor, before birth binding.
+                    assert_eq!(request.action, initial_plan.requests[i].action);
                     if i == 2 {
                         assert!(matches!(request.action, Action::Move{unit, to}
                             if unit != predicted && to == hill));

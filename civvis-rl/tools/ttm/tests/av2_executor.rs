@@ -1,5 +1,9 @@
 #![cfg(feature = "v2-lab")]
 
+#[path = "support/av2_backup.rs"]
+mod av2_backup;
+#[path = "support/av2_reserve.rs"]
+mod av2_reserve;
 #[path = "support/faith_continuations.rs"]
 mod faith_continuations;
 #[path = "support/menu_controls.rs"]
@@ -431,12 +435,46 @@ fn war(mut g: Game) -> (Game, u32, u32) {
 // The exact same visible perturbations must block both carrying a planner
 // across EndTurn and spending a conditional reserve on a surviving enemy.
 type Edit = fn(&mut Game);
-const ECONOMY: [(&str, Option<Edit>); 7] = [
+const ECONOMY: [(&str, Option<Edit>); 10] = [
     ("unchanged", None),
     ("gold", Some(|g| g.players[0].gold -= 1.0)),
     ("research", Some(|g| g.players[0].research_progress += 1.0)),
     ("civic", Some(|g| g.players[0].civic_progress += 1.0)),
     ("food", Some(|g| home(g).food += 1.0)),
+    (
+        "city yield",
+        Some(|g| {
+            let id = g.player_city_ids(0)[0];
+            std::sync::Arc::make_mut(&mut g.observed_city_yield_adjustments)
+                .entry(id)
+                .or_default()
+                .gold -= 1.0;
+        }),
+    ),
+    (
+        "strategic income",
+        Some(|g| {
+            *std::sync::Arc::make_mut(&mut g.observed_strategic_income_adjustments)
+                .entry(0)
+                .or_default()
+                .entry("iron".into())
+                .or_default() += 1.0;
+        }),
+    ),
+    (
+        "owned route",
+        Some(|g| {
+            // Isolate the visible itinerary, even with a destination outside
+            // the current view and no change in the city's balance.
+            let origin = g.player_city_ids(0)[0];
+            g.routes.push(civvis::game::TradeRoute {
+                origin,
+                dest: origin + 1000,
+                owner: 0,
+                ends: g.turn + 30,
+            });
+        }),
+    ),
     (
         "paused build",
         Some(|g| {
@@ -475,19 +513,13 @@ fn check_reserve_after_purchase(prediction: &Game, purchased: u32, existing: u32
         unit: existing,
         target,
     };
+    let live = av2_reserve::stage(prediction, purchased, enemy);
     let mut unexpected = Vec::new();
     for (name, edit) in ECONOMY {
         let mut drift = Script::new(
-            prediction.clone(),
+            live.clone(),
             vec![vec![attack.clone()], vec![backup.clone(), Action::EndTurn]],
         );
-        drift.update = |game, action| {
-            if let Action::Attack { unit, .. } = action {
-                game.units.get_mut(unit).unwrap().attacks_left = 0;
-                return false;
-            }
-            apply(game, action)
-        };
         drift.edit_first_success = edit;
         let report = teacher(0)
             .observed_turn(&mut drift, |_, _| {
@@ -510,6 +542,84 @@ fn check_reserve_after_purchase(prediction: &Game, purchased: u32, existing: u32
     assert!(
         unexpected.is_empty(),
         "unexpected reserve decisions: {unexpected:?}"
+    );
+
+    // Approach the victim before the strike. A drift during this move
+    // persists in *both* observations around the strike. Survival alone
+    // must not allow the reserve to inherit an unverified economy.
+    let center = prediction.units[&purchased].pos;
+    let mut approach = live.clone();
+    let start = approach
+        .map
+        .tiles
+        .values()
+        .find(|t| {
+            approach.wdist(t.pos, center) == 1
+                && approach.wdist(t.pos, target) > 1
+                && approach.rules.is_passable(t)
+                && !approach.rules.is_water(t)
+                && approach.units.values().all(|u| u.pos != t.pos)
+        })
+        .unwrap()
+        .pos;
+    let attacker = approach.units.get_mut(&purchased).unwrap();
+    attacker.pos = start;
+    attacker.moves_left = 10.;
+    let mut approach = approach.player_decision_view(0);
+    approach.rng = live.rng.clone();
+    let step = Action::Move {
+        unit: purchased,
+        to: center,
+    };
+    let mut projection = View::observe(&approach, 0).game().clone();
+    let mut actual = approach.clone();
+    apply(&mut actual, &step);
+    apply(&mut actual, &attack);
+    assert!((1..live.units[&enemy].hp).contains(&actual.units[&enemy].hp));
+    apply(&mut projection, &step);
+    apply(&mut projection, &attack);
+    assert!(!projection.units.contains_key(&enemy));
+    for (name, edit) in ECONOMY {
+        let mut drift = Script::new(
+            approach.clone(),
+            vec![
+                vec![step.clone()],
+                vec![attack.clone(), Action::EndTurn],
+                vec![backup.clone(), Action::EndTurn],
+            ],
+        );
+        drift.edit_first_success = edit;
+        let report = teacher(0)
+            .observed_turn(&mut drift, |_, _| {
+                Frame::conditional(
+                    vec![
+                        (enemy, vec![step.clone(), attack.clone()]),
+                        (enemy, vec![backup.clone()]),
+                    ],
+                    [],
+                )
+            })
+            .unwrap();
+        assert_eq!(report.rollbacks, 1, "{name}");
+        assert_eq!(drift.taken.first(), Some(&step));
+        assert_eq!(drift.taken.last(), Some(&Action::EndTurn));
+        if edit.is_none() {
+            assert_eq!(
+                drift.taken,
+                [
+                    step.clone(),
+                    attack.clone(),
+                    backup.clone(),
+                    Action::EndTurn
+                ]
+            );
+        } else if drift.taken.contains(&backup) {
+            unexpected.push((name, drift.taken, report.cancelled));
+        }
+    }
+    assert!(
+        unexpected.is_empty(),
+        "unexpected post-approach reserves: {unexpected:?}"
     );
 }
 
@@ -920,6 +1030,30 @@ fn verify_close(g: &Game) {
         "unexpected closing decisions: {unexpected:?}"
     );
 
+    // A public script can end its frame without EndTurn. The synthetic
+    // close comes after the checkpoint decision, so check the frame itself.
+    let fortify = Action::Fortify {
+        unit: warrior(&settled, 0),
+    };
+    for (name, edit) in ECONOMY {
+        let mut script = Script::new(settled.clone(), vec![vec![fortify.clone()]]);
+        script.edit_first_success = edit;
+        let report = teacher(0)
+            .observed_turn(&mut script, |_, _| Frame::ordinary([fortify.clone()]))
+            .unwrap();
+        assert_eq!(script.taken, [fortify.clone(), Action::EndTurn]);
+        assert_eq!((report.plans, report.synthetic), (1, 1));
+        if report.commits != u64::from(edit.is_none())
+            || report.rollbacks != u64::from(edit.is_some())
+        {
+            unexpected.push((name, report.ledger[0].status, report.commits));
+        }
+    }
+    assert!(
+        unexpected.is_empty(),
+        "unexpected short frame commits: {unexpected:?}"
+    );
+
     // The same successful log can conceal unlogged writes by take_turn.
     let mut replay = g.clone();
     apply(&mut replay, &Action::EndTurn);
@@ -1092,6 +1226,15 @@ fn check_tile_sightings(mut g: Game, unit: u32) {
     let climb = Action::Move { unit, to: hill };
     let fortify = Action::Fortify { unit };
     let collect = Action::Move { unit, to: site };
+    let script = |trial| {
+        Script::new(
+            trial,
+            vec![
+                vec![climb.clone()],
+                vec![fortify.clone(), collect.clone(), Action::EndTurn],
+            ],
+        )
+    };
     for kind in [
         None,
         Some("goody_hut"),
@@ -1103,13 +1246,8 @@ fn check_tile_sightings(mut g: Game, unit: u32) {
         if kind == Some("barbarian_camp") {
             trial.barb_camps.insert(site, 0);
         }
-        let mut s = Script::new(
-            trial,
-            vec![
-                vec![climb.clone()],
-                vec![fortify.clone(), collect.clone(), Action::EndTurn],
-            ],
-        );
+        let tile = trial.map.tiles[&site];
+        let mut s = script(trial);
         assert_eq!(s.offer().unwrap().view.digest(), initial.digest());
         let report = teacher(1)
             .observed_turn(&mut s, |_, view| {
@@ -1139,7 +1277,187 @@ fn check_tile_sightings(mut g: Game, unit: u32) {
             );
             assert_eq!(s.taken, [climb.clone(), fortify.clone(), Action::EndTurn]);
         }
+
+        // The same remembered tile can still be there or have been claimed
+        // under fog. Isolate the map from the separate live camp listing.
+        let mut charted = g.clone();
+        charted.players[0].explored.insert(site);
+        charted.players[0].remembered_tiles.remember(
+            site,
+            civvis::world::RememberedTile {
+                tile,
+                owner: None,
+                seen_turn: g.turn,
+            },
+            g.turn,
+        );
+        let known = View::observe(&charted, 0);
+        assert!(!known.game().player_can_see(0, site));
+        assert_eq!(known.game().map.tiles[&site].improvement.as_deref(), kind);
+        let digest = known.digest();
+        if kind == Some("goody_hut") {
+            // A forested hill was tall enough to see over the ridge. The
+            // forest and prize are now gone. Recomputing sight on memory
+            // falsely says the site is still visible before the climb.
+            let mut cleared = charted.clone();
+            let actual = cleared.map.tiles.get_mut(&site).unwrap();
+            actual.hills = true;
+            actual.road = 1;
+            let remembered = civvis::world::RememberedTile {
+                tile: civvis::world::Tile {
+                    feature: Some(Name::new("forest")),
+                    improvement: tile.improvement,
+                    ..*actual
+                },
+                owner: None,
+                seen_turn: cleared.turn,
+            };
+            cleared.players[0]
+                .remembered_tiles
+                .remember(site, remembered, cleared.turn);
+            assert!(!cleared.player_can_see(0, site));
+            let known = View::observe(&cleared, 0);
+            assert!(known.game().player_can_see(0, site));
+            for first in [climb.clone(), Action::MoveTo { unit, to: site }] {
+                let mut s = script(cleared.clone());
+                let r = teacher(1)
+                    .observed_turn(&mut s, |_, v| {
+                        if v.game().units[&unit].pos == from {
+                            return Frame::ordinary([first.clone(), collect.clone()]);
+                        }
+                        assert!(v.game().can_move(unit, site));
+                        Frame::ordinary([fortify.clone()])
+                    })
+                    .unwrap();
+                assert_eq!(r.ledger[0].status, "sighting", "{first:?}");
+                assert_eq!(r.ledger[1].status, "cancelled");
+                assert_eq!(s.taken, [climb.clone(), fortify.clone(), Action::EndTurn]);
+            }
+
+            // A direct endpoint can consume a remembered village before
+            // the first feedback. A real collection has its own evidence.
+            let endpoint = Action::MoveTo { unit, to: site };
+            for present in [true, false] {
+                let mut trial = charted.clone();
+                if present {
+                    *trial.map.tiles.get_mut(&site).unwrap() = tile;
+                }
+                let mut s = Script::new(trial, vec![vec![endpoint.clone()], vec![Action::EndTurn]]);
+                let r = teacher(0)
+                    .observed_turn(&mut s, |_, _| Frame::ordinary([endpoint.clone()]))
+                    .unwrap();
+                assert_eq!(s.game.units[&unit].pos, site);
+                assert_eq!(
+                    s.game.players[0]
+                        .counters
+                        .get("goody_huts_claimed")
+                        .copied()
+                        .unwrap_or_default(),
+                    i64::from(present)
+                );
+                assert_eq!(r.ledger[0].status == "sighting", !present);
+            }
+        }
+        if kind == Some("barbarian_camp") {
+            // A counter increment can belong to the first step. The
+            // remembered endpoint is empty and must still invalidate.
+            let mut intermediate = charted.clone();
+            intermediate.map.tiles.get_mut(&hill).unwrap().improvement =
+                Some(Name::new("barbarian_camp"));
+            intermediate.barb_camps.insert(hill, 0);
+            let endpoint = Action::MoveTo { unit, to: site };
+            let mut s = Script::new(
+                intermediate,
+                vec![vec![endpoint.clone()], vec![Action::EndTurn]],
+            );
+            assert!(s
+                .offer()
+                .unwrap()
+                .view
+                .game()
+                .barb_camps
+                .contains_key(&hill));
+            let r = teacher(0)
+                .observed_turn(&mut s, |_, _| Frame::ordinary([endpoint.clone()]))
+                .unwrap();
+            assert_eq!(s.game.units[&unit].pos, site);
+            assert_eq!(s.game.players[0].counters["camps"], 1);
+            assert!(!s.game.barb_camps.contains_key(&hill));
+            assert_eq!(r.ledger[0].status, "sighting", "{r:?}");
+        }
+        for gone in [false, true] {
+            if gone && kind.is_none() {
+                continue;
+            }
+            let mut trial = charted.clone();
+            if !gone {
+                *trial.map.tiles.get_mut(&site).unwrap() = tile;
+                if kind == Some("barbarian_camp") {
+                    trial.barb_camps.insert(site, 0);
+                }
+            }
+            let mut s = script(trial);
+            assert_eq!(s.offer().unwrap().view.digest(), digest);
+            let report = teacher(1)
+                .observed_turn(&mut s, |_, view| {
+                    let v = view.game();
+                    if v.units[&unit].pos == from {
+                        return Frame::ordinary([climb.clone(), collect.clone()]);
+                    }
+                    assert_eq!(v.units[&unit].pos, hill);
+                    assert!(v.player_can_see(0, site) && v.can_move(unit, site));
+                    assert!(v.map.tiles[&site].improvement.is_none());
+                    Frame::ordinary([fortify.clone()])
+                })
+                .unwrap();
+            if gone {
+                assert_eq!(report.ledger[0].status, "sighting", "{kind:?} {report:?}");
+                assert_eq!(report.ledger[1].action, collect);
+                assert_eq!(report.ledger[1].status, "cancelled");
+                assert_eq!(
+                    (report.plans, report.rollbacks, report.cancelled),
+                    (2, 1, 1)
+                );
+                assert_eq!(report.attempts[1].selection.plan, 2);
+                assert_eq!(s.taken, [climb.clone(), fortify.clone(), Action::EndTurn]);
+            } else {
+                assert_eq!(report.ledger[0].status, "exact", "{kind:?} {report:?}");
+                assert_eq!((report.plans, report.cancelled), (1, 0));
+                assert_eq!(s.taken, [climb.clone(), collect.clone(), Action::EndTurn]);
+                if kind == Some("barbarian_camp") {
+                    assert_eq!(report.ledger[1].status, "exact", "{report:?}");
+                    assert_eq!(s.game.players[0].counters["camps"], 1);
+                }
+            }
+        }
     }
+
+    // With memory off, climbing hides a camp behind the warrior from both
+    // the map and the live list. Losing sight alone should keep the plan.
+    let behind = (4, 2);
+    g.map.tiles.get_mut(&behind).unwrap().improvement = Some(Name::new("barbarian_camp"));
+    g.barb_camps.insert(behind, 0);
+    let mut s = script(g);
+    let before = s.offer().unwrap().view.game();
+    assert!(before.barb_camps.contains_key(&behind));
+    assert_eq!(
+        before.map.tiles[&behind].improvement.as_deref(),
+        Some("barbarian_camp")
+    );
+    let report = teacher(1)
+        .observed_turn(&mut s, |_, _| {
+            Frame::ordinary([climb.clone(), fortify.clone()])
+        })
+        .unwrap();
+    let after = View::observe(&s.game, 0);
+    assert!(!after.game().player_can_see(0, behind));
+    assert!(after.game().map.tiles[&behind].improvement.is_none());
+    assert!(!after.game().barb_camps.contains_key(&behind));
+    assert_eq!(
+        (report.plans, report.rollbacks, report.cancelled),
+        (1, 0, 0)
+    );
+    assert_eq!(s.taken, [climb, fortify, Action::EndTurn]);
 }
 
 #[test]
@@ -1777,6 +2095,9 @@ fn surviving_target_releases_only_the_conditional_reserve() {
             [ordinary.clone()],
         )
     };
+    av2_reserve::verify(&ready, target, &attack, &backup, &ordinary, volley);
+    av2_backup::check(&ready, unit, target);
+
     // The missing predicted kill is the first mismatch. A simultaneous
     // change in a city's defenses must still veto the conditional exception.
     ready.units.get_mut(&target).unwrap().hp = 1;
@@ -1803,27 +2124,36 @@ fn surviving_target_releases_only_the_conditional_reserve() {
     );
     assert_eq!((report.rollbacks, report.cancelled), (1, 2));
 
-    let mut s = Script::new(
-        g,
-        vec![
-            vec![attack.clone()],
-            vec![backup.clone()],
-            vec![ordinary.clone(), Action::EndTurn],
-        ],
-    );
-    s.update = |g, a| {
-        if let Action::Attack { unit, .. } = a {
-            if *unit != 995 {
-                // The projected kill instead left a visible survivor.
-                g.units.get_mut(unit).unwrap().attacks_left = 0;
+    // Spending the attack token without a blow is insufficient.
+    // Neither an apparent credit nor an untouched economy proves combat.
+    let changes: [Option<Edit>; 2] = [
+        None,
+        Some(|game: &mut Game| {
+            let attacker = game
+                .units
+                .values_mut()
+                .find(|u| u.owner == 0 && u.attacks_left == 0 && u.kind.as_str() == "warrior")
+                .unwrap();
+            attacker.damage_dealt += 1;
+        }),
+    ];
+    for change in changes {
+        let mut s = Script::new(
+            g.clone(),
+            vec![vec![attack.clone()], vec![backup.clone(), Action::EndTurn]],
+        );
+        s.update = |game, a| {
+            if let Action::Attack { unit, .. } = a {
+                game.units.get_mut(unit).unwrap().attacks_left = 0;
                 return false;
             }
-        }
-        apply(g, a)
-    };
-    let report = teacher(0).observed_turn(&mut s, |_, _| volley()).unwrap();
-    assert_eq!(s.taken, [attack, backup, Action::EndTurn], "{report:?}");
-    assert_eq!((report.rollbacks, report.cancelled), (1, 1));
+            apply(game, a)
+        };
+        s.edit_first_success = change;
+        let report = teacher(0).observed_turn(&mut s, |_, _| volley()).unwrap();
+        assert_eq!(s.taken, [attack.clone(), Action::EndTurn], "{report:?}");
+        assert_eq!((report.rollbacks, report.cancelled), (1, 2));
+    }
 }
 
 fn verify_case(seed: u64, seat: usize, mode: &'static str) {

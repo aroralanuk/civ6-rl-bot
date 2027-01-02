@@ -1,0 +1,300 @@
+[
+  {
+    "attack_offset": 28,
+    "evidence": {
+      "adoption": {
+        "action": {
+          "government": "theocracy",
+          "type": "government"
+        },
+        "after": {
+          "game": "fnv1a64:64c8ac8410dca3aa",
+          "log": "fnv1a64:d7910a610e2e3c8f"
+        },
+        "before": {
+          "game": "fnv1a64:df051d4ccf98200a",
+          "log": "fnv1a64:846703767a0c0f00"
+        },
+        "error": null,
+        "first": true,
+        "visible_offer": true
+      },
+      "buy": {
+        "city": 16,
+        "currency": "faith",
+        "formation": 0,
+        "type": "buy",
+        "unit": "pikeman"
+      },
+      "control": {
+        "after": {
+          "game": "fnv1a64:df051d4ccf98200a",
+          "log": "fnv1a64:846703767a0c0f00"
+        },
+        "anarchy": 0,
+        "before": {
+          "game": "fnv1a64:df051d4ccf98200a",
+          "log": "fnv1a64:846703767a0c0f00"
+        },
+        "births": [],
+        "center": [
+          5,
+          8
+        ],
+        "civic": true,
+        "error": "faith cannot purchase that unit",
+        "faith": 893.9499999999989,
+        "government": "oligarchy",
+        "paid": 0.0,
+        "queue": null,
+        "quote": null,
+        "remaining_stock": null,
+        "resource": null,
+        "stock": null,
+        "tech": true,
+        "trainable": true,
+        "visible_offer": false
+      },
+      "deploy": {
+        "actor": 127,
+        "attempt": null,
+        "before": {
+          "game": "fnv1a64:0d7ed119f1423224",
+          "log": "fnv1a64:c1de8f58b1a71a69"
+        },
+        "flat": [
+          [
+            4,
+            8
+          ],
+          [
+            4,
+            9
+          ]
+        ],
+        "from": [
+          5,
+          8
+        ],
+        "hills": []
+      },
+      "enabled": {
+        "after": {
+          "game": "fnv1a64:0d7ed119f1423224",
+          "log": "fnv1a64:c1de8f58b1a71a69"
+        },
+        "anarchy": 0,
+        "before": {
+          "game": "fnv1a64:64c8ac8410dca3aa",
+          "log": "fnv1a64:d7910a610e2e3c8f"
+        },
+        "births": [
+          {
+            "formation": 0,
+            "id": 127,
+            "kind": "pikeman",
+            "moves": 2.0,
+            "owner": 1,
+            "pos": [
+              5,
+              8
+            ]
+          }
+        ],
+        "center": [
+          5,
+          8
+        ],
+        "civic": true,
+        "error": null,
+        "faith": 893.9499999999989,
+        "government": "theocracy",
+        "paid": 153.0,
+        "queue": null,
+        "quote": 153.0,
+        "remaining_stock": null,
+        "resource": null,
+        "stock": null,
+        "tech": true,
+        "trainable": true,
+        "visible_offer": true
+      },
+      "schema": "task29.faith/1",
+      "seat": 1,
+      "turn": 137
+    },
+    "offset": 16,
+    "projected_birth": 128,
+    "result": {
+      "born": 127,
+      "deployed": false,
+      "enabled": true,
+      "first_adoption": true,
+      "paid": true,
+      "promotion": "HOLD",
+      "refused_without_adoption": true,
+      "visible_choices": false
+    }
+  },
+  {
+    "attack_offset": 35,
+    "evidence": {
+      "adoption": {
+        "action": {
+          "government": "theocracy",
+          "type": "government"
+        },
+        "after": {
+          "game": "fnv1a64:539d999fc74804a8",
+          "log": "fnv1a64:527632a3a240097d"
+        },
+        "before": {
+          "game": "fnv1a64:fac6b5a55dad399a",
+          "log": "fnv1a64:5a9300c6f58efa55"
+        },
+        "error": null,
+        "first": true,
+        "visible_offer": true
+      },
+      "buy": {
+        "city": 41,
+        "currency": "faith",
+        "formation": 0,
+        "type": "buy",
+        "unit": "pikeman"
+      },
+      "control": {
+        "after": {
+          "game": "fnv1a64:fac6b5a55dad399a",
+          "log": "fnv1a64:5a9300c6f58efa55"
+        },
+        "anarchy": 0,
+        "before": {
+          "game": "fnv1a64:fac6b5a55dad399a",
+          "log": "fnv1a64:5a9300c6f58efa55"
+        },
+        "births": [],
+        "center": [
+          2,
+          6
+        ],
+        "civic": true,
+        "error": "faith cannot purchase that unit",
+        "faith": 893.9499999999989,
+        "government": "oligarchy",
+        "paid": 0.0,
+        "queue": {
+          "unit": "caravel"
+        },
+        "quote": null,
+        "remaining_stock": null,
+        "resource": null,
+        "stock": null,
+        "tech": true,
+        "trainable": true,
+        "visible_offer": false
+      },
+      "deploy": {
+        "actor": 127,
+        "attempt": {
+          "action": {
+            "to": [
+              3,
+              5
+            ],
+            "type": "move",
+            "unit": 127
+          },
+          "after": {
+            "game": "fnv1a64:377a363a3fcff8e1",
+            "log": "fnv1a64:b8ef231791d9ecaa"
+          },
+          "error": null,
+          "initially_empty": true,
+          "position": [
+            3,
+            5
+          ]
+        },
+        "before": {
+          "game": "fnv1a64:143d59f72a824aed",
+          "log": "fnv1a64:efd8539cb4f6ca24"
+        },
+        "flat": [
+          [
+            3,
+            6
+          ]
+        ],
+        "from": [
+          2,
+          6
+        ],
+        "hills": [
+          [
+            3,
+            5
+          ]
+        ]
+      },
+      "enabled": {
+        "after": {
+          "game": "fnv1a64:143d59f72a824aed",
+          "log": "fnv1a64:efd8539cb4f6ca24"
+        },
+        "anarchy": 0,
+        "before": {
+          "game": "fnv1a64:539d999fc74804a8",
+          "log": "fnv1a64:527632a3a240097d"
+        },
+        "births": [
+          {
+            "formation": 0,
+            "id": 127,
+            "kind": "pikeman",
+            "moves": 2.0,
+            "owner": 1,
+            "pos": [
+              2,
+              6
+            ]
+          }
+        ],
+        "center": [
+          2,
+          6
+        ],
+        "civic": true,
+        "error": null,
+        "faith": 893.9499999999989,
+        "government": "theocracy",
+        "paid": 153.0,
+        "queue": {
+          "unit": "caravel"
+        },
+        "quote": 153.0,
+        "remaining_stock": null,
+        "resource": null,
+        "stock": null,
+        "tech": true,
+        "trainable": true,
+        "visible_offer": true
+      },
+      "schema": "task29.faith/1",
+      "seat": 1,
+      "turn": 137
+    },
+    "offset": 31,
+    "projected_birth": 130,
+    "result": {
+      "born": 127,
+      "deployed": true,
+      "enabled": true,
+      "first_adoption": true,
+      "paid": true,
+      "promotion": "HOLD",
+      "refused_without_adoption": true,
+      "visible_choices": true
+    }
+  }
+]

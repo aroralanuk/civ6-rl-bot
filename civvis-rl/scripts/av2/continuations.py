@@ -9,7 +9,7 @@ from functools import lru_cache
 from itertools import groupby, pairwise
 import re
 
-from . import causes, custody, gates, interventions as iv
+from . import causes, custody, execution, gates, interventions as iv, replay_receipts, turn_receipts
 from .causes import require, same, uint
 
 
@@ -88,28 +88,56 @@ def _outcome(row, field, arm, end):
                 military_provenance=detail["military_provenance"])
 
 
+def _verified_history(case):
+    """Verify the physical path even if there are no choices to compare."""
+    row, events = case["row"], case["events"]
+    settings = _design()["variants"][row["variant"]]
+    turn_receipts.validate_path(row, events, settings)
+    split = row["native_detail"]["counters"]["ai_turns"] + 1
+    replay_receipts._trace(row, events[:split], "N", "native", [])
+    execution.summarize([row], settings)
+    return iv.verified_transcript(case)
+
+
 def _read(name, case, key, read_transcript):
     row, events = case["row"], case["events"]
     settings = _design()["variants"][name]
     mode = settings["mode"]
+    split = sum(e["arm"] == "N" for e in events)
+    native, played = events[:split], events[split:]
     require(row["schema"] == "av2.outcome/1" and row["variant"] == name and row["executor"] == mode
-            and same(row["key"], key) and {e["arm"] for e in events} == {"N", mode},
+            and same(row["key"], key) and played and all(e["arm"] == mode for e in played),
             "wrong screen1 treatment or arms")
-    native = [e for e in events if e["arm"] == "N"]
-    played = [e for e in events if e["arm"] == mode]
     causes.check_events(key, "N", native)
-    history = read_transcript(case)
     require(len(native) >= 2 and same(_stamp(native[0]["before"]), played[0]["before"]),
             "unpaired initial states")
     for batch, following in pairwise(native):
         require(batch["status"] == "ai_batch" and batch["source"] == "ai_log"
                 and _stamp(batch["after"]) == following["before"], "disconnected native path")
-    end = played[-2]  # The final teacher receipt follows the terminal observation.
+    if key["seat"] == 1 and played[0]["status"] == "ai_batch":
+        require(same(native[0]["after"], played[0]["after"]), "different opening opponent batch")
+    opening_finish = key["seat"] == 1 and len(native) == 2 and native[-1]["end_cause"] == "finished"
+    no_reports = row["coverage"]["turns"] == 0
+    ended_before_teacher = key["seat"] == 1 and len(played) == 2 and played[0]["status"] == "ai_batch"
+    require(opening_finish == ended_before_teacher, "different opening finish")
+    if opening_finish:
+        require(no_reports and played[1]["end_cause"] == "finished"
+                and native[0]["before"]["log"] == "fnv1a64:0000000000000000"
+                and native[0]["after"]["log"] != native[0]["before"]["log"], "invalid opening finish")
+    elif no_reports:
+        require(any(e["source"] == "automatic" and e["status"] == "applied" for e in played),
+                "missing teacher and automatic orders")
+    # A reset can drain several automatic turns. Only an indexed decision
+    # creates an executor report following the terminal observation.
+    history = _verified_history(case) if no_reports else read_transcript(case)
+    end = played[-1 if no_reports else -2]
     require(same(end["before"], end["after"]) and same(end["decision"], row["coverage"]["decisions"])
             and row["ttm_detail"]["replans"] <= settings["extra"] * row["coverage"]["turns"],
             "invalid executor boundary or budget")
     baseline = _outcome(row, "native", "N", native[-1])
     outcome = _outcome(row, "ttm", mode, end)
+    if opening_finish:
+        require(same(baseline, outcome), "different outcomes before the first teacher turn")
     # All repeated N runs owe the same full path, including the finalizer.
     detail = {k: v for k, v in row["native_detail"].items() if k not in ("cpu_ns", "wall_ns")}
     return history, outcome, baseline, (native, detail, row["native"])
@@ -164,7 +192,7 @@ def _choices(left, right):
 
 def verified_compare(variant: str, cases: dict) -> dict:
     """Check attempt ledgers and per-turn budgets on all four arms before comparison."""
-    return _compare(variant, cases, iv.verified_transcript)
+    return _compare(variant, cases, _verified_history)
 
 
 def compare(variant: str, cases: dict) -> dict:

@@ -1,6 +1,8 @@
 """No wheel, Git history, cargo, writable source tree or real panel required."""
 
+import fcntl
 import json
+import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
@@ -259,6 +261,41 @@ def test_locked_plan_and_actual_reconciliation(tmp_path, roster):
         ledger.actual("shard", uses)
     with pytest.raises(ValueError):
         ledger.reconcile()
+
+
+@pytest.mark.parametrize("state,error", [
+    ("matched", None), ("pending", "missing actual uses"), ("quarantined", "ledger violation"),
+])
+def test_reconcile_frozen_ledger(tmp_path, roster, monkeypatch, state, error):
+    ledger = c.Ledger(tmp_path, fixture=True)
+    uses = [c.Use("dev", 10000)]
+    ledger.reserve("case", uses)
+    if state == "matched":
+        ledger.actual("case", uses)
+    elif state == "quarantined":
+        with pytest.raises(ValueError, match="actual use differs"):
+            ledger.actual("case", [c.Use("dev", 10001)])
+    ledger.path.chmod(0o444)
+    before = ledger.path.read_bytes()
+
+    # Privileged users can still open a 0444 file for writing.
+    flock = fcntl.flock
+    locks = []
+
+    def record_lock(f, operation):
+        flags = fcntl.fcntl(f, fcntl.F_GETFL)
+        locks.append((flags & (os.O_ACCMODE | os.O_APPEND), operation))
+        return flock(f, operation)
+
+    monkeypatch.setattr(fcntl, "flock", record_lock)
+    if error is None:
+        ledger.reconcile()
+    else:
+        with pytest.raises(ValueError, match=error):
+            ledger.reconcile()
+    assert locks == [(os.O_RDONLY, fcntl.LOCK_SH)]
+    assert ledger.path.read_bytes() == before
+    assert ledger.path.stat().st_mode & 0o777 == 0o444
 
 
 @pytest.mark.parametrize("key", ["unplanned", None, "", "   ", ["bad"], 123, "\ud800"])

@@ -17,7 +17,7 @@ use civvis_env::{hash, manifest, trace};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::memory::{sighting, Bindings, Memory, Movement};
+use super::memory::{confirm_camp, sighting, Bindings, Memory, Movement};
 use super::native;
 use super::observed::{self, Frame, Request, View, MAX_REQUESTS};
 use super::protocol::*;
@@ -299,6 +299,16 @@ impl Teacher {
         status: &mut Status,
         observe: impl FnMut(&Selection, &[trace::Event]) -> Result<()>,
     ) -> Result<Report> {
+        self.play_turn_inner(env, status, None, observe)
+    }
+
+    fn play_turn_inner(
+        &mut self,
+        env: &mut Env,
+        status: &mut Status,
+        probe: Option<&mut RefreshProbe>,
+        observe: impl FnMut(&Selection, &[trace::Event]) -> Result<()>,
+    ) -> Result<Report> {
         let _watchdog = worker_watchdog(self.watchdog)?;
         let pending = Offer::read(env, status);
         env.set_trace(true);
@@ -310,8 +320,8 @@ impl Teacher {
             observe,
         };
         match self.settings.mode {
-            Mode::V => self.observed_turn(&mut table, observed::plan),
-            mode => self.drive(&mut table, |t, ai, view| {
+            Mode::V => self.drive_observed(&mut table, probe, observed::plan),
+            mode => self.drive(&mut table, None, |t, ai, view| {
                 native_proposal(t.env.game(), view.seat, ai, mode)
             }),
         }
@@ -322,12 +332,21 @@ impl Teacher {
     pub fn observed_turn<T: Table>(
         &mut self,
         table: &mut T,
+        planner: impl FnMut(&mut AdvancedAi, &View) -> Frame,
+    ) -> Result<Report> {
+        self.drive_observed(table, None, planner)
+    }
+
+    fn drive_observed<T: Table>(
+        &mut self,
+        table: &mut T,
+        probe: Option<&mut RefreshProbe>,
         mut planner: impl FnMut(&mut AdvancedAi, &View) -> Frame,
     ) -> Result<Report> {
         if self.settings.mode != Mode::V {
             return Err("observed proposal requires V".into());
         }
-        self.drive(table, |_, ai, view| Proposal {
+        self.drive(table, probe, |_, ai, view| Proposal {
             frame: planner(ai, view),
             native: None,
             refreshes: 0,
@@ -337,6 +356,7 @@ impl Teacher {
     fn drive<T: Table>(
         &mut self,
         table: &mut T,
+        probe: Option<&mut RefreshProbe>,
         mut propose: impl FnMut(&T, &mut AdvancedAi, &View) -> Proposal,
     ) -> Result<Report> {
         let start = Instant::now();
@@ -353,6 +373,8 @@ impl Teacher {
         let mut run = Turn {
             teacher: self,
             table,
+            probe,
+            granted: false,
             report: Report {
                 turn,
                 ..Default::default()
@@ -364,7 +386,7 @@ impl Teacher {
         };
         let mut unchanged = 0;
         while run.active()
-            && run.report.plans <= u64::from(run.teacher.settings.extra)
+            && run.report.plans <= u64::from(run.teacher.settings.extra) + u64::from(run.granted)
             && unchanged < MAX_UNCHANGED
         {
             run.check_time()?;
@@ -390,6 +412,17 @@ impl Teacher {
                 run.report.replan_ns += elapsed;
             }
             let decisions = run.teacher.coverage.decisions;
+            if run.granted {
+                let refreshed = json!({
+                    "turn": turn, "decision": decisions, "plan": run.report.plans,
+                    "view": initial, "menu": run.offer().menu,
+                    "proposal": refresh_requests(&proposal.frame), "overflow": proposal.frame.overflow,
+                });
+                let probe = run.probe.as_mut().expect("engineering refresh");
+                if probe.refreshed.replace(refreshed).is_some() {
+                    return Err("second engineering refresh".into());
+                }
+            }
             let moved = run.report.movements.len();
             let count = proposal.frame.requests.len() as u64;
             if run.report.plans == 1 {
@@ -457,7 +490,7 @@ pub fn legacy_control<T: Table>(table: &mut T, orders: &[Action]) -> Result<Repo
         return Err("expected a single bounded legacy control turn".into());
     }
     let seat = table.offer().ok_or("no control decision")?.view.seat;
-    Teacher::new(seat, true, Settings::legacy())?.drive(table, |_, _, _| Proposal {
+    Teacher::new(seat, true, Settings::legacy())?.drive(table, None, |_, _, _| Proposal {
         frame: Frame::ordinary(orders.iter().cloned()),
         native: None,
         refreshes: 0,
@@ -536,6 +569,8 @@ fn native_proposal(board: &Game, seat: usize, ai: &mut AdvancedAi, mode: Mode) -
 struct Turn<'a, T> {
     teacher: &'a mut Teacher,
     table: &'a mut T,
+    probe: Option<&'a mut RefreshProbe>,
+    granted: bool,
     report: Report,
     failed: Vec<(String, Action)>,
     consecutive_captures: u64,
@@ -824,6 +859,56 @@ impl<T: Table> Turn<'_, T> {
         Ok(())
     }
 
+    // Both arms use the ordinary guard, including the verified foundations,
+    // current K-limited offer and refusal masks. Only the engineering pair
+    // inspects this guard at exhaustion. No opportunity can be banked.
+    fn production_opened(&mut self, unassigned: &[u32], frame: &Frame, offset: usize) -> bool {
+        let spare = self.report.plans <= u64::from(self.teacher.settings.extra);
+        let decision = self.teacher.coverage.decisions;
+        if !spare
+            && !self.probe.as_ref().is_some_and(|p| {
+                p.turn == self.report.turn
+                    && p.decision == decision
+                    && p.guard.is_none()
+                    && self.report.plans == u64::from(self.teacher.settings.extra) + 1
+            })
+        {
+            return false;
+        }
+        if !self.offer().menu.contains(&Action::EndTurn) || self.blocked(&Action::EndTurn) {
+            return false;
+        }
+        let view = self.view();
+        let Some(city) = self.offer().menu.iter().find_map(|a| {
+            let Action::Produce { city, .. } = a else {
+                return None;
+            };
+            let c = view.game().cities.get(city)?;
+            (unassigned.contains(city)
+                && c.owner == view.seat
+                && c.queue.is_empty()
+                && !self.blocked(a))
+            .then_some(c)
+        }) else {
+            return false;
+        };
+        if spare {
+            return true;
+        }
+        // Snapshot the pending request before either submitting or declining
+        // it. The next frame, if any, is generated by observed::plan as usual.
+        let guard = json!({
+            "turn": self.report.turn, "decision": decision, "plan": self.report.plans,
+            "offset": offset, "proposal": refresh_requests(frame), "overflow": frame.overflow,
+            "ledger_prefix": self.report.ledger, "view": view.digest(), "menu": self.offer().menu,
+            "city": city.id, "owner": city.owner, "queue": city.queue,
+        });
+        let probe = self.probe.as_mut().expect("exhausted engineering guard");
+        probe.guard = Some(guard);
+        self.granted = probe.treatment;
+        self.granted
+    }
+
     /// A frame may finish without being safe to commit, e.g. projected
     /// handles were rebound or conditional combat had a different outcome.
     fn frame(&mut self, proposal: Proposal, initial: &View) -> Result<(bool, bool)> {
@@ -836,9 +921,21 @@ impl<T: Table> Turn<'_, T> {
         let mut reserve_only = None;
         let mut broken = frame.requests.is_empty();
         let mut last_actual = None;
+        let mut verified_close = false;
+        // A single observed frame can plan a settlement before it has seen
+        // the new city's offers. Remember only real, verified foundations.
+        let mut unassigned = Vec::new();
         for (offset, r) in frame.requests.iter().enumerate() {
             self.requested(&r.action);
-            if broken || !self.active() || reserve_only.is_some() && reserve_only != r.target {
+            // Survival authorizes a specific backup only while its support
+            // still matches. An approach can change it before the next order.
+            if broken
+                || !self.active()
+                || reserve_only.is_some()
+                    && (reserve_only != r.target
+                        || !ids.same_player(&projection, self.view())?
+                        || !ids.same_owned_economy(&projection, self.view())?)
+            {
                 self.report.cancelled += 1;
                 self.report.record(
                     offset,
@@ -878,17 +975,36 @@ impl<T: Table> Turn<'_, T> {
                     continue;
                 }
             };
-            let result = self.execute(&action, offset)?;
+            // Give V another ordinary plan before closing the turn if
+            // production has just opened. Keep verified intervening orders.
+            // Neither the planner nor this check can see past the offered K.
+            if action == Action::EndTurn
+                && !unassigned.is_empty()
+                && self.production_opened(&unassigned, &frame, offset)
+            {
+                self.report.record(offset, &r.action, "production_opened");
+                broken = true;
+                continue;
+            }
+            let result = self.execute(&action, offset, reserve_only.is_some())?;
             let mut reason = result.reason;
             if let Some(after) = result.after {
                 // Verify against the plan only AFTER the real order. The two
                 // projections use disjoint inputs. R follows its native log.
                 let seat = self.teacher.seat;
+                // The two observations around a strike can share drift
+                // inherited from an earlier approach. Preserve the comparison
+                // with the pre-strike plan before advancing the projection.
+                let reserve_support = r.target.is_some()
+                    && strike_target(&action).is_some()
+                    && ids.same_player(&projection, &before)?
+                    && ids.same_owned_economy(&projection, &before)?;
                 let applied = if let Some(n) = &mut native {
                     let success = n.replay.apply(seat, &r.action).is_ok();
                     projection = View::observe(&n.replay, seat).game().clone();
                     success
                 } else {
+                    confirm_camp(&mut projection, &before, &action);
                     projection.apply(seat, &r.action).is_ok()
                 };
                 let verified = if !applied {
@@ -902,7 +1018,7 @@ impl<T: Table> Turn<'_, T> {
                 } else if action == Action::EndTurn && !ids.same_player(&projection, &after)? {
                     Err("closing_player_changed")
                 } else if action == Action::EndTurn
-                    && !ids.same_owned_cities(&projection, &after)?
+                    && !ids.same_owned_economy(&projection, &after)?
                 {
                     Err("city_changed")
                 } else {
@@ -920,12 +1036,12 @@ impl<T: Table> Turn<'_, T> {
                     // A survival roll can release only the explicitly
                     // conditional reserve against this same visible unit.
                     if let Some(target) = r.target.filter(|&id| {
-                        same_target(&before, &after, id)
+                        reserve_support
+                            && matches!(failure, "roster_changed" | "unit_changed")
+                            && same_target(&before, &after, id)
                             && !projection.units.contains_key(&id)
-                            && strike_target(&action).is_some()
                             && Bindings::districts_unchanged(&before, &after)
                             && unchanged_support(&before, &after, &action, id)
-                            && matches!(failure, "roster_changed" | "unit_changed")
                     }) {
                         reserve_only = Some(target);
                         projection = after.game().clone();
@@ -935,14 +1051,32 @@ impl<T: Table> Turn<'_, T> {
                 } else {
                     if result.reason == "exact" {
                         self.covered(&r.action);
+                        if self.teacher.settings.mode == Mode::V {
+                            match &action {
+                                // bind() already verified exactly one new
+                                // owned city at the Settler's location.
+                                Action::FoundCity { .. } => unassigned.extend(
+                                    after
+                                        .game()
+                                        .cities
+                                        .values()
+                                        .filter(|c| {
+                                            c.owner == seat
+                                                && !before.game().cities.contains_key(&c.id)
+                                        })
+                                        .map(|c| c.id),
+                                ),
+                                Action::Produce { city, .. } => unassigned.retain(|id| id != city),
+                                _ => {}
+                            }
+                        }
                     }
                     if self.active() && ids.check(&projection, self.view()).is_err() {
                         reason = "automatic_change";
                         broken = true;
                     }
-                    if native.is_some() {
-                        last_actual = Some(after);
-                    }
+                    verified_close = action == Action::EndTurn;
+                    last_actual = Some(after);
                 }
             } else {
                 broken = true;
@@ -954,6 +1088,22 @@ impl<T: Table> Turn<'_, T> {
         }
         let complete = !broken && !frame.overflow && reserve_only.is_none();
         let mut commit = complete && !ids.remapped();
+        if commit && !verified_close {
+            // A short frame can complete before the synthetic EndTurn.
+            // Check the final pending observation, including any automation,
+            // or the immediate feedback if the turn has already advanced.
+            let actual = if self.active() {
+                Some(self.view())
+            } else {
+                last_actual.as_ref()
+            };
+            commit = match actual {
+                Some(view) => {
+                    ids.same_player(&projection, view)? && ids.same_owned_economy(&projection, view)?
+                }
+                None => false,
+            };
+        }
         if let Some(n) = native.filter(|_| commit) {
             commit = match last_actual {
                 Some(after) => native_checkpoint_matches(&n.planned, &n.replay, &after)?,
@@ -964,7 +1114,7 @@ impl<T: Table> Turn<'_, T> {
         Ok((complete, commit))
     }
 
-    fn execute(&mut self, action: &Action, offset: usize) -> Result<Execution> {
+    fn execute(&mut self, action: &Action, offset: usize, reserve: bool) -> Result<Execution> {
         if self.blocked(action) {
             self.report.prevented += 1;
             return Ok(Execution::stop("prevented"));
@@ -1058,10 +1208,14 @@ impl<T: Table> Turn<'_, T> {
             }
             let mut expected = before.game().clone();
             let ids = Bindings::new(&before);
-            if expected.apply(before.seat, &step).is_err()
-                || ids.check(&expected, &after).is_err()
-                || self.active() && ids.check(&expected, self.view()).is_err()
-            {
+            let applied = expected.apply(before.seat, &step).is_ok();
+            let diverged = |view: &View| -> Result<bool> {
+                Ok(ids.check(&expected, view).is_err()
+                    || reserve
+                        && (!ids.same_player(&expected, view)?
+                            || !ids.same_owned_economy(&expected, view)?))
+            };
+            if !applied || diverged(&after)? || self.active() && diverged(self.view())? {
                 reason = "step_changed";
                 break;
             }
@@ -1113,34 +1267,68 @@ fn strike_target(action: &Action) -> Option<Pos> {
 // A changed combat roll may affect the two participants. Compare the rest
 // of the observed board, even when the first mismatch hid a second one.
 fn unchanged_support(before: &View, after: &View, action: &Action, target: u32) -> bool {
-    let mut support = before.game().clone();
-    let attacker = match *action {
-        Action::Attack { unit, .. } | Action::Ranged { unit, .. } => Some(unit),
-        Action::CityStrike { city, .. } => {
-            let Some(c) = support.cities.get_mut(&city) else {
-                return false;
-            };
-            c.struck = true;
-            None
-        }
+    // The pin's conditional volleys consist of unit attacks. A lost
+    // attack token alone cannot establish that the defender took a hit.
+    let (unit, pos) = match *action {
+        Action::Attack { unit, target } | Action::Ranged { unit, target } => (unit, target),
         _ => return false,
     };
-    for id in std::iter::once(target).chain(attacker) {
-        let Some(original) = support.units.remove(&id) else {
-            return false;
-        };
-        if let Some(actual) = after.game().units.get(&id) {
-            if (actual.owner, actual.kind) != (original.owner, original.kind) {
-                return false;
-            }
-            support.units.insert(id, actual.clone());
-        }
+    if !before.sees(pos) || !after.sees(pos) || before.game().map.tiles != after.game().map.tiles {
+        return false;
     }
-    // The projected defender died. The usual comparisons against that
-    // projection have already stopped at a roster or unit mismatch.
-    // Authorize the reserve only on positive evidence from the two views.
+    let Some(roll) = survivor_roll(before, after, action, unit, target) else {
+        return false;
+    };
+    // Verify both participants, combat credit, weariness, and unrelated
+    // support on a disposable board. Never copy the actual wounds into it.
+    let mut support = before.game().clone();
+    support.rng = roll;
     let ids = Bindings::new(before);
-    ids.check(&support, after).is_ok()
+    support.apply(before.seat, action).is_ok()
+        && same_boundary(&support, after)
+        && ids.check(&support, after).is_ok()
+        && matches!(ids.same_owned_economy(&support, after), Ok(true))
+}
+
+// The pin resets every View's RNG from public turn and seat. Look for a
+// witness to both HP losses in that disposable stream only. Bound the
+// scalar rolls and replay at most one order, with no AI plan. A valid but
+// unwitnessed roll must still invalidate the suffix.
+fn survivor_roll(
+    before: &View,
+    after: &View,
+    action: &Action,
+    unit: u32,
+    target: u32,
+) -> Option<civvis::rng::Rng> {
+    use civvis::game::damage;
+
+    let g = before.game();
+    let (attack, defense) = match *action {
+        Action::Attack { .. } => g.melee_exchange_strengths(unit, target),
+        Action::Ranged { target: pos, .. } => g.ranged_strike_strengths(unit, target, pos),
+        _ => return None,
+    }?;
+    let dealt = g.units.get(&target)?.hp - after.game().units.get(&target)?.hp;
+    let taken = g.units.get(&unit)?.hp - after.game().units.get(&unit)?.hp;
+    if dealt <= 0 || taken < 0 {
+        return None;
+    }
+    let mut stream = g.rng.clone();
+    for _ in 0..1_024 {
+        let mut roll = stream.clone();
+        let hit = damage(attack, defense, &mut roll);
+        let counter = if matches!(action, Action::Attack { .. }) {
+            damage(defense, attack, &mut roll)
+        } else {
+            0
+        };
+        if (hit, counter) == (dealt, taken) {
+            return Some(stream);
+        }
+        stream.next_u64();
+    }
+    None
 }
 
 fn same_target(initial: &View, now: &View, id: u32) -> bool {
@@ -1302,42 +1490,23 @@ fn run(key: &CaseKey, d: &Design, sink: &mut dyn TraceSink) -> Result<Outcome> {
 /// a public three-turn fixture. Never dispatch a Screen1 case here. The
 /// treatment is a template only and the evidence keeps the engineering key.
 pub fn menu_fixture(key: &CaseKey, d: &Design, sink: &mut dyn TraceSink) -> Result<Outcome> {
-    if key.study != Study::Engineering
-        || key.seed != SEEDS[0]
-        || !key.fog_honest
-        || key.opp != SeatKind::Basic
-        || key.max_turns != HORIZON
-        || !matches!(
-            d.variant.as_str(),
-            "M" | "F"
-                | "F-V-2-checkpoint"
-                | "F-V-0-checkpoint"
-                | "F-R-2-checkpoint"
-                | "F-R-0-checkpoint"
-        )
-    {
+    if !matches!(d.profile.as_str(), "F" | "M") {
         return Err("outside the menu comparison fixture".into());
     }
-    key.validate()?;
-    super::contrasts::validate_treatment(d)?;
-    let control: super::interventions::menu::MenuControl =
-        serde_json::from_value(d.settings["treatment"].clone())?;
-    if d.config != control.template(key.opp)? {
-        return Err("wrong fixture opponent or world".into());
-    }
-    let mut cfg = d.config.clone();
-    cfg.max_turns = key.max_turns;
-    cfg.seats.swap(0, key.seat);
-    pair_menu(key, d, sink, (cfg, control.profile(), control.settings()))
+    super::interventions::paired::engineering_fixture(key, d, sink)
 }
 
-fn pair_menu(
-    key: &CaseKey,
-    d: &Design,
+/// Emit the same native boundaries for comparisons with replay and with menus.
+/// A rehearsed design uses its own audit format and the episode's real key.
+pub(super) fn emit_native(
+    template: Study,
+    n: &native::Episode,
     sink: &mut dyn TraceSink,
-    (cfg, profile, settings): (EnvConfig, Profile, Settings),
-) -> Result<Outcome> {
-    let n = native::native(key)?;
+) -> Result<()> {
+    let key = &n.key;
+    if key.study == Study::Screen1 && template != Study::Screen1 {
+        return Err("missing native comparison template".into());
+    }
     for (sequence, t) in n.turns.iter().enumerate() {
         let mut event = boundary(
             key,
@@ -1350,6 +1519,9 @@ fn pair_menu(
         event.seat = t.seat;
         event.source = Source::AiLog;
         event.status = "ai_batch".into();
+        if template == Study::Screen1 {
+            append_seat_clock(&mut event, t.seat_clock.as_ref())?;
+        }
         sink.event(&event)?;
     }
     // The turn-limit finalizer can change the game without another log entry.
@@ -1365,15 +1537,63 @@ fn pair_menu(
     end.status = "terminal".into();
     end.end_cause = Some(n.detail.end_cause.clone());
     sink.event(&end)?;
+    Ok(())
+}
+
+fn pair_menu(
+    key: &CaseKey,
+    d: &Design,
+    sink: &mut dyn TraceSink,
+    config: (EnvConfig, Profile, Settings),
+) -> Result<Outcome> {
+    let n = native::native(key)?;
+    emit_native(d.study, &n, sink)?;
+    let initial = &n.turns.first().ok_or("missing native start")?.before;
+    let (ttm, ttm_detail, coverage) = play_menu(key, d, sink, config, initial, |_| Ok(()))?;
+    Ok(Outcome {
+        native: n.summary,
+        native_detail: n.detail,
+        ttm,
+        ttm_detail,
+        coverage,
+    })
+}
+
+pub(super) fn menu_member(
+    start: super::interventions::paired::MenuStart<'_>,
+    initial: &native::Fingerprint,
+    sink: &mut dyn TraceSink,
+) -> Result<(Summary, Arm, Coverage)> {
+    let (key, d, cfg, control) = start.into_parts();
+    play_menu(
+        key,
+        d,
+        sink,
+        (cfg, control.profile(), control.settings()),
+        initial,
+        |sink| sink.screen_start(key, &d.executor),
+    )
+}
+
+fn play_menu(
+    key: &CaseKey,
+    d: &Design,
+    sink: &mut dyn TraceSink,
+    (cfg, profile, settings): (EnvConfig, Profile, Settings),
+    initial: &native::Fingerprint,
+    before_reset: impl FnOnce(&mut dyn TraceSink) -> Result<()>,
+) -> Result<(Summary, Arm, Coverage)> {
     let mut env = Env::try_new(cfg.clone(), profile)?;
     let mut teacher = Teacher::new(key.seat, key.fog_honest, settings)?;
     env.set_trace(true);
     let start = Instant::now();
+    before_reset(sink)?;
     native::start(key, &d.executor);
     let mut status = env.try_reset(key.seed)?;
     let reset = env.drain_trace();
-    let initial = &n.turns.first().ok_or("missing native start")?.before;
-    let mut audit = Audit::new(key, d, sink, &reset, &cfg, initial)?;
+    let origin = reset_origin(&reset)?;
+    check_initial_position(initial, origin, key.seat)?;
+    let mut audit = Audit::new(key, d, sink, origin, &cfg);
     audit.observe(None, &reset)?;
     drop(reset);
     while status.seat == Some(key.seat) && !status.terminated && !status.truncated {
@@ -1386,13 +1606,147 @@ fn pair_menu(
         return Err("invalid executor terminal boundary".into());
     }
     let (ttm, ttm_detail) = audit.finish(env.game(), &status, start)?;
-    Ok(Outcome {
-        native: n.summary,
-        native_detail: n.detail,
-        ttm,
-        ttm_detail,
-        coverage: teacher.coverage,
+    Ok((ttm, ttm_detail, teacher.coverage))
+}
+
+fn reset_origin(reset: &[trace::Event]) -> Result<&Game> {
+    Ok(match reset.first().ok_or("missing reset trace")? {
+        trace::Event::AiTurn { before, .. } => before,
+        trace::Event::Attempt(a) => &a.before,
+        trace::Event::Advance { game, .. } => game,
     })
+}
+
+/// (map, seat, original extra plans, turn, global zero-based decision).
+pub type RefreshSplit = (u64, usize, u8, u32, u64);
+
+/// Public M/V checkpoint witnesses in reservation order.
+pub const REFRESH_SPLITS: [RefreshSplit; 5] = [
+    (100_123, 0, 0, 2, 6),
+    (100_123, 1, 0, 3, 8),
+    (100_123, 1, 1, 1, 5),
+    (100_139, 0, 0, 2, 6),
+    (100_139, 1, 0, 1, 4),
+];
+
+struct RefreshProbe {
+    turn: u32,
+    decision: u64,
+    treatment: bool,
+    guard: Option<serde_json::Value>,
+    refreshed: Option<serde_json::Value>,
+}
+
+fn refresh_requests(frame: &Frame) -> Vec<serde_json::Value> {
+    frame
+        .requests
+        .iter()
+        .map(|r| json!({"action": r.action, "target": r.target}))
+        .collect()
+}
+
+// Independently identify the newly founded capital on the real trace.
+// The planner never receives this board, its log, or the diagnostic hashes.
+fn refresh_effect(a: &trace::Attempt) -> serde_json::Value {
+    let cities = a.before.player_city_ids(a.seat);
+    // Keep an unexpected position in the output for the prefix check.
+    let city = match cities.as_slice() {
+        &[id] => Some(id),
+        _ => None,
+    };
+    let state = |g: &Game| {
+        let c = city.and_then(|id| g.cities.get(&id));
+        json!({
+            "turn": g.turn, "current": g.current,
+            "owner": c.map(|c| c.owner), "queue": c.map(|c| &c.queue),
+        })
+    };
+    let log: Vec<_> = a.after.log.since(a.before.log.len()).collect();
+    json!({
+        "city": city, "owned": cities, "before": state(&a.before), "after": state(&a.after), "log": log,
+    })
+}
+
+/// One scalar V start for the reserved production-refresh test. No native
+/// start, registry entry, caller-supplied policy, or general budget override.
+pub fn refresh_fixture(
+    split: RefreshSplit,
+    treatment: bool,
+    sink: &mut dyn TraceSink,
+) -> Result<serde_json::Value> {
+    use std::io::{self, Write};
+
+    if !REFRESH_SPLITS.contains(&split) {
+        return Err("outside the five engineering refresh splits".into());
+    }
+    let (seed, seat, budget, turn, decision) = split;
+    let key = CaseKey {
+        study: Study::Engineering,
+        seed,
+        seat,
+        fog_honest: true,
+        replicate: 0,
+        opponent_seed_salt: 0,
+        opp: SeatKind::Basic,
+        free_cities: SeatKind::Basic,
+        max_turns: HORIZON,
+    };
+    let d = design(Settings::observed(budget));
+    let (cfg, profile, settings) = menu_configuration(&key, &d)?;
+    let mut env = Env::try_new(cfg.clone(), profile)?;
+    let mut teacher = Teacher::new(seat, key.fog_honest, settings)?;
+    let mut probe = RefreshProbe {
+        turn,
+        decision,
+        treatment,
+        guard: None,
+        refreshed: None,
+    };
+    env.set_trace(true);
+    let start = Instant::now();
+    let arm = if treatment { "refresh" } else { "original" };
+    {
+        let mut out = io::stderr().lock();
+        writeln!(
+            out,
+            "av2_refresh start {seed} {arm} seat={seat} budget={budget} turn={turn} decision={decision}"
+        )?;
+        out.flush()?;
+    }
+    let mut status = env.try_reset(seed)?;
+    let reset = env.drain_trace();
+    let origin = reset_origin(&reset)?;
+    let initial = fingerprint(origin, seat);
+    let mut audit = Audit::new(&key, &d, sink, origin, &cfg);
+    audit.observe(None, &reset)?;
+    drop(reset);
+    let mut effect = None;
+    while status.seat == Some(seat) && !status.terminated && !status.truncated {
+        let report = teacher.play_turn_inner(
+            &mut env,
+            &mut status,
+            Some(&mut probe),
+            |choice, events| {
+                if let Some(trace::Event::Attempt(a)) = events.first() {
+                    if u64::from(a.decision) == decision {
+                        effect = Some(refresh_effect(a));
+                    }
+                }
+                audit.observe(Some(choice), events)
+            },
+        )?;
+        audit.report(&report, env.game())?;
+    }
+    if !status.terminated || status.truncated || status.seat.is_some() {
+        return Err("invalid refresh terminal boundary".into());
+    }
+    let (ttm, detail) = audit.finish(env.game(), &status, start)?;
+    Ok(json!({
+        "key": key, "variant": d.variant, "arm": arm, "settings": settings,
+        "initial": initial, "guard": probe.guard, "refreshed": probe.refreshed,
+        "effect": effect, "coverage": teacher.coverage,
+        "final": fingerprint(env.game(), seat), "ttm": ttm, "end_cause": detail.end_cause,
+    }))
 }
 
 // Engineering diagnostics. This side of the boundary can read the trace,
@@ -1405,7 +1759,7 @@ fn cause_label(cause: EndCause) -> Result<&'static str> {
     }
 }
 
-fn digests(f: &native::Fingerprint) -> Digests {
+pub(super) fn digests(f: &native::Fingerprint) -> Digests {
     Digests {
         game: format!("fnv1a64:{:016x}", f.game),
         log: format!("fnv1a64:{:016x}", f.log),
@@ -1421,7 +1775,7 @@ fn fingerprint(g: &Game, seat: usize) -> Digests {
     }
 }
 
-fn boundary(
+pub(super) fn boundary(
     key: &CaseKey,
     arm: &str,
     sequence: u64,
@@ -1458,6 +1812,28 @@ fn boundary(
         status: "boundary".into(),
         end_cause: None,
     }
+}
+
+/// Called last on playing events only. Even a refused attempt has two endpoints.
+pub(super) fn append_seat_clock(
+    event: &mut Event,
+    clock: Option<&[native::SeatClock; 2]>,
+) -> Result<()> {
+    if !native::SeatClock::supported(&event.key)
+        || event
+            .resources
+            .iter()
+            .any(|change| change.field == "seat_clock")
+    {
+        return Err("unsupported or repeated comparison clock".into());
+    }
+    let [before, after] = clock.ok_or("missing comparison seat clock")?;
+    event.resources.push(Change {
+        field: "seat_clock".into(),
+        before: json!(before),
+        after: json!(after),
+    });
+    Ok(())
 }
 
 fn changes(event: &mut Event, a: &Game, b: &Game) {
@@ -1657,19 +2033,12 @@ impl<'a> Audit<'a> {
         key: &'a CaseKey,
         design: &'a Design,
         sink: &'a mut dyn TraceSink,
-        reset: &[trace::Event],
+        g: &Game,
         cfg: &'a EnvConfig,
-        initial: &native::Fingerprint,
-    ) -> Result<Self> {
-        let g = match reset.first().ok_or("missing reset trace")? {
-            trace::Event::AiTurn { before, .. } => before,
-            trace::Event::Attempt(a) => &a.before,
-            trace::Event::Advance { game, .. } => game,
-        };
-        check_initial_position(initial, g, key.seat)?;
+    ) -> Self {
         let mut judge = DominationJudge::default().start_episode(g);
         judge.observe(g, &g.log.iter().cloned().collect::<Vec<_>>());
-        Ok(Self {
+        Self {
             key,
             arm: &design.executor,
             design,
@@ -1687,7 +2056,7 @@ impl<'a> Audit<'a> {
             caps: 0,
             overflows: 0,
             replans: 0,
-        })
+        }
     }
 
     fn emit(&mut self, event: Event) -> Result<()> {
@@ -1841,6 +2210,10 @@ impl<'a> Audit<'a> {
             } else {
                 record.source = Source::AiLog;
                 record.status = "ai_batch".into();
+            }
+            if self.design.study == Study::Screen1 {
+                let clock = native::SeatClock::capture(self.key, a, b);
+                append_seat_clock(&mut record, clock.as_ref())?;
             }
             self.emit(record)?;
         }

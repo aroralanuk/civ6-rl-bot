@@ -1,0 +1,413 @@
+{
+  "attempts": [
+    {
+      "attempt": "opening-01",
+      "binary": "a97b3f3969c1e3214fd1c524ad2b52c983e8611ae162d1a1a266476be632a602",
+      "exit": 0,
+      "ledger": "d0176b7ee7a0ba6f801c69415634af5d05406ed8dd2639b706c7a741b1f7e800",
+      "source": "5d97542d45798af8680db075b191bfeb4b51c228",
+      "starts": 4,
+      "stdout": "ac3f77d3340d3b74dfaa60db490e9fd25e1d7e29b50429c21c5c7129cd062058"
+    },
+    {
+      "attempt": "opening-02",
+      "binary": "11f688b941524bec35e63a7a270f904db949eb0a0126270f88d706b6e3ed922e",
+      "exit": 0,
+      "ledger": "d0176b7ee7a0ba6f801c69415634af5d05406ed8dd2639b706c7a741b1f7e800",
+      "source": "a3327ba8beaf428eeb4bcb297196894ba28b2643",
+      "starts": 4,
+      "stdout": "0a2c7a267b78d05f141b3f77a84d22b7d7a1b6b76cf9be4278b4a060106ff23a"
+    },
+    {
+      "attempt": "opening-release-01",
+      "binary": "26d625d0e87dd10e260fd10cb26e6f5fbe5674b2bd0db6fae0178a1bd16f1fd1",
+      "exit": 0,
+      "ledger": "d0176b7ee7a0ba6f801c69415634af5d05406ed8dd2639b706c7a741b1f7e800",
+      "source": "a3327ba8beaf428eeb4bcb297196894ba28b2643",
+      "starts": 4,
+      "stdout": "587e7bc811ddc64184e2897b04811c2730f8049cfb71e838b87a91c0b7a6c039"
+    },
+    {
+      "attempt": "opening-narrow-red-02",
+      "binary": "418074261cd032d4fcd461cd354b141f8205a7d2bc0a8847fd50f799190d38ab",
+      "exit": 101,
+      "ledger": "e6c59c09ca172e1e163b23ec4cb95ae82bb628d6b0571eb714f19e6b5c6fcb39",
+      "source": "488c6931e9290b618dc5a369433d77b50439098c",
+      "starts": 8,
+      "stdout": "22983546d3e3aa8333497aedd3bdd766b23149e0de977805637a3e7d7060cebc"
+    },
+    {
+      "attempt": "opening-narrow-01",
+      "binary": "1fa7d13d9f1eee9056b1c12ce47577bdef50eb899549e597b7506309d59f054e",
+      "exit": 0,
+      "ledger": "e6c59c09ca172e1e163b23ec4cb95ae82bb628d6b0571eb714f19e6b5c6fcb39",
+      "source": "969fe23a134dfa15292349c68a6e4929aeefa473",
+      "starts": 8,
+      "stdout": "ef6be3aa91016bb605a169bac777969d68986973caa9eb147072422176e0b51a"
+    },
+    {
+      "attempt": "opening-release-02",
+      "binary": "1912c6c385fd1694dc0f154e7bf4c3ecb5c17b6f3dff046180a5996e1f921145",
+      "exit": 0,
+      "ledger": "712a01fe7fc7ccf7f5409684c5d6b4acb06c95e92b996204e11c80f20a1c11a0",
+      "source": "f43ccb3debcffa7d9042645ea611eac9e6e3b9eb",
+      "starts": 12,
+      "stdout": "a1961e60f7a934c0c526cc95ccc346a44b5f9884e43aa6679be21883f5a4f703"
+    },
+    {
+      "attempt": "opening-edges-01",
+      "binary": "9d03d6d289eb23e93ba048e4aa36ffce9a45be92537c744a81335c84743651c0",
+      "exit": 0,
+      "ledger": "e6c59c09ca172e1e163b23ec4cb95ae82bb628d6b0571eb714f19e6b5c6fcb39",
+      "source": "aaace8627f8b637509284c6fc4238c98e54037e8",
+      "starts": 8,
+      "stdout": "73a7f29bae3e3e999acecf1b2685242ad89ef85337b1a65147b20bae0faa7c07"
+    }
+  ],
+  "cases": [
+    {
+      "branches": {
+        "blocked": {
+          "arrival": [
+            16,
+            6
+          ],
+          "buy_index": 18,
+          "log": "4c69c1046d9f1a17",
+          "moves": [
+            [
+              15,
+              6
+            ],
+            [
+              16,
+              4
+            ],
+            [
+              16,
+              6
+            ],
+            [
+              17,
+              4
+            ],
+            [
+              17,
+              5
+            ]
+          ],
+          "newborn": 11,
+          "stock_choices": 18
+        },
+        "open": {
+          "arrival": [
+            16,
+            6
+          ],
+          "buy_index": 19,
+          "log": "4d92bcccb4b665cb",
+          "moves": [
+            [
+              15,
+              6
+            ],
+            [
+              16,
+              4
+            ],
+            [
+              16,
+              6
+            ],
+            [
+              17,
+              4
+            ],
+            [
+              17,
+              5
+            ]
+          ],
+          "newborn": 11,
+          "stock_choices": 19
+        }
+      },
+      "center": [
+        16,
+        5
+      ],
+      "checks": 11,
+      "flats": [
+        [
+          15,
+          5
+        ],
+        [
+          15,
+          6
+        ],
+        [
+          16,
+          4
+        ],
+        [
+          17,
+          5
+        ]
+      ],
+      "gold": 80.0,
+      "hills": [
+        [
+          16,
+          6
+        ],
+        [
+          17,
+          4
+        ]
+      ],
+      "prefix_len": 20,
+      "result": "deployed",
+      "seat": 0,
+      "seed": 100123,
+      "turn": 17
+    },
+    {
+      "branches": {
+        "blocked": {
+          "arrival": [
+            4,
+            9
+          ],
+          "buy_index": 19,
+          "log": "1eab5664c3a141d9",
+          "moves": [
+            [
+              4,
+              9
+            ],
+            [
+              4,
+              11
+            ],
+            [
+              5,
+              9
+            ],
+            [
+              5,
+              10
+            ]
+          ],
+          "newborn": 10,
+          "stock_choices": 19
+        },
+        "open": {
+          "arrival": [
+            4,
+            9
+          ],
+          "buy_index": 22,
+          "log": "681ce147fc3de5a5",
+          "moves": [
+            [
+              4,
+              9
+            ],
+            [
+              4,
+              11
+            ],
+            [
+              5,
+              9
+            ],
+            [
+              5,
+              10
+            ]
+          ],
+          "newborn": 10,
+          "stock_choices": 22
+        }
+      },
+      "center": [
+        4,
+        10
+      ],
+      "checks": 8,
+      "flats": [
+        [
+          3,
+          11
+        ],
+        [
+          4,
+          11
+        ],
+        [
+          5,
+          9
+        ],
+        [
+          5,
+          10
+        ]
+      ],
+      "gold": 80.0,
+      "hills": [
+        [
+          4,
+          9
+        ]
+      ],
+      "prefix_len": 18,
+      "result": "deployed",
+      "seat": 1,
+      "seed": 100123,
+      "turn": 15
+    },
+    {
+      "branches": {
+        "blocked": {
+          "arrival": [
+            3,
+            9
+          ],
+          "buy_index": 12,
+          "log": "dba8bd82514e5c02",
+          "moves": [
+            [
+              3,
+              9
+            ],
+            [
+              4,
+              7
+            ],
+            [
+              4,
+              9
+            ],
+            [
+              5,
+              7
+            ],
+            [
+              5,
+              8
+            ]
+          ],
+          "newborn": 12,
+          "stock_choices": 12
+        },
+        "open": {
+          "arrival": [
+            3,
+            9
+          ],
+          "buy_index": 18,
+          "log": "39ae000b43f0a438",
+          "moves": [
+            [
+              3,
+              9
+            ],
+            [
+              4,
+              7
+            ],
+            [
+              4,
+              9
+            ],
+            [
+              5,
+              7
+            ],
+            [
+              5,
+              8
+            ]
+          ],
+          "newborn": 12,
+          "stock_choices": 18
+        }
+      },
+      "center": [
+        4,
+        8
+      ],
+      "checks": 10,
+      "flats": [
+        [
+          3,
+          8
+        ],
+        [
+          4,
+          9
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          8
+        ]
+      ],
+      "gold": 80.0,
+      "hills": [
+        [
+          3,
+          9
+        ],
+        [
+          4,
+          7
+        ]
+      ],
+      "prefix_len": 20,
+      "result": "deployed",
+      "seat": 0,
+      "seed": 100139,
+      "turn": 17
+    },
+    {
+      "flats": [],
+      "hills": [
+        [
+          18,
+          8
+        ],
+        [
+          19,
+          7
+        ],
+        [
+          19,
+          9
+        ],
+        [
+          20,
+          7
+        ]
+      ],
+      "prefix_len": 10,
+      "result": "terrain",
+      "seat": 1,
+      "seed": 100139,
+      "turn": 7
+    }
+  ],
+  "full_matches_debug": true,
+  "full_panel_sha256": "6c53637cf09cf6e8fdc1a7ff0d1e126b18ee68453b608243e4452db2f557b2b5",
+  "narrow_matches_debug": true,
+  "orders_and_logs_match": true,
+  "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "promotion": "HOLD",
+  "schema": "av2.opening-check/1",
+  "scope": "engineering",
+  "starts": 48
+}

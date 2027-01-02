@@ -351,7 +351,8 @@ pub(super) fn movement_between(
     }
 }
 
-fn state(fp: &Fingerprint) -> Value {
+/// Wire representation for offline lab comparisons. Excludes no fingerprint channel.
+pub fn state(fp: &Fingerprint) -> Value {
     json!({"game":format!("fnv1a64:{:016x}",fp.game),"log":format!("fnv1a64:{:016x}",fp.log),
         "log_len":fp.log_len,"visible":fp.visible,"without_notes":fp.view_without_notes,
         "notes":fp.notes,"fog_memory":fp.fog_memory})

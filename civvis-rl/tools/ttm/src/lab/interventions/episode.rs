@@ -1,5 +1,6 @@
-//! Run the replay arm on a clone of a guarded engineering start. No
-//! constructor, campaign authorization, learner API or dispatcher lives here.
+//! Fog-honest replay on guarded engineering starts. The paired fixture
+//! constructs two games. The clone-only path consumes a supplied start.
+//! Neither route authorizes study maps or exports learner samples.
 use std::time::Instant;
 
 use civvis::game::Game;
@@ -9,7 +10,10 @@ use civvis_env::plugin::EndCause;
 use super::replay::ReplayFilter;
 use super::teacher::{Played, ReplayTeacher};
 use crate::lab::native::{self, Fingerprint, Observer, Turn};
-use crate::lab::protocol::{Arm, CaseKey, Coverage, Study, Summary};
+use crate::lab::protocol::{
+    Arm, CaseKey, Change, Coverage, Design, Outcome, Source, Study, Summary,
+};
+use crate::lab::runner::TraceSink;
 use crate::lab::Result;
 
 /// A treatment is never a native::Episode. A native order transcript
@@ -31,6 +35,21 @@ pub fn on_fixture(
     origin: &Fingerprint,
     filter: ReplayFilter,
     mut observe: impl FnMut(&Fingerprint, &Played, &Fingerprint) -> Result<()>,
+) -> Result<Trial> {
+    play(key, initial, origin, filter, |turn, played| {
+        if let Some(played) = played {
+            observe(&turn.before, played, &turn.after)?;
+        }
+        Ok(())
+    })
+}
+
+fn play(
+    key: &CaseKey,
+    initial: &Game,
+    origin: &Fingerprint,
+    filter: ReplayFilter,
+    mut observe: impl FnMut(&Turn, Option<&Played>) -> Result<()>,
 ) -> Result<Trial> {
     if key.study != Study::Engineering || !key.fog_honest {
         return Err("replay fixture requires an engineering fog case".into());
@@ -62,7 +81,7 @@ pub fn on_fixture(
         let before = game.clone();
         let seat = before.current;
         let pre = audit.entering(&before, true)?;
-        let (after_ai, after, fallback, proposal) = if seat == teacher_seat {
+        let (after_ai, after, fallback, played) = if seat == teacher_seat {
             let played = teacher.play_from(&mut game, &pre)?;
             let expected = played
                 .proposal
@@ -94,13 +113,7 @@ pub fn on_fixture(
             requests += expected as u64;
             successes += applied as u64;
             let post = played.after_ai.next(&game, teacher_seat);
-            observe(&pre, &played, &post)?;
-            (
-                played.after_ai,
-                post,
-                played.fallback,
-                Some(played.proposal),
-            )
+            (played.after_ai.clone(), post, played.fallback, Some(played))
         } else {
             opponents[seat].take_turn(&mut game, seat);
             let after_ai = pre.next(&game, teacher_seat);
@@ -112,20 +125,19 @@ pub fn on_fixture(
         if !game.is_finished() && (game.turn, game.current) <= (before.turn, seat) {
             return Err("replay batch made no seat-turn progress".into());
         }
-        audit.observe(
-            &before,
-            &game,
-            Turn {
-                seat,
-                turn: before.turn,
-                before: pre,
-                after_ai,
-                after,
-                fallback,
-                orders: vec![],
-                proposal,
-            },
-        )?;
+        let turn = Turn {
+            seat,
+            turn: before.turn,
+            before: pre,
+            after_ai,
+            after,
+            seat_clock: native::SeatClock::capture(key, &before, &game),
+            fallback,
+            orders: vec![],
+            proposal: played.as_ref().map(|p| p.proposal.clone()),
+        };
+        observe(&turn, played.as_ref())?;
+        audit.observe(&before, &game, turn)?;
     }
     let before_finalization = Fingerprint::of(&game, teacher_seat);
     let cause = if game.is_finished() {
@@ -162,4 +174,68 @@ pub fn on_fixture(
         before_finalization,
         terminal: result.terminal,
     })
+}
+
+/// Replay-only entry to the shared engineering fixture.
+pub fn paired_fixture(key: &CaseKey, design: &Design, sink: &mut dyn TraceSink) -> Result<Outcome> {
+    if design.profile != "U" {
+        return Err("outside the replay comparison fixture".into());
+    }
+    super::paired::engineering_fixture(key, design, sink)
+}
+
+/// Only N's initial fingerprint flows to the auditor. Neither controller
+/// receives N's board or actions.
+pub(super) fn replay_member(
+    key: &CaseKey,
+    game: &Game,
+    origin: &Fingerprint,
+    filter: ReplayFilter,
+    sink: &mut dyn TraceSink,
+) -> Result<Trial> {
+    use crate::lab::executor::{append_seat_clock, boundary, digests};
+    let mut sequence = 0;
+    let trial = play(key, game, origin, filter, |turn, played| {
+        let mut event = boundary(
+            key,
+            "U",
+            sequence,
+            turn.turn,
+            digests(&turn.before),
+            digests(&turn.after),
+        );
+        event.seat = turn.seat;
+        if let Some(played) = played {
+            event.source = Source::Proposal;
+            event.status = "replay_batch".into();
+            // Only paired traces attest to selection. Teacher-only histories
+            // lack the opponent batches needed to verify the next seat.
+            let mut receipt = played.receipt(&turn.before, &turn.after);
+            receipt["end_turn_alive"] = serde_json::json!(played.end_turn_alive());
+            event.resources.push(Change {
+                field: "replay".into(),
+                before: serde_json::Value::Null,
+                after: receipt,
+            });
+        } else {
+            event.source = Source::AiLog;
+            event.status = "ai_batch".into();
+        }
+        append_seat_clock(&mut event, turn.seat_clock.as_ref())?;
+        sink.event(&event)?;
+        sequence += 1;
+        Ok(())
+    })?;
+    let mut end = boundary(
+        key,
+        "U",
+        sequence,
+        trial.summary.turn,
+        digests(&trial.before_finalization),
+        digests(&trial.terminal),
+    );
+    end.status = "terminal".into();
+    end.end_cause = Some(trial.detail.end_cause.clone());
+    sink.event(&end)?;
+    Ok(trial)
 }

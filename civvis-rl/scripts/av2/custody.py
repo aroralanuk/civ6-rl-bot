@@ -333,6 +333,11 @@ def _replay_ledger(f, roster):
     return previous, plans, actuals
 
 
+def _require_all_actuals(plans, actuals):
+    if actuals != plans.keys():
+        raise ValueError("missing actual uses")
+
+
 class Ledger:
     """One reservation per case/shard ID, followed by its ordered observed uses."""
 
@@ -347,7 +352,10 @@ class Ledger:
         self._update("actual", key, uses)
 
     def reconcile(self):
-        self._update("reconcile")
+        with self.path.open("rb") as f:
+            fcntl.flock(f, fcntl.LOCK_SH)
+            _, plans, actuals = _replay_ledger(f, self.roster)
+            _require_all_actuals(plans, actuals)
 
     def _update(self, event, key=None, uses=()):
         # Materialize caller iterators before taking the lock. Even an
@@ -367,10 +375,8 @@ class Ledger:
         with os.fdopen(os.open(self.path, os.O_RDWR | os.O_APPEND), "r+b") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
             previous, plans, actuals = _replay_ledger(f, self.roster)
-            if event in ("reconcile", "spent") and actuals != plans.keys():
-                raise ValueError("missing actual uses")
-            if event == "reconcile":
-                return
+            if event == "spent":
+                _require_all_actuals(plans, actuals)
             if event == "actual":
                 # Only a previously validated reservation can be matched.
                 # Never write a foreign key or foreign map to the ledger.

@@ -12,6 +12,7 @@ use std::time::Instant;
 use civvis::action_space::{acting_unit, kind_name};
 use civvis::ai::{AdvancedAi, Ai};
 use civvis::game::{Action, Game, Item};
+use civvis::world::Tile;
 use civvis::Pos;
 use civvis_domination::encoder::{production_label, DominationEncoder};
 use civvis_domination::menu::{domination_profile, DominationMenu, MENU_KINDS};
@@ -42,6 +43,8 @@ mod identity;
 mod visibility;
 
 pub const HANDLER: Handler = Handler::Ready(plans);
+/// Parallelism is between whole maps only. Do not change the Task 26 allowlist.
+pub const MAX_WORKERS: usize = 4;
 type Counts = BTreeMap<String, u64>;
 type Flags = BTreeSet<&'static str>;
 
@@ -205,7 +208,7 @@ pub fn reference_version(mut current: Design, submitted: &Design) -> Result<u8> 
 fn plans(input: &Inputs) -> Result<Vec<Plan>> {
     input.split.validate()?;
     if input.command != "causes"
-        || input.workers != 1
+        || !(1..=MAX_WORKERS).contains(&input.workers)
         || !input.split.roles.dev.iter().copied().eq(10000..10050)
     {
         return Err("causes requires the complete C panel".into());
@@ -382,6 +385,73 @@ pub struct Birth {
     pub pos: Pos,
 }
 
+// Mirror CIVVIS land_combat_purchase_slot_open for simulated cities.
+// The center and the active queue independently reserve the combat layer.
+// Record a source only when that predicate changes, so later civilian
+// arrivals and replacements of one noncombat order with another cannot
+// erase the original cause.
+fn land_combat(g: &Game, kind: &civvis::name::Name) -> bool {
+    g.rules.units.get(kind).is_some_and(|s| {
+        s.class == "military" && !matches!(s.domain.as_deref(), Some("sea" | "air"))
+    })
+}
+
+fn occupied(g: &Game, seat: usize, pos: Pos) -> bool {
+    g.unit_ids_at(pos).iter().any(|id| {
+        let u = &g.units[id];
+        u.owner != seat || land_combat(g, &u.kind)
+    })
+}
+
+fn reserved(g: &Game, city: &civvis::game::City) -> bool {
+    match city.queue.first() {
+        Some(Item::Unit { unit } | Item::Formation { unit, .. }) => land_combat(g, unit),
+        _ => false,
+    }
+}
+
+fn changed_amounts<'a, K: Ord>(
+    left: &'a BTreeMap<K, f64>,
+    right: &'a BTreeMap<K, f64>,
+) -> BTreeSet<&'a K> {
+    left.keys()
+        .chain(right.keys())
+        .filter(|key| left.get(*key) != right.get(*key))
+        .collect()
+}
+
+// Record and probe the same individual placement inputs. An unrelated
+// improvement or pillage on this plot must not overwrite a foundation.
+type SiteEdit = fn(&mut Tile, &Tile);
+
+fn site_changes<'a>(
+    x: &'a Tile,
+    y: &'a Tile,
+) -> impl Iterator<Item = (&'static str, SiteEdit)> + 'a {
+    const FIELDS: &[(&str, SiteEdit)] = &[
+        ("owner", |t, other| t.owner_city = other.owner_city),
+        ("foundation", |t, other| {
+            t.district_foundation = other.district_foundation
+        }),
+        ("district", |t, other| t.district = other.district),
+        ("pillaged", |t, other| t.pillaged = other.pillaged),
+        ("flooded", |t, other| t.flooded = other.flooded),
+        ("submerged", |t, other| t.submerged = other.submerged),
+        ("wonder", |t, other| t.wonder = other.wonder),
+        ("improvement", |t, other| t.improvement = other.improvement),
+        ("feature", |t, other| t.feature = other.feature),
+        ("resource", |t, other| t.resource = other.resource),
+        ("terrain", |t, other| t.terrain = other.terrain),
+        ("hills", |t, other| t.hills = other.hills),
+        ("river", |t, other| t.river_edges = other.river_edges),
+    ];
+    FIELDS.iter().copied().filter(move |(_, replace)| {
+        let mut tile = *x;
+        replace(&mut tile, y);
+        tile != *x
+    })
+}
+
 #[derive(Clone, Default)]
 pub struct Lineage {
     pub units: BTreeMap<u32, Birth>,
@@ -426,10 +496,23 @@ impl Lineage {
     }
 
     fn observe_defense(&mut self, before: &Game, after: &Game, seat: usize, pos: Pos, step: u64) {
-        if defense(before, pos) != defense(after, pos)
-            && (before.player_can_see(seat, pos) || after.player_can_see(seat, pos))
-        {
+        let (old, new) = (defense(before, pos), defense(after, pos));
+        if old != new && (before.player_can_see(seat, pos) || after.player_can_see(seat, pos)) {
             self.change(&format!("defense.{pos:?}"), step);
+            // A bombardment only depends on the presence of the shield.
+            // A later hit can change its pools without exposing the unit.
+            if old.is_some() != new.is_some() {
+                self.change(&format!("shield.{pos:?}"), step);
+            }
+        }
+    }
+
+    // Track a change of physical occupants separately from diplomacy. A
+    // second bystander or an injury to the first cannot renew a veto.
+    fn observe_blockers(&mut self, before: &Game, after: &Game, seat: usize, pos: Pos, step: u64) {
+        let blocked = |g: &Game| foreign_occupants(g, seat, pos).any(|(_, hostile)| !hostile);
+        if blocked(before) != blocked(after) {
+            self.change(&format!("blocker.{pos:?}"), step);
         }
     }
 
@@ -482,11 +565,10 @@ impl Lineage {
                 }
             }
         }
-        if before.at_war != after.at_war {
-            for owner in 0..before.players.len() {
-                if before.is_at_war(seat, owner) != after.is_at_war(seat, owner) {
-                    self.change(&format!("war.{owner}"), step);
-                }
+        // Effective hostility can also change through a city-state's patron.
+        for owner in 0..before.players.len() {
+            if before.is_at_war(seat, owner) != after.is_at_war(seat, owner) {
+                self.change(&format!("war.{owner}"), step);
             }
         }
         let destinations = |game: &Game| {
@@ -501,12 +583,16 @@ impl Lineage {
         }
         if before.map.tiles.epoch() != after.map.tiles.epoch() {
             for (x, y) in before.map.tiles.values().zip(after.map.tiles.values()) {
+                if x != y {
+                    for (key, _) in site_changes(x, y) {
+                        self.change(&format!("site.{:?}.{key}", x.pos), step);
+                    }
+                }
                 if x.owner_city != y.owner_city
                     || x.district_foundation != y.district_foundation
                     || x.district != y.district
                     || x.pillaged != y.pillaged
                 {
-                    self.change(&format!("site.{:?}", x.pos), step);
                     self.observe_defense(before, after, seat, x.pos, step);
                 }
             }
@@ -516,16 +602,29 @@ impl Lineage {
             if new != Some(piece) {
                 self.change(&format!("unit.{id}"), step);
             }
+            if new.map(|u| (u.pos, u.owner)) != Some((piece.pos, piece.owner)) {
+                self.observe_blockers(before, after, seat, piece.pos, step);
+                if let Some(u) = new.filter(|u| u.pos != piece.pos) {
+                    self.observe_blockers(before, after, seat, u.pos, step);
+                }
+            }
             if new.is_none() {
                 let birth = self.units.remove(id);
                 self.change(&format!("lost.{id}"), step);
-                self.change(&loss_key(*id, birth.as_ref()), step);
+                self.change(&lifetime_key("lost", *id, birth.as_ref()), step);
             }
             if new.is_some_and(|u| u.owner != piece.owner) {
                 self.change(&format!("owner.{id}"), step);
             }
-            if new.is_some_and(|u| movement_state(u) != movement_state(piece)) {
-                self.change(&format!("movement.{id}"), step);
+            if let Some(next) = new {
+                for field in movement_changes(piece, next) {
+                    self.change(&lifetime_key(field, *id, self.units.get(id)), step);
+                }
+            }
+            // A stop can block linking even with zero moves. Keep its
+            // producer separate from later spending and prior occupants.
+            if new.is_some_and(|u| u.zoc_stopped != piece.zoc_stopped) {
+                self.change(&lifetime_key("zoc", *id, self.units.get(id)), step);
             }
             if new.is_some_and(|u| (u.kind, u.formation) != (piece.kind, piece.formation)) {
                 self.change(&format!("replacement.{id}"), step);
@@ -533,6 +632,7 @@ impl Lineage {
         }
         for (id, u) in &after.units {
             if !before.units.contains_key(id) {
+                self.observe_blockers(before, after, seat, u.pos, step);
                 self.birth(
                     *id,
                     Birth {
@@ -590,7 +690,27 @@ impl Lineage {
             if a.map(|x| &x.queue) != b.map(|x| &x.queue) {
                 self.change(&format!("queue.{}", c.id), step);
             }
-            if before.unit_ids_at(c.pos) != after.unit_ids_at(c.pos) {
+            if let (Some(left), Some(right)) = (a, b) {
+                for key in changed_amounts(
+                    &left.strategic_resource_commitments,
+                    &right.strategic_resource_commitments,
+                ) {
+                    self.change(&format!("commitment.{}.{key}", c.id), step);
+                }
+            }
+            let old = a.and_then(|x| x.queue.first());
+            let new = b.and_then(|x| x.queue.first());
+            if old != new {
+                // Replacing one unrelated front with another cannot become
+                // the source of a previous same-front filter change.
+                for item in old.into_iter().chain(new) {
+                    self.change(&format!("front.{}.{item:?}", c.id), step);
+                }
+            }
+            if a.is_some_and(|x| reserved(before, x)) != b.is_some_and(|x| reserved(after, x)) {
+                self.change(&format!("reservation.{}", c.id), step);
+            }
+            if occupied(before, seat, c.pos) != occupied(after, seat, c.pos) {
                 self.change(&format!("center.{}", c.id), step);
             }
         }
@@ -684,18 +804,31 @@ fn city_reused(c: &civvis::game::City, planned: &Lineage, actual: &Lineage) -> b
     planned.source(&key) != actual.source(&key)
 }
 
-fn loss_key(id: u32, birth: Option<&Birth>) -> String {
+fn lifetime_key(field: &str, id: u32, birth: Option<&Birth>) -> String {
     let Some(birth) = birth else {
-        return format!("lost.{id}.initial");
+        return format!("{field}.{id}.initial");
     };
     format!(
-        "lost.{id}.{}.{}.{}.{:?}",
+        "{field}.{id}.{}.{}.{}.{:?}",
         birth.step, birth.owner, birth.kind, birth.pos
     )
 }
 
-fn movement_state(u: &civvis::game::Unit) -> (Pos, f64, Option<u32>, i32) {
-    (u.pos, u.moves_left, u.linked_to, u.attacks_left)
+// Keep location, link state and movement budgets independent. For example,
+// spending the last move on Fortify cannot explain a later failed link.
+fn movement_changes(
+    p: &civvis::game::Unit,
+    r: &civvis::game::Unit,
+) -> impl Iterator<Item = &'static str> {
+    [
+        ("position", p.pos != r.pos),
+        ("link", p.linked_to != r.linked_to),
+        ("moves", p.moves_left != r.moves_left),
+        ("mobile", (p.moves_left > 0.) != (r.moves_left > 0.)),
+        ("attacks", p.attacks_left != r.attacks_left),
+    ]
+    .into_iter()
+    .filter_map(|(name, differs)| differs.then_some(name))
 }
 
 fn strike(action: &Action) -> Option<Pos> {
@@ -778,27 +911,105 @@ fn defense(game: &Game, pos: Pos) -> Option<Defense> {
     }
 }
 
-fn strike_targets(
+// CIVVIS peaceful_foreign_unit_at checks the whole physical stack, even
+// civilians and undetected units. A patrol based elsewhere cannot veto.
+fn foreign_occupants(
     game: &Game,
     seat: usize,
-    action: &Action,
     pos: Pos,
-) -> (Option<Defense>, Vec<u32>) {
-    use Action::*;
-    if !game.player_can_see(seat, pos) {
-        return (None, vec![]);
+) -> impl Iterator<Item = (&civvis::game::Unit, bool)> {
+    game.unit_ids_at(pos).iter().filter_map(move |id| {
+        let unit = &game.units[id];
+        (unit.owner != seat).then(|| (unit, game.is_at_war(seat, unit.owner)))
+    })
+}
+
+#[derive(Default)]
+struct StrikeTargets {
+    visible: bool,
+    defense: Option<Defense>,
+    targetable_defense: bool,
+    blocked_by_defense: bool,
+    targetable_units: Vec<u32>,
+    blocking_units: Vec<u32>,
+    war: BTreeMap<usize, bool>,
+    friendly: bool,
+}
+
+impl StrikeTargets {
+    fn defender(&self) -> Option<&Defense> {
+        self.defense.as_ref().filter(|_| self.targetable_defense)
     }
-    if let Some(d) = defense(game, pos) {
+}
+
+fn strike_targets(game: &Game, seat: usize, action: &Action, pos: Pos) -> StrikeTargets {
+    use Action::*;
+    let mut result = StrikeTargets {
+        visible: game.player_can_see(seat, pos),
+        defense: defense(game, pos),
+        ..Default::default()
+    };
+    if !result.visible {
+        return result;
+    }
+    if let Some(d) = &result.defense {
         match action {
-            // The fort defends its garrison. City and district bombardments
-            // cannot target either the structure or the unit underneath it.
-            Attack { .. } | Ranged { .. } | AirStrike { .. } => return (Some(d), vec![]),
+            // Only a hostile defense takes the hit ahead of the unit scan
+            // and its peaceful-bystander veto.
+            Attack { .. } | Ranged { .. } | AirStrike { .. } => {
+                if d.owner == seat {
+                    result.friendly = true;
+                } else {
+                    let hostile = game.is_at_war(seat, d.owner);
+                    result.war.insert(d.owner, hostile);
+                    if hostile {
+                        result.targetable_defense = true;
+                        return result;
+                    }
+                }
+            }
             CityStrike { .. } | EncampmentStrike { .. } | DistrictStrike { .. } => {
-                return (None, vec![])
+                result.blocked_by_defense = true;
+                return result;
+            }
+            TheologicalAttack { .. } if d.district.is_none() && d.owner != seat => {
+                result.blocked_by_defense = true;
+                return result;
             }
             _ => {}
         }
     }
+    if !matches!(action, PriorityTarget { .. } | TheologicalAttack { .. }) {
+        // Record both sides of the veto, including an at-war civilian
+        // whose owner could make peace while the warrior stays hostile.
+        for (unit, hostile) in foreign_occupants(game, seat, pos) {
+            result.war.insert(unit.owner, hostile);
+            if !hostile {
+                result.blocking_units.push(unit.id);
+            }
+        }
+        if !result.blocking_units.is_empty() {
+            return result;
+        }
+    }
+    for id in strike_candidates(game, seat, action, pos) {
+        let owner = game.units[&id].owner;
+        if owner == seat {
+            result.friendly = true;
+        } else if matches!(action, TheologicalAttack { .. })
+            || *result
+                .war
+                .entry(owner)
+                .or_insert_with(|| game.is_at_war(seat, owner))
+        {
+            result.targetable_units.push(id);
+        }
+    }
+    result
+}
+
+fn strike_candidates(game: &Game, seat: usize, action: &Action, pos: Pos) -> Vec<u32> {
+    use Action::*;
     let mut ids: Vec<_> = game
         .unit_ids_at(pos)
         .iter()
@@ -824,7 +1035,13 @@ fn strike_targets(
                                 && spec.domain.as_deref() != Some("air")
                         })
                 }
-                TheologicalAttack { .. } => spec.class == "religious",
+                TheologicalAttack { unit, .. } => {
+                    let faith = game.units.get(unit).and_then(|u| u.religion.as_ref());
+                    spec.class == "religious"
+                        && faith
+                            .zip(game.units[id].religion.as_ref())
+                            .is_some_and(|(a, b)| a != b)
+                }
                 _ => spec.class == "military",
             }
         })
@@ -844,32 +1061,39 @@ fn strike_targets(
         ids.sort_unstable();
         ids.dedup();
     }
-    (None, ids)
+    ids
 }
 
 /// Diagnostic board inventory and the subset targetable by this strike.
 /// A district uses its own pools even when its owning city is elsewhere.
 pub fn strike_witness(game: &Game, seat: usize, action: &Action) -> Option<Value> {
     let pos = strike(action)?;
-    let (defender, targetable) = strike_targets(game, seat, action, pos);
+    let targets = strike_targets(game, seat, action, pos);
     Some(json!({
         "pos":pos,
         "city":game.city_at(pos).map(|id| (id,game.cities[&id].owner)),
         "units":game.unit_ids_at(pos).iter().map(|id| (*id,game.units[id].owner)).collect::<Vec<_>>(),
-        "visible":game.player_can_see(seat, pos),
-        "defense":defender,
-        "targetable_units":targetable,
+        "visible":targets.visible,
+        "defense":targets.defense,
+        "targetable_defense":targets.targetable_defense,
+        "blocked_by_defense":targets.blocked_by_defense,
+        "targetable_units":targets.targetable_units,
+        "blocking_units":targets.blocking_units,
+        "war":targets.war,
     }))
 }
 
-fn ownership(
+/// Compare ownership and lifetimes at the pending request. If the
+/// projection has been lost, only the observed ownership is available.
+pub fn ownership(
     game: &Game,
     seat: usize,
     action: &Action,
-    planned: &Lineage,
+    planned: Option<&Lineage>,
     actual: &Lineage,
 ) -> Flags {
     use Action::*;
+    let planned = planned.unwrap_or(actual);
     let mut flags = Flags::new();
     if let Some(id) = unit(action) {
         flags.extend(actor_flags(
@@ -917,14 +1141,15 @@ fn ownership(
             flags.insert("missing_target");
         }
     };
-    match *action {
-        LinkUnits { with, .. } | CombineUnits { with, .. } | Swap { other: with, .. } => {
-            target(game.units.get(&with).map(|u| u.owner), Some(true));
-            if planned.units.get(&with) != actual.units.get(&with) {
-                flags.insert("partner_collision");
-                flags.insert("wrong_target");
-            }
+    if let Some(id) = secondary_unit(action) {
+        let owner = game.units.get(&id).map(|u| u.owner);
+        target(owner, Some(!matches!(action, CondemnHeretic { .. })));
+        if owner.is_some() && planned.units.get(&id) != actual.units.get(&id) {
+            flags.extend(["partner_collision", "wrong_target"]);
         }
+        return flags;
+    }
+    match *action {
         AcceptDeal { deal } | RejectDeal { deal } => {
             target(
                 game.pending_deals
@@ -934,23 +1159,19 @@ fn ownership(
                 Some(true),
             );
         }
-        CondemnHeretic { target_unit, .. } => {
-            target(game.units.get(&target_unit).map(|u| u.owner), Some(false))
-        }
         MoveProduct { to, .. } => target(game.cities.get(&to).map(|c| c.owner), Some(true)),
         TradeRoute { city, .. } | AssignSpy { city, .. } => {
             target(game.cities.get(&city).map(|c| c.owner), None)
         }
         _ => {
             if let Some(pos) = strike(action) {
-                let (defense, units) = strike_targets(game, seat, action, pos);
-                let owners = units
-                    .iter()
-                    .map(|id| game.units[id].owner)
-                    .chain(defense.iter().map(|d| d.owner));
-                target(owners.min_by_key(|&p| p == seat), Some(false));
-                if defense.is_some_and(|d| city_reused(&game.cities[&d.city], planned, actual)) {
-                    flags.insert("wrong_target");
+                let targets = strike_targets(game, seat, action, pos);
+                if let Some(d) = targets.defender() {
+                    if city_reused(&game.cities[&d.city], planned, actual) {
+                        flags.insert("wrong_target");
+                    }
+                } else if targets.targetable_units.is_empty() {
+                    target(targets.friendly.then_some(seat), Some(false));
                 }
             }
         }
@@ -1094,6 +1315,11 @@ struct Lists {
     view: Vec<Action>,
     aliases: BTreeSet<usize>,
     tensors: String,
+}
+
+/// Reuse the frozen M encoding for independent, same-decision diagnostics.
+pub fn tensor_sha256(ctx: &DecisionCtx<'_>, prefix: &[Action]) -> Result<String> {
+    Ok(Lists::new(ctx, prefix)?.tensors)
 }
 
 impl Lists {
@@ -1283,9 +1509,25 @@ fn purchase(a: &Action) -> bool {
 
 fn resources(g: &Game, seat: usize) -> Value {
     let p = &g.players[seat];
-    json!({"gold":p.gold,"faith":p.faith,"government":p.government,"cards":p.policies,
+    let mut value = json!({"gold":p.gold,"faith":p.faith,"government":p.government,"cards":p.policies,
         "strategic":p.strategic_resources,"routes":g.routes.len(),"titles":g.governor_titles_available(seat),
-        "war":g.at_war})
+        "war":g.at_war});
+    // Keep the original scalar counters. A reassignment spends no title,
+    // and two routes to different cities can have the same count.
+    if !p.governor_roster.is_empty() || !p.governors.is_empty() {
+        value["governor_roster"] = json!(p.governor_roster);
+        // sync_governor_cities records domestic assignments immediately.
+        // Roster timers and disabled turns govern actual establishment.
+        value["assigned_cities"] = json!(p.governors);
+    }
+    if !g.routes.is_empty() {
+        value["trade_routes"] = json!(g.routes);
+    }
+    if p.anarchy_turns != 0 || p.pending_government.is_some() {
+        value["anarchy_turns"] = json!(p.anarchy_turns);
+        value["pending_government"] = json!(p.pending_government);
+    }
+    value
 }
 
 fn effect_state(g: &Game) -> Value {
@@ -2034,7 +2276,13 @@ impl Driver<'_> {
             // inferred producer or identity edge is valid past this boundary.
             Flags::new()
         } else {
-            ownership(&before, seat, a, &plan.lineage, &self.actual)
+            ownership(
+                &before,
+                seat,
+                a,
+                plan.known.then_some(&plan.lineage),
+                &self.actual,
+            )
         };
         // Dependencies describe the *pre*-states. Never let the consumer
         // replace its own birth, loss or treasury source.
@@ -2043,14 +2291,25 @@ impl Driver<'_> {
         } else {
             self.recent_automatic
         };
-        let birth = unit(a).and_then(|id| plan.lineage.units.get(&id).cloned());
+        // A refusal leaves the last reconstructed game in memory. It still
+        // describes the input of that order, but no later projected actor.
+        let projected = plan.known.then_some((&plan.game, &plan.lineage));
+        let birth = projected
+            .and_then(|(_, lineage)| lineage.units.get(&unit(a)?))
+            .cloned();
         let live_birth = unit(a)
             .filter(|_| !advanced)
             .and_then(|id| self.actual.units.get(&id).cloned());
+        let partner = partner_evidence(
+            a,
+            projected,
+            (&before, (!advanced).then_some(&self.actual)),
+            step,
+            &self.sources,
+        )?;
         let links = if plan.known && !advanced {
             links(a, &plan.game, &before, &plan.lineage, &self.actual, seat)
         } else {
-            flags.remove("id_collision");
             BTreeMap::new()
         };
         let aligned_prefix = plan.known
@@ -2106,7 +2365,8 @@ impl Driver<'_> {
             }
         }
         let expected = plan.game.clone();
-        let reconstructed = plan.known && plan.game.apply(seat, a).is_ok();
+        let known_before = plan.known;
+        let reconstructed = known_before && plan.game.apply(seat, a).is_ok();
         if reconstructed {
             plan.lineage.observe(&expected, &plan.game, seat, step);
             record_choice(&mut plan.state, a, false);
@@ -2377,6 +2637,9 @@ impl Driver<'_> {
             || first_flag
             || first_link
             || new_sources != 0
+            // Preserve each plan's failure boundary even when another
+            // plan has already supplied the first unknown-prefix sample.
+            || (known_before && !reconstructed)
             || melee
             || selected
             || historical
@@ -2415,16 +2678,21 @@ impl Driver<'_> {
             e.refused = (!p.steps.is_empty()).then_some(e.error.is_some());
             e.resources.extend(changes);
             if historical && !advanced && matches!(offset, 16 | 31) {
-                let births: Vec<_> = plan
-                    .game
-                    .player_unit_ids(seat)
-                    .into_iter()
-                    .filter(|id| !expected.units.contains_key(id))
-                    .collect();
+                let projection = if reconstructed {
+                    let births: Vec<_> = plan
+                        .game
+                        .player_unit_ids(seat)
+                        .into_iter()
+                        .filter(|id| !expected.units.contains_key(id))
+                        .collect();
+                    json!({"projected_government":expected.players[seat].government,
+                           "projected_births":births,"reconstructed":true})
+                } else {
+                    json!({"reconstructed":false})
+                };
                 e.resources.push(change(
                     "faith_probe",
-                    json!({"projected_government":expected.players[seat].government,
-                           "projected_births":births,"reconstructed":reconstructed}),
+                    projection,
                     json!(super::faith::probe(&before, seat, a)),
                 ));
             }
@@ -2470,35 +2738,27 @@ impl Driver<'_> {
                 if melee {
                     // Origins belong to the two pre-action trajectories.
                     // Matching origins carry no implication of a causal edge.
-                    let source = |b: &Option<Birth>| -> Result<Value> {
-                        match b {
-                            Some(b) if b.step < step => self
-                                .sources
-                                .get(&b.step)
-                                .cloned()
-                                .ok_or_else(|| "missing melee birth source".into()),
-                            Some(_) => Err("forward melee birth source".into()),
-                            None => Ok(Value::Null),
-                        }
-                    };
                     e.units.push(change(
                         "birth_source",
-                        source(&birth)?,
-                        source(&live_birth)?,
+                        birth_source(birth.as_ref(), step, &self.sources)?,
+                        birth_source(live_birth.as_ref(), step, &self.sources)?,
                     ));
                 }
             }
+            e.units.extend(partner);
             if let Some(id) = city(a) {
                 e.queues.push(change(
                     "city",
                     production_audit::queue(&before, id),
                     production_audit::queue(after, id),
                 ));
-                e.queues.push(change(
-                    "projected",
-                    production_audit::queue(&expected, id),
-                    production_audit::queue(&plan.game, id),
-                ));
+                if reconstructed {
+                    e.queues.push(change(
+                        "projected",
+                        production_audit::queue(&expected, id),
+                        production_audit::queue(&plan.game, id),
+                    ));
+                }
             }
             if let Some(target) = strike_witness(&before, seat, a) {
                 let targets = |g: &Game| strike_witness(g, seat, a).expect("same strike action");
@@ -2881,44 +3141,46 @@ fn route_active(game: &Game, seat: usize, city: u32) -> bool {
         .any(|r| r.owner == seat && r.dest == city)
 }
 
-// The funded currency and upgrade-material bill. Free choices have a
-// zero bill when available. These are read-only checks, never executions.
-fn economic_offer(g: &Game, seat: usize, a: &Action) -> Option<(f64, f64)> {
+// Compare exact bills, avoiding roundoff from subtracting different opening
+// balances. A paused production commitment can make a unit quotable even
+// when the separate strategic payment at purchase time will fail. Only
+// successful executions on disposable boards count.
+fn economic_offer(g: &mut Game, seat: usize, a: &Action) -> Option<(f64, f64)> {
     use Action::*;
     if city(a).is_some_and(|id| g.cities.get(&id).is_none_or(|c| c.owner != seat)) {
         return None;
     }
-    let player = &g.players[seat];
-    match a {
-        Produce { city, item } => g.can_produce(seat, *city, item).then_some((0., 0.)),
-        SlotPolicy { .. } => g
-            .legal_actions_within(seat, civvis::game::ActionFamilies::EMPIRE)
-            .contains(a)
-            .then_some((0., 0.)),
-        TradeRoute { .. } => route_slot(g, seat).then_some((0., 0.)),
-        UpgradeUnit { unit } | Upgrade { unit, .. } => {
-            let (kind, gold, material) = g.unit_gold_upgrade_offer(seat, *unit)?;
-            if matches!(a, Upgrade { to, .. } if to.as_str() != kind.as_str()) {
-                return None;
-            }
-            Some((gold, material))
+    let bill = match a {
+        Produce {
+            city,
+            item: Item::Unit { .. } | Item::Formation { .. },
+        } => {
+            // Starting a build records the exact price. A resume keeps the
+            // previous entry, with no new payment.
+            let prior = g.cities[city].strategic_resource_commitments.clone();
+            g.apply(seat, a).ok()?;
+            let next = &g.cities[city].strategic_resource_commitments;
+            let paid = changed_amounts(&prior, next)
+                .into_iter()
+                .find_map(|key| next.get(key).copied())
+                .unwrap_or(0.);
+            return Some((0., paid));
         }
-        BuyPlot { city, pos, .. } => {
-            let cost = g.plot_purchase_cost(seat, *city, *pos)?;
-            (player.gold + f64::EPSILON >= cost).then_some((cost, 0.))
+        Produce { .. } | SlotPolicy { .. } | TradeRoute { .. } => Some((0., 0.)),
+        UpgradeUnit { unit } | Upgrade { unit, .. } => g
+            .unit_gold_upgrade_offer(seat, *unit)
+            .map(|(_, gold, material)| (gold, material)),
+        // purchase_quote returns the submitted plot price. apply reprices it.
+        BuyPlot { city, pos, .. } => g
+            .plot_purchase_cost(seat, *city, *pos)
+            .map(|cost| (cost, 0.)),
+        Buy { .. } | BuyBuilding { .. } | BuyDistrict { .. } => {
+            g.purchase_quote(seat, a).map(|cost| (cost, 0.))
         }
-        Buy { currency, .. } | BuyBuilding { currency, .. } | BuyDistrict { currency, .. } => {
-            let cost = g.purchase_quote(seat, a)?;
-            let funds = match currency.as_str() {
-                "gold" => player.gold + f64::EPSILON,
-                "faith" if matches!(a, BuyBuilding { .. }) => player.faith,
-                "faith" => player.faith + f64::EPSILON,
-                _ => return None,
-            };
-            (funds >= cost).then_some((cost, 0.))
-        }
-        _ => None,
-    }
+        _ => return None,
+    };
+    g.apply(seat, a).ok()?;
+    bill
 }
 
 // A changed precondition may have no unique observed producer. Keep the
@@ -2932,6 +3194,124 @@ fn unique_source(mut steps: impl Iterator<Item = Option<u64>>) -> Option<Option<
     })
 }
 
+// Produce can resume a placed district at its locked cost. A district
+// purchase requires an unplaced site.
+#[derive(Clone, Copy, PartialEq)]
+enum Placement {
+    Available,
+    Foundation(f64),
+}
+
+fn placement(g: &Game, seat: usize, a: &Action) -> Option<Placement> {
+    match a {
+        Action::BuyPlot { city, pos, .. } => {
+            g.plot_purchase_cost(seat, *city, *pos)?;
+        }
+        Action::BuyDistrict {
+            city,
+            district,
+            pos,
+            ..
+        } => {
+            let item = Item::District {
+                district: *district,
+                pos: *pos,
+            };
+            if g.map.get(*pos)?.district_foundation.is_some() || !g.can_produce(seat, *city, &item)
+            {
+                return None;
+            }
+        }
+        Action::Produce { city, item } => {
+            if !g.can_produce(seat, *city, item) {
+                return None;
+            }
+            if let Item::District { pos, .. } = item {
+                if let Some(foundation) = g.map.get(*pos)?.district_foundation {
+                    return Some(Placement::Foundation(foundation.cost));
+                }
+            }
+        }
+        _ => return None,
+    }
+    Some(Placement::Available)
+}
+
+// Only called for the same owned city on both boards. Check the requested
+// item and coordinates, independently of a discount or funding difference.
+fn site_link(
+    a: &Action,
+    expected: &Game,
+    before: &Game,
+    seat: usize,
+    source: impl Fn(&str) -> Option<u64>,
+) -> Option<Option<u64>> {
+    let pos = match a {
+        Action::Produce {
+            item: Item::District { pos, .. } | Item::Wonder { pos, .. } | Item::Repair { pos, .. },
+            ..
+        }
+        | Action::BuyDistrict { pos, .. }
+        | Action::BuyPlot { pos, .. } => *pos,
+        _ => return None,
+    };
+    let projected = placement(expected, seat, a);
+    let actual = placement(before, seat, a);
+    if projected == actual {
+        return None;
+    }
+    let (x, y) = (expected.map.get(pos)?, before.map.get(pos)?);
+    if let Action::BuyPlot { city, .. } = a {
+        // Annexation also requires a connected border. A change in the
+        // explored set alone has no observed plot-ownership producer.
+        if expected.players[seat].explored.contains(&pos)
+            != before.players[seat].explored.contains(&pos)
+        {
+            return Some(None);
+        }
+        let owned = |g: &Game, p| g.map.get(p).is_some_and(|t| t.owner_city == Some(*city));
+        let connected = |g: &Game| g.nbrs(pos).into_iter().any(|p| owned(g, p));
+        let border = connected(expected) != connected(before);
+        let changed = (x.owner_city.is_some() != y.owner_city.is_some())
+            .then_some(pos)
+            .into_iter()
+            .chain(
+                expected
+                    .nbrs(pos)
+                    .into_iter()
+                    .filter(|&p| border && owned(expected, p) != owned(before, p)),
+            );
+        return Some(
+            unique_source(changed.map(|p| source(&format!("site.{p:?}.owner")))).flatten(),
+        );
+    }
+    let id = city(a)?;
+    let steps = site_changes(x, y)
+        .filter(|(key, replace)| {
+            [
+                (expected, before, y, projected),
+                (before, expected, x, actual),
+            ]
+            .into_iter()
+            .any(|(board, other, tile, initial)| {
+                let mut probe = board.clone();
+                replace(probe.map.tiles.get_mut(&pos).unwrap(), tile);
+                if *key == "owner" {
+                    // district_sites and wonder_sites walk the city's
+                    // owned plots. Change both sides of that membership.
+                    let plots = &mut probe.cities.get_mut(&id).unwrap().owned_tiles;
+                    plots.retain(|&p| p != pos);
+                    if other.cities[&id].owned_tiles.contains(&pos) {
+                        plots.push(pos);
+                    }
+                }
+                placement(&probe, seat, a) != initial
+            })
+        })
+        .map(|(key, _)| source(&format!("site.{pos:?}.{key}")));
+    Some(unique_source(steps).flatten())
+}
+
 fn resource_links(
     a: &Action,
     expected: &Game,
@@ -2942,7 +3322,7 @@ fn resource_links(
 ) {
     use Action::*;
     let (p, r) = (&expected.players[seat], &before.players[seat]);
-    let (currency, kind) = match a {
+    let currency = match a {
         AssignGovernor { .. } | AppointGovernor { .. } | PromoteGovernor { .. } => {
             if (expected.governor_titles_available(seat) > 0)
                 != (before.governor_titles_available(seat) > 0)
@@ -2967,78 +3347,271 @@ fn resource_links(
             ) {
                 links.insert("routes", step);
             }
-            (None, None)
+            None
         }
-        Produce {
-            item: Item::Unit { unit } | Item::Formation { unit, .. },
-            ..
-        } => (None, Some(*unit)),
-        Produce { .. } | SlotPolicy { .. } => (None, None),
-        Buy { unit, currency, .. } => (Some(currency.as_str()), Some(*unit)),
-        BuyBuilding { currency, .. } | BuyDistrict { currency, .. } => {
-            (Some(currency.as_str()), None)
+        Produce { .. } | SlotPolicy { .. } => None,
+        Buy { currency, .. } | BuyBuilding { currency, .. } | BuyDistrict { currency, .. } => {
+            Some(currency.as_str())
         }
-        BuyPlot { .. } => (Some("gold"), None),
-        UpgradeUnit { unit } | Upgrade { unit, .. } => (
-            Some("gold"),
-            expected
-                .unit_gold_upgrade_offer(seat, *unit)
-                .map(|(kind, ..)| kind),
-        ),
+        BuyPlot { .. } | UpgradeUnit { .. } | Upgrade { .. } => Some("gold"),
         _ => return,
     };
-    let material = kind
-        .and_then(|k| expected.rules.units.get(k)?.requires_resource)
-        .filter(|name| {
-            expected.strategic_stockpile(seat, name) != before.strategic_stockpile(seat, name)
-        });
+    // A blocked upgrade may have no funded target. Even a unit that needs
+    // no material can be retired by access to its successor's resource.
+    let training = match a {
+        Buy { city, .. }
+        | Produce {
+            city,
+            item: Item::Unit { .. } | Item::Formation { .. },
+        } => Some(*city),
+        _ => None,
+    };
+    let materials = if training.is_some() || matches!(a, UpgradeUnit { .. } | Upgrade { .. }) {
+        changed_amounts(&p.strategic_resources, &r.strategic_resources)
+    } else {
+        BTreeSet::new()
+    };
+    let commitments = training.and_then(|id| {
+        let (left, right) = (expected.cities.get(&id)?, before.cities.get(&id)?);
+        if left.owner != seat || right.owner != seat || city_identity(left) != city_identity(right)
+        {
+            return None;
+        }
+        let keys = changed_amounts(
+            &left.strategic_resource_commitments,
+            &right.strategic_resource_commitments,
+        );
+        (!keys.is_empty()).then_some((id, keys))
+    });
     let government =
         p.government != r.government || expected.in_anarchy(seat) != before.in_anarchy(seat);
     let cards = p.policies != r.policies;
     let gold = currency == Some("gold") && p.gold != r.gold;
     let faith = currency == Some("faith") && p.faith != r.faith;
-    if !(government || cards || gold || faith || material.is_some()) {
+    if !(government || cards || gold || faith) && materials.is_empty() && commitments.is_none() {
         return;
     }
-    let offer = economic_offer(expected, seat, a);
-    if offer == economic_offer(before, seat, a) {
+    let projected = economic_offer(&mut expected.clone(), seat, a);
+    let actual = economic_offer(&mut before.clone(), seat, a);
+    if projected == actual {
         return;
     }
-    // Recheck the projected order with only the disputed input changed.
-    let differs = |replace: &dyn Fn(&mut civvis::game::Player)| {
-        let mut probe = expected.clone();
-        replace(&mut probe.players[seat]);
-        economic_offer(&probe, seat, a) != offer
+    // Change one input at a time in either direction. The actual treasury
+    // may cover a projected discount but fall short at the actual price.
+    let differs = |replace: &dyn Fn(&mut Game, &Game)| {
+        [(expected, before, projected), (before, expected, actual)]
+            .into_iter()
+            .any(|(board, other, bill)| {
+                let mut probe = board.clone();
+                replace(&mut probe, other);
+                economic_offer(&mut probe, seat, a) != bill
+            })
     };
     if government
-        && differs(&|player| {
-            player.government.clone_from(&r.government);
-            player.anarchy_turns = r.anarchy_turns;
+        && differs(&|g, other| {
+            let (player, other) = (&mut g.players[seat], &other.players[seat]);
+            player.government.clone_from(&other.government);
+            player.anarchy_turns = other.anarchy_turns;
         })
     {
         links.insert("government", source("government"));
     }
-    if cards && differs(&|player| player.policies.clone_from(&r.policies)) {
+    if cards
+        && differs(&|g, other| {
+            g.players[seat]
+                .policies
+                .clone_from(&other.players[seat].policies)
+        })
+    {
         let changes = p
             .policies
             .symmetric_difference(&r.policies)
             .map(|card| source(&format!("card.{card}")));
         links.insert("cards", unique_source(changes).flatten());
     }
-    if gold && differs(&|player| player.gold = r.gold) {
+    if gold && differs(&|g, other| g.players[seat].gold = other.players[seat].gold) {
         links.insert("gold", source("gold"));
     }
-    if faith && differs(&|player| player.faith = r.faith) {
+    if faith && differs(&|g, other| g.players[seat].faith = other.players[seat].faith) {
         links.insert("faith", source("faith"));
     }
-    if let Some(name) = material {
-        if differs(&|player| {
-            player
-                .strategic_resources
-                .insert(name, before.strategic_stockpile(seat, name));
-        }) {
-            links.insert("strategic", source(&format!("strategic.{name}")));
-        }
+    let stock = materials
+        .into_iter()
+        .filter(|&&name| {
+            differs(&|g, other| {
+                let amount = other.strategic_stockpile(seat, name);
+                g.players[seat].strategic_resources.insert(name, amount);
+            })
+        })
+        .map(|name| source(&format!("strategic.{name}")));
+    let saved = commitments
+        .into_iter()
+        .flat_map(|(id, keys)| keys.into_iter().map(move |key| (id, key)))
+        .filter(|&(id, key)| {
+            differs(&|g, other| {
+                let saved = &mut g
+                    .cities
+                    .get_mut(&id)
+                    .unwrap()
+                    .strategic_resource_commitments;
+                if let Some(&amount) = other.cities[&id].strategic_resource_commitments.get(key) {
+                    saved.insert(key.clone(), amount);
+                } else {
+                    saved.remove(key);
+                }
+            })
+        })
+        .map(|(id, key)| source(&format!("commitment.{id}.{key}")));
+    if let Some(step) = unique_source(stock.chain(saved)) {
+        links.insert("strategic", step);
+    }
+}
+
+fn secondary_unit(action: &Action) -> Option<u32> {
+    use Action::*;
+    match *action {
+        LinkUnits { with, .. } | CombineUnits { with, .. } => Some(with),
+        Swap { other, .. } => Some(other),
+        CondemnHeretic { target_unit, .. } => Some(target_unit),
+        _ => None,
+    }
+}
+
+fn birth_source(birth: Option<&Birth>, step: u64, sources: &BTreeMap<u64, Value>) -> Result<Value> {
+    match birth {
+        Some(b) if b.step < step => sources
+            .get(&b.step)
+            .cloned()
+            .ok_or_else(|| "missing unit birth source".into()),
+        Some(_) => Err("forward unit birth source".into()),
+        None => Ok(Value::Null),
+    }
+}
+
+/// Compare pre-action operands. A lost projection has no planned input.
+/// After automatic advance the frozen board still supplies the owner,
+/// but the current live lineage may already contain later births or losses.
+pub fn partner_evidence(
+    action: &Action,
+    planned: Option<(&Game, &Lineage)>,
+    observed: (&Game, Option<&Lineage>),
+    step: u64,
+    sources: &BTreeMap<u64, Value>,
+) -> Result<Option<Change>> {
+    let Some(id) = secondary_unit(action) else {
+        return Ok(None);
+    };
+    let input = |game: &Game, lineage: Option<&Lineage>| -> Result<Value> {
+        let owner = game.units.get(&id).map(|u| u.owner);
+        let birth = lineage.and_then(|l| l.units.get(&id));
+        let source = birth_source(birth, step, sources)?;
+        Ok(json!({"id":id, "owner":owner, "birth":birth, "source":source}))
+    };
+    let expected = match planned {
+        Some((g, l)) => input(g, Some(l))?,
+        None => Value::Null,
+    };
+    Ok(Some(change(
+        "partner_inputs",
+        expected,
+        input(observed.0, observed.1)?,
+    )))
+}
+
+fn uses_movement_field(action: &Action, primary: bool, field: &str) -> bool {
+    match action {
+        Action::LinkUnits { .. } => matches!(field, "position" | "link"),
+        Action::CombineUnits { .. } => matches!(field, "position" | "link" | "mobile"),
+        Action::Swap { .. } => matches!(field, "position" | "link" | "moves"),
+        Action::CondemnHeretic { .. } if !primary => field == "position",
+        Action::Fortify { .. } => field == "position",
+        // The numeric budget already accounts for crossing zero.
+        _ => field != "mobile",
+    }
+}
+
+fn strike_links(
+    action: &Action,
+    expected: &Game,
+    before: &Game,
+    seat: usize,
+    pos: Pos,
+    source: impl Fn(&str) -> Option<u64>,
+    links: &mut BTreeMap<&'static str, Option<u64>>,
+) {
+    let left = strike_targets(expected, seat, action, pos);
+    let right = strike_targets(before, seat, action, pos);
+    let mut physical: Vec<_> = left
+        .targetable_units
+        .iter()
+        .chain(&right.targetable_units)
+        .filter(|id| expected.units.get(id) != before.units.get(id))
+        .map(|id| source(&format!("unit.{id}")))
+        .collect();
+    if left.defender() == right.defender()
+        && left.targetable_units == right.targetable_units
+        && physical.is_empty()
+    {
+        // Differences under a shield, or between two empty plots, cannot
+        // explain a changed strike target.
+        return;
+    }
+    if left.visible != right.visible {
+        links.insert("target", None);
+        return;
+    }
+
+    // Only compare a relationship consulted on both boards. An arriving
+    // bystander can veto a shot without a change of diplomatic status.
+    let war = unique_source(
+        left.war
+            .iter()
+            .filter(|(owner, at_war)| right.war.get(*owner).is_some_and(|v| v != *at_war))
+            .map(|(owner, _)| source(&format!("war.{owner}"))),
+    );
+    if left.blocked_by_defense != right.blocked_by_defense {
+        // A theological attacker can enter its own center. A city or
+        // district bombardment is blocked regardless of who owns it.
+        let step = if matches!(action, Action::TheologicalAttack { .. }) {
+            let blocked = if left.blocked_by_defense {
+                &left
+            } else {
+                &right
+            };
+            blocked
+                .defense
+                .as_ref()
+                .and_then(|d| source(&format!("city.{}", d.city)))
+        } else {
+            source(&format!("shield.{pos:?}"))
+        };
+        physical.push(step);
+    } else if (left.targetable_defense || right.targetable_defense) && left.defense != right.defense
+    {
+        physical.push(source(&format!("defense.{pos:?}")));
+    }
+    // A treaty alone changes the veto without moving a single occupant.
+    // Do not blame a previous arrival or an unrelated edit to the civilian.
+    let moved_blocker = left
+        .blocking_units
+        .iter()
+        .chain(&right.blocking_units)
+        .any(|id| {
+            let occupant = |game: &Game| game.units.get(id).map(|u| (u.pos, u.owner));
+            occupant(expected) != occupant(before)
+        });
+    if moved_blocker {
+        physical.push(source(&format!("blocker.{pos:?}")));
+    }
+    // Keep both discrepancies but never let the parent selector choose
+    // between competing explanations for the same transition.
+    let target = !physical.is_empty() || war.is_none();
+    let step = unique_source(physical.into_iter().chain(war)).flatten();
+    if war.is_some() {
+        links.insert("war", step);
+    }
+    if target {
+        links.insert("target", step);
     }
 }
 
@@ -3054,34 +3627,67 @@ pub fn links(
 ) -> BTreeMap<&'static str, Option<u64>> {
     let mut links = BTreeMap::new();
     let source = |name: &str| planned.producer(real, name);
-    if let Some(id) = unit(a) {
+    let changes_execution = |game: &Game, edit: &dyn Fn(&mut Game)| {
+        let mut probe = game.clone();
+        edit(&mut probe);
+        probe.apply(seat, a).is_ok() != game.clone().apply(seat, a).is_ok()
+    };
+    // Both operands can depend on the same kind of change. Only name a
+    // producer when every discrepancy in that class agrees on its step.
+    let mut unit_link = |name, step| {
+        let prior = links.entry(name).or_insert(step);
+        if *prior != step {
+            *prior = None;
+        }
+    };
+    let primary = unit(a);
+    for id in primary.into_iter().chain(secondary_unit(a)) {
         let (p, r) = (expected.units.get(&id), before.units.get(&id));
         let birth = planned.units.get(&id);
-        // Shared birth provenance lives on the actor witness. Only a
-        // different or unrealized birth can be a divergent dependency.
-        let collision = birth != real.units.get(&id);
-        if p.is_some() && (r.is_none() || collision) {
-            let death = real.source(&loss_key(id, birth));
-            if death.is_some() || !collision {
-                links.insert("loss", death);
+        // A shared birth establishes identity. Only a different or
+        // unrealized birth can be a divergent dependency.
+        let same_birth = birth == real.units.get(&id);
+        if p.is_some() && (r.is_none() || !same_birth) {
+            let death = real.source(&lifetime_key("lost", id, birth));
+            if death.is_some() || same_birth {
+                unit_link("loss", death);
             } else {
-                links.insert("birth", birth.map(|b| b.step));
+                unit_link("birth", birth.map(|b| b.step));
             }
         } else if let (Some(p), Some(r)) = (p, r) {
             if p.owner != r.owner {
-                links.insert("ownership", source(&format!("owner.{id}")));
+                unit_link("ownership", source(&format!("owner.{id}")));
             }
             if (p.kind, p.formation) != (r.kind, r.formation) {
-                links.insert("replacement", source(&format!("replacement.{id}")));
+                unit_link("replacement", source(&format!("replacement.{id}")));
             }
-            // Fortify sets movement to zero regardless of prior movement,
-            // attacks or escort. Its location still matters.
-            let movement_changed = match a {
-                Action::Fortify { .. } => p.pos != r.pos,
-                _ => movement_state(p) != movement_state(r),
-            };
-            if movement_changed {
-                links.insert("movement", source(&format!("movement.{id}")));
+            for field in movement_changes(p, r) {
+                if uses_movement_field(a, primary == Some(id), field) {
+                    unit_link("movement", source(&lifetime_key(field, id, birth)));
+                }
+            }
+            // CIVVIS checks both swap steps, but only a noncombat stop
+            // prevents linking. Isolate this operand on the projected board.
+            if p.zoc_stopped != r.zoc_stopped
+                && matches!(a, Action::LinkUnits { .. } | Action::Swap { .. })
+                && changes_execution(expected, &|g| {
+                    g.units.get_mut(&id).unwrap().zoc_stopped = r.zoc_stopped;
+                })
+            {
+                unit_link("movement", source(&lifetime_key("zoc", id, birth)));
+            }
+            if let Action::CondemnHeretic { unit, target_unit } = *a {
+                // Congress can authorize condemnation at peace. Changing
+                // war alone must both block and restore the same order.
+                if id == target_unit
+                    && planned.units.get(&unit) == real.units.get(&unit)
+                    && p.owner == r.owner
+                    && expected.is_at_war(seat, p.owner) != before.is_at_war(seat, p.owner)
+                    && changes_execution(expected, &|g| g.at_war.clone_from(&before.at_war))
+                    && changes_execution(before, &|g| g.at_war.clone_from(&expected.at_war))
+                {
+                    unit_link("war", source(&format!("war.{}", p.owner)));
+                }
             }
         }
     }
@@ -3098,86 +3704,56 @@ pub fn links(
             links.insert(name, source(&format!("city.{id}")));
             continue;
         }
-        if matches!(
-            a,
-            Action::Buy { .. }
-                | Action::Produce { .. }
-                | Action::ContributeDistrict { .. }
-                | Action::ContributeProject { .. }
-        ) && p.map(|c| &c.queue) != r.map(|c| &c.queue)
-        {
-            links.insert("queue", source(&format!("queue.{id}")));
+        let (Some(left), Some(right)) = (p, r) else {
+            continue;
+        };
+        if left.owner != seat {
+            continue;
         }
-        if let Some(c) = p.filter(|_| matches!(a, Action::Buy { .. })) {
-            if expected.unit_ids_at(c.pos) != before.unit_ids_at(c.pos) {
-                links.insert("center", source(&format!("center.{id}")));
+        // Produce filters the exact requested head. A contribution also
+        // needs a front this specific engineer or builder could advance.
+        let relevant = |item: &&Item| match a {
+            Action::Produce {
+                item: requested, ..
+            } => *item == requested,
+            Action::ContributeDistrict { .. } | Action::ContributeProject { .. }
+                if left.queue.first() != right.queue.first() =>
+            {
+                [expected, before].into_iter().any(|board| {
+                    let mut probe = board.clone();
+                    probe.cities.get_mut(&id).unwrap().queue = vec![(*item).clone()];
+                    probe.apply(seat, a).is_ok()
+                })
+            }
+            _ => false,
+        };
+        let old = left.queue.first().filter(relevant);
+        let new = right.queue.first().filter(relevant);
+        if old != new {
+            let steps = old
+                .into_iter()
+                .chain(new)
+                .map(|item| source(&format!("front.{id}.{item:?}")));
+            links.insert("queue", unique_source(steps).flatten());
+        }
+        if let Action::Buy { unit, .. } = a {
+            // Nihang faith purchases have a special city-state path.
+            if unit.as_str() != "nihang" && land_combat(expected, unit) {
+                if reserved(expected, left) != reserved(before, right) {
+                    links.insert("queue", source(&format!("reservation.{id}")));
+                }
+                if occupied(expected, seat, left.pos) != occupied(before, seat, right.pos) {
+                    links.insert("center", source(&format!("center.{id}")));
+                }
             }
         }
-    }
-    let pos = match a {
-        Action::Produce {
-            item: Item::District { pos, .. } | Item::Wonder { pos, .. } | Item::Repair { pos, .. },
-            ..
-        }
-        | Action::BuyDistrict { pos, .. }
-        | Action::BuyPlot { pos, .. } => Some(*pos),
-        _ => None,
-    };
-    if let Some(pos) = pos {
-        let site = |g: &Game| {
-            g.map
-                .get(pos)
-                .map(|t| (t.owner_city, t.district_foundation, t.district, t.pillaged))
-        };
-        if site(expected) != site(before) {
-            links.insert("site", source(&format!("site.{pos:?}")));
+        if let Some(step) = site_link(a, expected, before, seat, source) {
+            links.insert("site", step);
         }
     }
     resource_links(a, expected, before, seat, source, &mut links);
     if let Some(pos) = strike(a) {
-        let (p, left) = strike_targets(expected, seat, a, pos);
-        let (r, right) = strike_targets(before, seat, a, pos);
-        if !matches!(a, Action::TheologicalAttack { .. }) {
-            let changed = p
-                .iter()
-                .map(|d| d.owner)
-                .chain(left.iter().map(|id| expected.units[id].owner))
-                .filter(|&owner| expected.is_at_war(seat, owner) != before.is_at_war(seat, owner))
-                .map(|owner| source(&format!("war.{owner}")));
-            if let Some(step) = unique_source(changed) {
-                links.insert("war", step);
-            }
-        }
-        if p != r
-            || left != right
-            || left
-                .iter()
-                .any(|id| expected.units.get(id) != before.units.get(id))
-        {
-            let producer = if expected.player_can_see(seat, pos) != before.player_can_see(seat, pos)
-            {
-                // A sight change alone says nothing about the last fort hit.
-                None
-            } else {
-                // A bombardment can gain or lose a target when a fort
-                // shields an otherwise unchanged unit.
-                let shield = matches!(
-                    a,
-                    Action::CityStrike { .. }
-                        | Action::EncampmentStrike { .. }
-                        | Action::DistrictStrike { .. }
-                ) && defense(expected, pos).is_some()
-                    != defense(before, pos).is_some();
-                let fort = (p != r || shield).then(|| source(&format!("defense.{pos:?}")));
-                let units = left
-                    .iter()
-                    .chain(&right)
-                    .filter(|id| expected.units.get(id) != before.units.get(id))
-                    .map(|id| source(&format!("unit.{id}")));
-                unique_source(fort.into_iter().chain(units)).flatten()
-            };
-            links.insert("target", producer);
-        }
+        strike_links(a, expected, before, seat, pos, source, &mut links);
     }
     links
 }

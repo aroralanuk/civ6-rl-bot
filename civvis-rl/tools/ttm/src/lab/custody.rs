@@ -136,7 +136,11 @@ struct Entry {
 
 // Permit outstanding reservations during dispatch. Only the coordinator can
 // reconcile a finished campaign. Quarantine broken, spent and violated logs.
-fn check_ledger(root: &Path, commitment: &str, roles: &Roles) -> Result<()> {
+fn check_ledger(
+    root: &Path,
+    commitment: &str,
+    roles: &Roles,
+) -> Result<BTreeMap<String, Option<Vec<Usage>>>> {
     let file = File::open(root.join("ledger.jsonl"))?;
     file.lock_shared()?;
     let mut input = BufReader::new(file);
@@ -151,7 +155,7 @@ fn check_ledger(root: &Path, commitment: &str, roles: &Roles) -> Result<()> {
         let previous = sha256(&line);
         line.clear();
         if input.read_until(b'\n', &mut line)? == 0 {
-            return Ok(());
+            return Ok(planned);
         }
         let entry: Entry = serde_json::from_slice(&line)?;
         if line.strip_suffix(b"\n") != Some(serde_json::to_vec(&entry)?.as_slice())
@@ -174,4 +178,75 @@ fn check_ledger(root: &Path, commitment: &str, roles: &Roles) -> Result<()> {
             _ => return Err("duplicate, spent or invalid use ledger".into()),
         }
     }
+}
+
+// A preview never needs reservations. At dispatch, both the coordinator and
+// every child must see the complete open panel for precisely this RunSpec.
+pub(super) fn check_causes_reservations(root: &Path, split: &Split, run: &str) -> Result<()> {
+    let mut plans = check_ledger(root, &split.commitment()?, &split.roles)?;
+    if !matches!(plans.remove("task27/engineering"), Some(None))
+        || plans.len() != split.roles.dev.len()
+    {
+        return Err("expected closed engineering and fresh Task 27 map reservations".into());
+    }
+    for seed in &split.roles.dev {
+        let id = format!("task27/dev/{run}/{seed}");
+        let uses = plans
+            .remove(&id)
+            .flatten()
+            .ok_or("missing parallel map reservation")?;
+        if uses.len() != 12
+            || uses
+                .iter()
+                .any(|u| u.role != "dev" || u.kind != "game" || u.seed != *seed)
+        {
+            return Err("wrong Task 27 map reservation".into());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn parallel_causes_requires_all_open_maps_for_this_run() -> Result<()> {
+    use serde_json::json;
+
+    let root = std::env::temp_dir().join(format!("av2-reservations-{}", std::process::id()));
+    fs::create_dir(&root)?;
+    let mut build = super::protocol::BuildStamp::current()?;
+    build.clean = true;
+    let (mut split, _) = super::runner::fixture(build)?;
+    split.roles.dev = (10000..10050).collect();
+    split.roles.engineering = vec![100123];
+    let ledger = root.join("ledger.jsonl");
+    let mut previous = format!(
+        "{}\n",
+        json!({"event":"allocation", "split_sha256":split.commitment()?})
+    );
+    fs::write(&ledger, &previous)?;
+    let mut append = |event: &str, id: &str, role: &str, seed: u64, count: usize| -> Result<()> {
+        use std::io::Write;
+        let usage = json!({"episode":null, "kind":"game", "role":role, "row":null, "seed":seed});
+        let row = json!({"event":event, "id":id, "previous":sha256(previous.as_bytes()), "uses":vec![usage;count]});
+        previous = format!("{row}\n");
+        File::options()
+            .append(true)
+            .open(&ledger)?
+            .write_all(previous.as_bytes())?;
+        Ok(())
+    };
+    for event in ["plan", "actual"] {
+        append(event, "task27/engineering", "engineering", 100123, 4)?;
+    }
+    for seed in &split.roles.dev {
+        if *seed == 10049 {
+            assert!(check_causes_reservations(&root, &split, "run").is_err());
+        }
+        append("plan", &format!("task27/dev/run/{seed}"), "dev", *seed, 12)?;
+    }
+    check_causes_reservations(&root, &split, "run")?;
+    assert!(check_causes_reservations(&root, &split, "other").is_err());
+    append("actual", "task27/dev/run/10000", "dev", 10000, 12)?;
+    assert!(check_causes_reservations(&root, &split, "run").is_err());
+    fs::remove_dir_all(root)?;
+    Ok(())
 }

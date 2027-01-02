@@ -1,11 +1,17 @@
 //! Guarded engineering fixture for the lab-only Task 29 U executor.
 #![cfg(feature = "v2-lab")]
 
+#[path = "support/av2_endpoint.rs"]
+mod av2_endpoint;
+#[path = "support/av2_founding.rs"]
+mod av2_founding;
+
 use civvis::ai::{AdvancedAi, Ai, BasicAi};
 use civvis::game::{Action, Game};
 use civvis::name::Name;
 use civvis_env::config::{EnvConfig, SeatKind};
 use civvis_env::hash;
+use civvis_ttm::lab::interventions::batch::Proposal;
 use civvis_ttm::lab::interventions::episode::on_fixture;
 use civvis_ttm::lab::interventions::replay::ReplayFilter;
 use civvis_ttm::lab::interventions::teacher::ReplayTeacher;
@@ -60,6 +66,7 @@ fn teacher_round_trip(initial: &Game, seat: usize) -> Value {
         assert_eq!(result.proposal, Fingerprint::of(&proposal, seat));
         assert_eq!(result.after_ai, Fingerprint::of(&expected, seat));
         assert_eq!(result.fallback, finish_seat(&mut expected, seat).unwrap());
+        assert_eq!(result.batch.end_turn_alive, Some([true, true, false]));
         assert!(result
             .batch
             .requests
@@ -117,6 +124,9 @@ fn teacher_round_trip(initial: &Game, seat: usize) -> Value {
                 after.log_len - turn.after_ai.log_len,
                 usize::from(turn.fallback)
             );
+            let receipt = turn.receipt(before, after);
+            assert!(receipt.get("end_turn_alive").is_none());
+            assert_eq!(receipt["history"], serde_json::json!(turn.batch.history));
             Ok(())
         },
     )
@@ -305,16 +315,16 @@ fn purchase_deployment(game: &Game, city: u32, buy: &Action) {
         matches!(a, Action::Move {unit, ..}
         if initial.units[unit].pos == center && initial.units[unit].kind == "warrior")
     });
-    let mut proposal = game.clone();
+    let mut proposal = Proposal::fork(game).unwrap();
     proposal.apply(0, &leave).unwrap();
-    let open = proposal.player_decision_view(0);
+    let open = proposal.board().player_decision_view(0);
     assert!(open.legal_actions(0).contains(buy));
     let cost = open.purchase_quote(0, buy).unwrap();
     assert!(cost > 0. && cost <= open.players[0].gold);
     slot_controls(game, city, buy, &leave, cost);
-    let funds = proposal.players[0].gold;
+    let funds = proposal.board().players[0].gold;
     proposal.apply(0, buy).unwrap();
-    let fresh = proposal.player_decision_view(0);
+    let fresh = proposal.board().player_decision_view(0);
     let ids: Vec<_> = fresh
         .player_unit_ids(0)
         .into_iter()
@@ -342,7 +352,10 @@ fn purchase_deployment(game: &Game, city: u32, buy: &Action) {
     assert_eq!(actual.units[&unit].owner, 0);
     assert_eq!(actual.units[&unit].pos, to);
     assert_eq!(actual.players[0].gold, funds - cost);
-    assert_eq!(Fingerprint::of(&actual, 0), Fingerprint::of(&proposal, 0));
+    assert_eq!(
+        Fingerprint::of(&actual, 0),
+        Fingerprint::of(proposal.board(), 0)
+    );
 
     let mut omitted = game.clone();
     let failed = control("U-without-P")
@@ -354,6 +367,33 @@ fn purchase_deployment(game: &Game, city: u32, buy: &Action) {
     assert!(!omitted.units.contains_key(&unit));
     assert_eq!(omitted.players[0].gold, funds);
     assert_eq!(omitted.log.len(), game.log.len() + 1);
+
+    // Put the last Free Cities settler on the deployment tile. Only the
+    // purchased warrior can take it. Both replays close the same proposal.
+    let mut stage = game.clone();
+    stage.players[2].alive = true;
+    let settler = stage
+        .units
+        .values_mut()
+        .find(|u| u.owner == 1 && u.kind == "settler")
+        .unwrap();
+    settler.owner = 2;
+    settler.pos = to;
+    let stage = stage.player_decision_view(0); // rebuild occupancy
+    assert!(stage.players[2].alive && stage.player_city_ids(2).is_empty());
+    let mut capture = Proposal::fork(&stage).unwrap();
+    for action in [&leave, buy, &deploy, &Action::EndTurn] {
+        capture.apply(0, action).unwrap();
+    }
+    assert!(!capture.board().players[2].alive);
+    for (variant, eligible) in [("U", false), ("U-without-P", true)] {
+        let mut replay = stage.clone();
+        let batch = control(variant)
+            .apply_batch(&mut replay, &capture, 0)
+            .unwrap();
+        assert_eq!(replay.log.last(), Some(&(0, Action::EndTurn)));
+        assert_eq!(batch.end_turn_alive, Some([true, true, eligible]));
+    }
     eprintln!(
         "av2_replay deployment {}",
         serde_json::json!({
@@ -362,6 +402,130 @@ fn purchase_deployment(game: &Game, city: u32, buy: &Action) {
             "birth":unit, "origin":center, "arrival":actual.units[&unit].pos,
             "skipped_purchase_refusal":failed.requests[2].attempts[0].error,
         })
+    );
+}
+
+// Reuse the opening. Changing the world label on a disposable board
+// isolates provenance without generating another map.
+fn batch_boundaries(game: &Game) {
+    assert_eq!(game.log.len(), 0);
+    let mut foreign = game.clone();
+    foreign.seed = 100139;
+    assert_ne!(game.seed, foreign.seed);
+    let mut proposal = Proposal::fork(&foreign).unwrap();
+    proposal.apply(0, &Action::EndTurn).unwrap();
+    let refuses_foreign = ["U", "U-no-endpoints"].map(|variant| {
+        let mut actual = game.clone();
+        let rejected = control(variant)
+            .apply_batch(&mut actual, &proposal, 0)
+            .is_err();
+        rejected && Fingerprint::of(&actual, 0) == Fingerprint::of(game, 0)
+    });
+
+    let mut other = game.clone();
+    other.players[0].gold += 1.;
+    let mut wrong_state = Proposal::fork(&other).unwrap();
+    wrong_state.apply(0, &Action::EndTurn).unwrap();
+    let mut actual = game.clone();
+    assert!(control("U")
+        .apply_batch(&mut actual, &wrong_state, 0)
+        .is_err());
+    assert_eq!(Fingerprint::of(&actual, 0), Fingerprint::of(game, 0));
+
+    // Both paths start with a live warrior adjacent to the rival's last
+    // settler. The winning step reaches its target before the game stops.
+    let mut stage = game.clone();
+    let unit = stage
+        .units
+        .values()
+        .find(|u| u.owner == 0 && u.kind == "warrior")
+        .unwrap()
+        .id;
+    let settler = stage
+        .units
+        .values()
+        .find(|u| u.owner == 1 && u.kind == "settler")
+        .unwrap()
+        .id;
+    let Action::Move { to, .. } = select(
+        &stage,
+        |a| matches!(a, Action::Move{ unit: id, to } if *id == unit && stage.unit_ids_at(*to).is_empty()),
+    ) else {
+        unreachable!()
+    };
+    stage.units.get_mut(&settler).unwrap().pos = to;
+    stage.at_war.insert((0, 1));
+    // Rebuild occupancy and restrict the fixture to visible information.
+    let start = stage.player_decision_view(0);
+    assert!(start.unit_ids_at(to).contains(&settler));
+    assert!(start.legal_actions(0).contains(&Action::Move { unit, to }));
+    let endpoint = Action::MoveTo { unit, to };
+    let mut plan = Proposal::fork(&start).unwrap();
+    plan.apply(0, &endpoint).unwrap();
+    assert_eq!(plan.board().winner, Some(0));
+    let mut stop = "";
+    let mut arrivals = 0;
+    for variant in ["U", "U-no-endpoints"] {
+        let mut actual = start.clone();
+        let filter = control(variant);
+        let batch = filter.apply_batch(&mut actual, &plan, 0).unwrap();
+        assert_eq!(actual.winner, Some(0));
+        assert_eq!(batch.end_turn_alive, None);
+        let [request] = batch.requests.as_slice() else {
+            panic!("expected one endpoint")
+        };
+        assert_eq!(request.attempts.len(), 1);
+        assert!(request.attempts[0].error.is_none());
+        let effect = request.movement.as_ref().unwrap();
+        assert!(effect.moved && effect.advanced && effect.arrived);
+        assert_eq!(effect.to, Some(to));
+        assert!(filter
+            .select(&actual, &batch.history, &Action::EndTurn)
+            .action()
+            .is_none());
+        if variant == "U-no-endpoints" {
+            let mut totals = civvis_ttm::lab::interventions::teacher::Totals::default();
+            totals.record(&batch);
+            arrivals = totals
+                .counters
+                .get("expanded_arrivals")
+                .copied()
+                .unwrap_or(0);
+            stop = request.reason;
+        }
+    }
+
+    // A linked settler can afford only one step of the leader's path.
+    // Accept the logged direct order but retain its actual short effect.
+    let mut short = game.clone();
+    let with = short
+        .units
+        .values()
+        .find(|u| u.owner == 0 && u.kind == "settler")
+        .unwrap()
+        .id;
+    short.apply(0, &Action::LinkUnits { unit, with }).unwrap();
+    short.units.get_mut(&with).unwrap().moves_left = 1.;
+    for tile in short.map.tiles.values_mut() {
+        tile.road = 2;
+    }
+    let far = short
+        .reachable(unit)
+        .into_iter()
+        .find(|&p| short.wdist(short.units[&unit].pos, p) == 2)
+        .unwrap();
+    let mut plan = Proposal::fork(&short).unwrap();
+    plan.apply(0, &Action::MoveTo { unit, to: far }).unwrap();
+    let batch = control("U").apply_batch(&mut short, &plan, 0).unwrap();
+    let effect = batch.requests[0].movement.as_ref().unwrap();
+    assert!(effect.moved && effect.advanced && !effect.arrived);
+    let mut totals = civvis_ttm::lab::interventions::teacher::Totals::default();
+    totals.record(&batch);
+    assert_eq!(totals.counters["direct_short"], 1);
+    assert_eq!(totals.coverage.covered["move_to"], 1);
+    assert_eq!(
+        (refuses_foreign, stop, arrivals),
+        ([true, true], "arrived", 1)
     );
 }
 
@@ -375,6 +539,9 @@ fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
     let mut game = cfg.build(100123).unwrap();
     game.set_fog_memory(true);
     game.set_war_ledger(false);
+    batch_boundaries(&game);
+    av2_founding::check(&game);
+    av2_endpoint::check(&game, &cfg);
     assert!(ReplayTeacher::new(2, control("U")).is_err());
     let parity = [0, 1].map(|seat| teacher_round_trip(&game, seat));
     eprintln!("av2_replay parity {}", serde_json::json!(parity));
@@ -395,21 +562,22 @@ fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
     let Action::Move { unit, to } = select(&game, |a| matches!(a, Action::Move { .. })) else {
         unreachable!()
     };
-    let mut plan = game.clone();
+    let mut plan = Proposal::fork(&game).unwrap();
     let endpoint = Action::MoveTo { unit, to };
     plan.apply(0, &endpoint).unwrap();
-    assert_eq!(plan.units[&unit].pos, to);
+    assert_eq!(plan.board().units[&unit].pos, to);
     plan.apply(0, &buy).unwrap();
     let newborn = *plan
+        .board()
         .units
         .keys()
         .find(|id| !game.units.contains_key(id))
         .unwrap();
     let fortify = Action::Fortify { unit: newborn };
     plan.apply(0, &fortify).unwrap();
-    let first = select(&plan, |a| matches!(a, Action::Produce { .. }));
+    let first = select(plan.board(), |a| matches!(a, Action::Produce { .. }));
     plan.apply(0, &first).unwrap();
-    let second = select(&plan, |a| {
+    let second = select(plan.board(), |a| {
         matches!(a, Action::Produce { .. }) && *a != first
     });
     plan.apply(0, &second).unwrap();
@@ -420,7 +588,7 @@ fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
     // Unmodified U must retain the older independent replay down to the
     // log and full diagnostic fingerprints. Never count fallback as a request.
     let mut expected = game.clone();
-    replay_turn(&mut expected, &plan, 0).unwrap();
+    replay_turn(&mut expected, plan.board(), 0).unwrap();
     let mut actual = game.clone();
     let full = control("U").apply_batch(&mut actual, &plan, 0).unwrap();
     assert_eq!(Fingerprint::of(&actual, 0), Fingerprint::of(&expected, 0));
@@ -490,13 +658,26 @@ fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
     let mut invalid = game.clone();
     let before = Fingerprint::of(&invalid, 0);
     assert!(control("U").apply_batch(&mut invalid, &plan, 1).is_err());
-    assert!(control("U").apply_batch(&mut invalid, &omitted, 0).is_ok());
+    let mut unlogged = game.clone();
+    unlogged.players[0].gold += 1.;
+    let prior = Fingerprint::of(&unlogged, 0);
+    assert!(control("U").apply_batch(&mut unlogged, &plan, 0).is_err());
+    assert_eq!(Fingerprint::of(&unlogged, 0), prior);
+    let mut tail = Proposal::fork(&game).unwrap();
+    for (actor, order) in omitted.log.since(prefix) {
+        tail.apply(*actor, order).unwrap();
+    }
+    assert_eq!(
+        Fingerprint::of(tail.board(), 0),
+        Fingerprint::of(&omitted, 0)
+    );
+    assert!(control("U").apply_batch(&mut invalid, &tail, 0).is_ok());
     let after = Fingerprint::of(&invalid, 0);
     assert_ne!(after, before);
     assert!(control("U").apply_batch(&mut invalid, &plan, 0).is_err());
     assert_eq!(Fingerprint::of(&invalid, 0), after);
     let mut invalid = game.clone();
-    assert_eq!(plan.current, 1);
+    assert_eq!(plan.board().current, 1);
     plan.apply(1, &end).unwrap();
     assert!(control("U-without-P")
         .apply_batch(&mut invalid, &plan, 0)
@@ -505,9 +686,30 @@ fn same_requests_distinguish_omitted_purchase_stale_actor_and_live_tail() {
 
     // Empty teacher batches keep the outer driver's fallback and judge
     // boundary separate from every counted request and attempt.
-    let empty = control("U").apply_batch(&mut invalid, &game, 0).unwrap();
+    let empty = control("U")
+        .apply_batch(&mut invalid, &Proposal::fork(&game).unwrap(), 0)
+        .unwrap();
     assert_eq!(empty.history.orders, 0);
     assert!(empty.requests.is_empty());
+    assert_eq!(empty.end_turn_alive, None);
     assert!(finish_seat(&mut invalid, 0).unwrap());
     assert_eq!(invalid.log.len(), prefix + 1);
+
+    // Force a revolt on seat 0's next upkeep. Free Cities becomes active
+    // during the wrap, too late to take a turn in the closing round.
+    invalid.cities.get_mut(&city).unwrap().loyalty = -100.;
+    for fallback in [false, true] {
+        let mut replay = invalid.clone();
+        let mut proposal = Proposal::fork(&replay).unwrap();
+        if !fallback {
+            proposal.apply(1, &end).unwrap();
+        }
+        let mut batch = control("U").apply_batch(&mut replay, &proposal, 1).unwrap();
+        assert_eq!(batch.end_turn_alive.is_none(), fallback);
+        assert_eq!(batch.finish_seat(&mut replay).unwrap(), fallback);
+        assert_eq!(batch.end_turn_alive, Some([true, true, false]));
+        assert_eq!(batch.history.orders, u32::from(!fallback));
+        assert_eq!((replay.turn, replay.current), (2, 0));
+        assert!(replay.players[2].alive);
+    }
 }

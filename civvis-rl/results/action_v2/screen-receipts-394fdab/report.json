@@ -1,0 +1,2008 @@
+{
+  "archives": [
+    "3bc1c7e344216c6926322842e8ac620147b6ee426ad71b09879fb548d4de2526",
+    "a36ae33f3696ff8246857230fa50a422f03a22aba79b778dcf35d3397a441842"
+  ],
+  "counts": {
+    "dispatcher": {
+      "cases": 36,
+      "decisions": 337,
+      "direct": 36,
+      "events": 890,
+      "replans": 38
+    },
+    "menu_trial": {
+      "cases": 12,
+      "decisions": 126,
+      "direct": 12,
+      "events": 297,
+      "replans": 8
+    },
+    "replay_trial": {
+      "cases": 10,
+      "decisions": 108,
+      "direct": 6,
+      "events": 140,
+      "replans": 0
+    }
+  },
+  "menu": {
+    "frames": [
+      {
+        "action": {
+          "to": [
+            15,
+            5
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "decision": 3,
+        "legacy": {
+          "action": {
+            "to": [
+              16,
+              6
+            ],
+            "type": "move",
+            "unit": 2
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "action": {
+            "to": [
+              15,
+              5
+            ],
+            "type": "move",
+            "unit": 2
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": true,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 0,
+        "seed": 100123,
+        "turn": 1,
+        "variant": "M-R-1-checkpoint",
+        "zero": {
+          "action": {
+            "type": "end_turn"
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "fallback"
+        }
+      },
+      {
+        "action": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "decision": 6,
+        "legacy": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        },
+        "peer": {
+          "action": {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": true,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 0,
+        "seed": 100123,
+        "turn": 2,
+        "variant": "M-R-1-checkpoint",
+        "zero": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        }
+      },
+      {
+        "action": {
+          "type": "found_city",
+          "unit": 3
+        },
+        "decision": 3,
+        "legacy": {
+          "action": {
+            "type": "found_city",
+            "unit": 3
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "action": {
+            "type": "found_city",
+            "unit": 3
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 1,
+        "seed": 100123,
+        "turn": 1,
+        "variant": "M-R-1-checkpoint",
+        "zero": {
+          "action": {
+            "type": "end_turn"
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "fallback"
+        }
+      },
+      {
+        "action": {
+          "type": "end_turn"
+        },
+        "decision": 8,
+        "legacy": {
+          "action": {
+            "to": [
+              3,
+              10
+            ],
+            "type": "move",
+            "unit": 4
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": true,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        },
+        "plan": 2,
+        "recovered": false,
+        "seat": 1,
+        "seed": 100123,
+        "turn": 3,
+        "variant": "M-R-1-checkpoint",
+        "zero": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        }
+      },
+      {
+        "action": {
+          "to": [
+            3,
+            8
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "decision": 3,
+        "legacy": {
+          "action": {
+            "to": [
+              3,
+              9
+            ],
+            "type": "move",
+            "unit": 2
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "action": {
+            "to": [
+              3,
+              8
+            ],
+            "type": "move",
+            "unit": 2
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": true,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 0,
+        "seed": 100139,
+        "turn": 1,
+        "variant": "M-R-1-checkpoint",
+        "zero": {
+          "action": {
+            "type": "end_turn"
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "fallback"
+        }
+      },
+      {
+        "action": {
+          "to": [
+            15,
+            5
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "decision": 3,
+        "legacy": {
+          "action": {
+            "to": [
+              16,
+              6
+            ],
+            "type": "move",
+            "unit": 2
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "action": {
+            "to": [
+              15,
+              5
+            ],
+            "type": "move",
+            "unit": 2
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": true,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 0,
+        "seed": 100123,
+        "turn": 1,
+        "variant": "M-R-2-checkpoint",
+        "zero": {
+          "action": {
+            "type": "end_turn"
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "fallback"
+        }
+      },
+      {
+        "action": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "decision": 6,
+        "legacy": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        },
+        "peer": {
+          "action": {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": true,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 0,
+        "seed": 100123,
+        "turn": 2,
+        "variant": "M-R-2-checkpoint",
+        "zero": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        }
+      },
+      {
+        "action": {
+          "type": "found_city",
+          "unit": 3
+        },
+        "decision": 3,
+        "legacy": {
+          "action": {
+            "type": "found_city",
+            "unit": 3
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "action": {
+            "type": "found_city",
+            "unit": 3
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 1,
+        "seed": 100123,
+        "turn": 1,
+        "variant": "M-R-2-checkpoint",
+        "zero": {
+          "action": {
+            "type": "end_turn"
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "fallback"
+        }
+      },
+      {
+        "action": {
+          "type": "end_turn"
+        },
+        "decision": 8,
+        "legacy": {
+          "action": {
+            "to": [
+              3,
+              10
+            ],
+            "type": "move",
+            "unit": 4
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": true,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "action": {
+            "type": "end_turn"
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": true,
+          "source": "fallback"
+        },
+        "plan": 2,
+        "recovered": false,
+        "seat": 1,
+        "seed": 100123,
+        "turn": 3,
+        "variant": "M-R-2-checkpoint",
+        "zero": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        }
+      },
+      {
+        "action": {
+          "to": [
+            3,
+            8
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "decision": 3,
+        "legacy": {
+          "action": {
+            "to": [
+              3,
+              9
+            ],
+            "type": "move",
+            "unit": 2
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "action": {
+            "to": [
+              3,
+              8
+            ],
+            "type": "move",
+            "unit": 2
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": true,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 0,
+        "seed": 100139,
+        "turn": 1,
+        "variant": "M-R-2-checkpoint",
+        "zero": {
+          "action": {
+            "type": "end_turn"
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "fallback"
+        }
+      },
+      {
+        "action": {
+          "to": [
+            15,
+            5
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "decision": 3,
+        "legacy": {
+          "action": {
+            "to": [
+              16,
+              6
+            ],
+            "type": "move",
+            "unit": 2
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "action": {
+            "to": [
+              15,
+              5
+            ],
+            "type": "move",
+            "unit": 2
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": true,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 0,
+        "seed": 100123,
+        "turn": 1,
+        "variant": "M-V-1-checkpoint",
+        "zero": {
+          "action": {
+            "type": "end_turn"
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "fallback"
+        }
+      },
+      {
+        "action": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "decision": 6,
+        "legacy": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        },
+        "peer": {
+          "action": {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": true,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 0,
+        "seed": 100123,
+        "turn": 2,
+        "variant": "M-V-1-checkpoint",
+        "zero": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        }
+      },
+      {
+        "action": {
+          "type": "found_city",
+          "unit": 3
+        },
+        "decision": 3,
+        "legacy": {
+          "action": {
+            "type": "found_city",
+            "unit": 3
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "action": {
+            "type": "found_city",
+            "unit": 3
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 1,
+        "seed": 100123,
+        "turn": 1,
+        "variant": "M-V-1-checkpoint",
+        "zero": {
+          "action": {
+            "type": "end_turn"
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "fallback"
+        }
+      },
+      {
+        "action": {
+          "type": "end_turn"
+        },
+        "decision": 8,
+        "legacy": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        },
+        "peer": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        },
+        "plan": 2,
+        "recovered": false,
+        "seat": 1,
+        "seed": 100123,
+        "turn": 3,
+        "variant": "M-V-1-checkpoint",
+        "zero": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        }
+      },
+      {
+        "action": {
+          "to": [
+            3,
+            8
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "decision": 3,
+        "legacy": {
+          "action": {
+            "to": [
+              3,
+              9
+            ],
+            "type": "move",
+            "unit": 2
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "action": {
+            "to": [
+              3,
+              8
+            ],
+            "type": "move",
+            "unit": 2
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": true,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 0,
+        "seed": 100139,
+        "turn": 1,
+        "variant": "M-V-1-checkpoint",
+        "zero": {
+          "action": {
+            "type": "end_turn"
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "fallback"
+        }
+      },
+      {
+        "action": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "decision": 6,
+        "legacy": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        },
+        "peer": {
+          "action": {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 0,
+        "seed": 100139,
+        "turn": 2,
+        "variant": "M-V-1-checkpoint",
+        "zero": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        }
+      },
+      {
+        "action": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "decision": 4,
+        "legacy": {
+          "action": {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "action": {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 1,
+        "seed": 100139,
+        "turn": 1,
+        "variant": "M-V-1-checkpoint",
+        "zero": {
+          "action": {
+            "type": "end_turn"
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        }
+      },
+      {
+        "action": {
+          "to": [
+            15,
+            5
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "decision": 3,
+        "legacy": {
+          "action": {
+            "to": [
+              16,
+              6
+            ],
+            "type": "move",
+            "unit": 2
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "action": {
+            "to": [
+              15,
+              5
+            ],
+            "type": "move",
+            "unit": 2
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": true,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 0,
+        "seed": 100123,
+        "turn": 1,
+        "variant": "M-V-2-checkpoint",
+        "zero": {
+          "action": {
+            "type": "end_turn"
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "fallback"
+        }
+      },
+      {
+        "action": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "decision": 6,
+        "legacy": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        },
+        "peer": {
+          "action": {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": true,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 0,
+        "seed": 100123,
+        "turn": 2,
+        "variant": "M-V-2-checkpoint",
+        "zero": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        }
+      },
+      {
+        "action": {
+          "type": "found_city",
+          "unit": 3
+        },
+        "decision": 3,
+        "legacy": {
+          "action": {
+            "type": "found_city",
+            "unit": 3
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "action": {
+            "type": "found_city",
+            "unit": 3
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 1,
+        "seed": 100123,
+        "turn": 1,
+        "variant": "M-V-2-checkpoint",
+        "zero": {
+          "action": {
+            "type": "end_turn"
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "fallback"
+        }
+      },
+      {
+        "action": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "decision": 5,
+        "legacy": {
+          "action": {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "action": {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "plan": 3,
+        "recovered": true,
+        "seat": 1,
+        "seed": 100123,
+        "turn": 1,
+        "variant": "M-V-2-checkpoint",
+        "zero": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        }
+      },
+      {
+        "action": {
+          "type": "end_turn"
+        },
+        "decision": 8,
+        "legacy": {
+          "action": {
+            "to": [
+              3,
+              10
+            ],
+            "type": "move",
+            "unit": 4
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": true,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "action": {
+            "type": "end_turn"
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": true,
+          "source": "fallback"
+        },
+        "plan": 2,
+        "recovered": false,
+        "seat": 1,
+        "seed": 100123,
+        "turn": 3,
+        "variant": "M-V-2-checkpoint",
+        "zero": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        }
+      },
+      {
+        "action": {
+          "to": [
+            3,
+            8
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "decision": 3,
+        "legacy": {
+          "action": {
+            "to": [
+              3,
+              9
+            ],
+            "type": "move",
+            "unit": 2
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "action": {
+            "to": [
+              3,
+              8
+            ],
+            "type": "move",
+            "unit": 2
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": true,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 0,
+        "seed": 100139,
+        "turn": 1,
+        "variant": "M-V-2-checkpoint",
+        "zero": {
+          "action": {
+            "type": "end_turn"
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "fallback"
+        }
+      },
+      {
+        "action": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "decision": 6,
+        "legacy": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        },
+        "peer": {
+          "action": {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 0,
+        "seed": 100139,
+        "turn": 2,
+        "variant": "M-V-2-checkpoint",
+        "zero": {
+          "reason": "earlier_transition",
+          "relation": "unmatched"
+        }
+      },
+      {
+        "action": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "decision": 4,
+        "legacy": {
+          "action": {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "peer": {
+          "action": {
+            "city": 5,
+            "item": {
+              "unit": "scout"
+            },
+            "type": "produce"
+          },
+          "relation": "same_choice",
+          "same_action": true,
+          "same_after": true,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        },
+        "plan": 2,
+        "recovered": true,
+        "seat": 1,
+        "seed": 100139,
+        "turn": 1,
+        "variant": "M-V-2-checkpoint",
+        "zero": {
+          "action": {
+            "type": "end_turn"
+          },
+          "relation": "different_choice",
+          "same_action": false,
+          "same_after": false,
+          "same_proposal": false,
+          "source": "learner_attempt"
+        }
+      }
+    ],
+    "missing_matched_memory": {
+      "extra": 13,
+      "recovered": 11
+    }
+  },
+  "native_paths": [
+    "0fb7eea81aea5a68c6f706335e4b127e84f9409e976b80daabdc569704b8bf1a",
+    "555501fb624feed85f4d888561a58921c956e2fd5d1d62a875a0e816b5120f9f",
+    "5aea760d04a41db0d1907636de661f11e012f5b51dfe398f009447f49e865873",
+    "69df3d81beaabe6a0a5f18496f19e8c4b7958fc70fc989f13624a66a5539ec6f",
+    "6a0a856108de5dda403a7a11b82ca8780c21f2672f76860270d7628eeaf2a422",
+    "a2fa2f9db887cba2dad4cc59d6a0f768314ded34c2791a7542309e2fceba51ec",
+    "ad454f7f7d77a30ae526d3f5f89fe73c14d88857a02bbd53913ae76bec256c5a",
+    "d69640c3ec55090664790919406b742f15d392580f4faa1b347cb1c80440ad58"
+  ],
+  "paired": [
+    {
+      "case": {
+        "extra_plans": 2,
+        "frames": [
+          {
+            "comparison": 0,
+            "decision": 3,
+            "plan": 2,
+            "turn": 1
+          },
+          {
+            "comparison": 1,
+            "decision": 7,
+            "plan": 2,
+            "turn": 2
+          }
+        ],
+        "key": {
+          "fog_honest": true,
+          "free_cities": "Basic",
+          "max_turns": 3,
+          "opp": "Basic",
+          "opponent_seed_salt": 0,
+          "replicate": 0,
+          "seat": 0,
+          "seed": 100123,
+          "study": "engineering"
+        },
+        "legacy_vs_zero": {
+          "same_economy": true,
+          "same_outcome": true,
+          "same_summary": true,
+          "same_terminal": false
+        },
+        "peers": {
+          "legacy": {
+            "aligned_choices": 4,
+            "decision": 3,
+            "matched_choices": 3,
+            "proposal_matches": 3,
+            "same_economy": true,
+            "same_outcome": false,
+            "same_summary": false,
+            "same_terminal": false,
+            "split": "different_choice"
+          },
+          "peer": {
+            "aligned_choices": 13,
+            "decision": null,
+            "matched_choices": 13,
+            "proposal_matches": 11,
+            "same_economy": true,
+            "same_outcome": true,
+            "same_summary": true,
+            "same_terminal": true,
+            "split": "matched_choices"
+          },
+          "zero": {
+            "aligned_choices": 4,
+            "decision": 3,
+            "matched_choices": 3,
+            "proposal_matches": 3,
+            "same_economy": true,
+            "same_outcome": false,
+            "same_summary": false,
+            "same_terminal": false,
+            "split": "different_choice"
+          }
+        },
+        "recovered": 2
+      },
+      "comparisons": [
+        {
+          "comparison": 0,
+          "first": {
+            "decision": 3,
+            "key": {
+              "fog_honest": true,
+              "free_cities": "Basic",
+              "max_turns": 3,
+              "opp": "Basic",
+              "opponent_seed_salt": 0,
+              "replicate": 0,
+              "seat": 0,
+              "seed": 100123,
+              "study": "engineering"
+            },
+            "plan": 2,
+            "turn": 1
+          },
+          "frames": 1,
+          "legacy": {
+            "offered_by_control": true,
+            "refused": false,
+            "relation": "different_choice",
+            "same_action": false,
+            "same_after": false,
+            "same_proposal": false,
+            "source": "learner_attempt"
+          },
+          "peer": {
+            "offered_by_control": true,
+            "refused": false,
+            "relation": "same_choice",
+            "same_action": true,
+            "same_after": true,
+            "same_proposal": true,
+            "source": "learner_attempt"
+          },
+          "recovered": true,
+          "refused": false,
+          "source": "learner_attempt",
+          "zero": {
+            "offered_by_control": true,
+            "refused": false,
+            "relation": "different_choice",
+            "same_action": false,
+            "same_after": false,
+            "same_proposal": false,
+            "source": "fallback"
+          }
+        },
+        {
+          "comparison": 1,
+          "first": {
+            "decision": 7,
+            "key": {
+              "fog_honest": true,
+              "free_cities": "Basic",
+              "max_turns": 3,
+              "opp": "Basic",
+              "opponent_seed_salt": 0,
+              "replicate": 0,
+              "seat": 0,
+              "seed": 100123,
+              "study": "engineering"
+            },
+            "plan": 2,
+            "turn": 2
+          },
+          "frames": 1,
+          "legacy": {
+            "reason": "earlier_transition",
+            "relation": "unmatched"
+          },
+          "peer": {
+            "offered_by_control": true,
+            "refused": false,
+            "relation": "same_choice",
+            "same_action": true,
+            "same_after": true,
+            "same_proposal": true,
+            "source": "learner_attempt"
+          },
+          "recovered": true,
+          "refused": false,
+          "source": "learner_attempt",
+          "zero": {
+            "reason": "earlier_transition",
+            "relation": "unmatched"
+          }
+        }
+      ],
+      "variant": "F-V-2-checkpoint"
+    },
+    {
+      "case": {
+        "extra_plans": 2,
+        "frames": [
+          {
+            "comparison": 0,
+            "decision": 3,
+            "plan": 2,
+            "turn": 1
+          },
+          {
+            "comparison": 1,
+            "decision": 7,
+            "plan": 2,
+            "turn": 2
+          }
+        ],
+        "key": {
+          "fog_honest": true,
+          "free_cities": "Basic",
+          "max_turns": 3,
+          "opp": "Basic",
+          "opponent_seed_salt": 0,
+          "replicate": 0,
+          "seat": 0,
+          "seed": 100123,
+          "study": "engineering"
+        },
+        "legacy_vs_zero": {
+          "same_economy": true,
+          "same_outcome": true,
+          "same_summary": true,
+          "same_terminal": false
+        },
+        "peers": {
+          "legacy": {
+            "aligned_choices": 4,
+            "decision": 3,
+            "matched_choices": 3,
+            "proposal_matches": 3,
+            "same_economy": true,
+            "same_outcome": false,
+            "same_summary": false,
+            "same_terminal": false,
+            "split": "different_choice"
+          },
+          "peer": {
+            "aligned_choices": 13,
+            "decision": null,
+            "matched_choices": 13,
+            "proposal_matches": 11,
+            "same_economy": true,
+            "same_outcome": true,
+            "same_summary": true,
+            "same_terminal": true,
+            "split": "matched_choices"
+          },
+          "zero": {
+            "aligned_choices": 4,
+            "decision": 3,
+            "matched_choices": 3,
+            "proposal_matches": 3,
+            "same_economy": true,
+            "same_outcome": false,
+            "same_summary": false,
+            "same_terminal": false,
+            "split": "different_choice"
+          }
+        },
+        "recovered": 2
+      },
+      "comparisons": [
+        {
+          "comparison": 0,
+          "first": {
+            "decision": 3,
+            "key": {
+              "fog_honest": true,
+              "free_cities": "Basic",
+              "max_turns": 3,
+              "opp": "Basic",
+              "opponent_seed_salt": 0,
+              "replicate": 0,
+              "seat": 0,
+              "seed": 100123,
+              "study": "engineering"
+            },
+            "plan": 2,
+            "turn": 1
+          },
+          "frames": 1,
+          "legacy": {
+            "offered_by_control": true,
+            "refused": false,
+            "relation": "different_choice",
+            "same_action": false,
+            "same_after": false,
+            "same_proposal": false,
+            "source": "learner_attempt"
+          },
+          "peer": {
+            "offered_by_control": true,
+            "refused": false,
+            "relation": "same_choice",
+            "same_action": true,
+            "same_after": true,
+            "same_proposal": true,
+            "source": "learner_attempt"
+          },
+          "recovered": true,
+          "refused": false,
+          "source": "learner_attempt",
+          "zero": {
+            "offered_by_control": true,
+            "refused": false,
+            "relation": "different_choice",
+            "same_action": false,
+            "same_after": false,
+            "same_proposal": false,
+            "source": "fallback"
+          }
+        },
+        {
+          "comparison": 1,
+          "first": {
+            "decision": 7,
+            "key": {
+              "fog_honest": true,
+              "free_cities": "Basic",
+              "max_turns": 3,
+              "opp": "Basic",
+              "opponent_seed_salt": 0,
+              "replicate": 0,
+              "seat": 0,
+              "seed": 100123,
+              "study": "engineering"
+            },
+            "plan": 2,
+            "turn": 2
+          },
+          "frames": 1,
+          "legacy": {
+            "reason": "earlier_transition",
+            "relation": "unmatched"
+          },
+          "peer": {
+            "offered_by_control": true,
+            "refused": false,
+            "relation": "same_choice",
+            "same_action": true,
+            "same_after": true,
+            "same_proposal": true,
+            "source": "learner_attempt"
+          },
+          "recovered": true,
+          "refused": false,
+          "source": "learner_attempt",
+          "zero": {
+            "reason": "earlier_transition",
+            "relation": "unmatched"
+          }
+        }
+      ],
+      "variant": "F-R-2-checkpoint"
+    },
+    {
+      "case": {
+        "extra_plans": 2,
+        "frames": [
+          {
+            "comparison": 0,
+            "decision": 3,
+            "plan": 2,
+            "turn": 1
+          },
+          {
+            "comparison": 1,
+            "decision": 9,
+            "plan": 2,
+            "turn": 3
+          }
+        ],
+        "key": {
+          "fog_honest": true,
+          "free_cities": "Basic",
+          "max_turns": 3,
+          "opp": "Basic",
+          "opponent_seed_salt": 0,
+          "replicate": 0,
+          "seat": 1,
+          "seed": 100123,
+          "study": "engineering"
+        },
+        "legacy_vs_zero": {
+          "same_economy": true,
+          "same_outcome": false,
+          "same_summary": false,
+          "same_terminal": false
+        },
+        "peers": {
+          "legacy": {
+            "aligned_choices": 6,
+            "decision": 5,
+            "matched_choices": 5,
+            "proposal_matches": 0,
+            "same_economy": true,
+            "same_outcome": true,
+            "same_summary": true,
+            "same_terminal": false,
+            "split": "different_choice"
+          },
+          "peer": {
+            "aligned_choices": 6,
+            "decision": 5,
+            "matched_choices": 5,
+            "proposal_matches": 0,
+            "same_economy": true,
+            "same_outcome": true,
+            "same_summary": true,
+            "same_terminal": false,
+            "split": "different_choice"
+          },
+          "zero": {
+            "aligned_choices": 4,
+            "decision": 3,
+            "matched_choices": 3,
+            "proposal_matches": 3,
+            "same_economy": true,
+            "same_outcome": false,
+            "same_summary": false,
+            "same_terminal": false,
+            "split": "different_choice"
+          }
+        },
+        "recovered": 1
+      },
+      "comparisons": [
+        {
+          "comparison": 0,
+          "first": {
+            "decision": 3,
+            "key": {
+              "fog_honest": true,
+              "free_cities": "Basic",
+              "max_turns": 3,
+              "opp": "Basic",
+              "opponent_seed_salt": 0,
+              "replicate": 0,
+              "seat": 1,
+              "seed": 100123,
+              "study": "engineering"
+            },
+            "plan": 2,
+            "turn": 1
+          },
+          "frames": 1,
+          "legacy": {
+            "offered_by_control": true,
+            "refused": false,
+            "relation": "same_choice",
+            "same_action": true,
+            "same_after": true,
+            "same_proposal": false,
+            "source": "learner_attempt"
+          },
+          "peer": {
+            "offered_by_control": true,
+            "refused": false,
+            "relation": "same_choice",
+            "same_action": true,
+            "same_after": true,
+            "same_proposal": false,
+            "source": "learner_attempt"
+          },
+          "recovered": true,
+          "refused": false,
+          "source": "learner_attempt",
+          "zero": {
+            "offered_by_control": true,
+            "refused": false,
+            "relation": "different_choice",
+            "same_action": false,
+            "same_after": false,
+            "same_proposal": false,
+            "source": "fallback"
+          }
+        },
+        {
+          "comparison": 1,
+          "first": {
+            "decision": 9,
+            "key": {
+              "fog_honest": true,
+              "free_cities": "Basic",
+              "max_turns": 3,
+              "opp": "Basic",
+              "opponent_seed_salt": 0,
+              "replicate": 0,
+              "seat": 1,
+              "seed": 100123,
+              "study": "engineering"
+            },
+            "plan": 2,
+            "turn": 3
+          },
+          "frames": 1,
+          "legacy": {
+            "reason": "earlier_transition",
+            "relation": "unmatched"
+          },
+          "peer": {
+            "reason": "earlier_transition",
+            "relation": "unmatched"
+          },
+          "recovered": false,
+          "refused": false,
+          "source": "fallback",
+          "zero": {
+            "reason": "control_ended",
+            "relation": "unmatched"
+          }
+        }
+      ],
+      "variant": "F-V-2-checkpoint"
+    },
+    {
+      "case": {
+        "extra_plans": 2,
+        "frames": [
+          {
+            "comparison": 0,
+            "decision": 3,
+            "plan": 2,
+            "turn": 1
+          },
+          {
+            "comparison": 1,
+            "decision": 9,
+            "plan": 2,
+            "turn": 3
+          }
+        ],
+        "key": {
+          "fog_honest": true,
+          "free_cities": "Basic",
+          "max_turns": 3,
+          "opp": "Basic",
+          "opponent_seed_salt": 0,
+          "replicate": 0,
+          "seat": 1,
+          "seed": 100123,
+          "study": "engineering"
+        },
+        "legacy_vs_zero": {
+          "same_economy": true,
+          "same_outcome": false,
+          "same_summary": false,
+          "same_terminal": false
+        },
+        "peers": {
+          "legacy": {
+            "aligned_choices": 10,
+            "decision": 9,
+            "matched_choices": 9,
+            "proposal_matches": 6,
+            "same_economy": true,
+            "same_outcome": true,
+            "same_summary": true,
+            "same_terminal": false,
+            "split": "different_choice"
+          },
+          "peer": {
+            "aligned_choices": 6,
+            "decision": 5,
+            "matched_choices": 5,
+            "proposal_matches": 0,
+            "same_economy": true,
+            "same_outcome": true,
+            "same_summary": true,
+            "same_terminal": false,
+            "split": "different_choice"
+          },
+          "zero": {
+            "aligned_choices": 4,
+            "decision": 3,
+            "matched_choices": 3,
+            "proposal_matches": 3,
+            "same_economy": true,
+            "same_outcome": false,
+            "same_summary": false,
+            "same_terminal": false,
+            "split": "different_choice"
+          }
+        },
+        "recovered": 1
+      },
+      "comparisons": [
+        {
+          "comparison": 0,
+          "first": {
+            "decision": 3,
+            "key": {
+              "fog_honest": true,
+              "free_cities": "Basic",
+              "max_turns": 3,
+              "opp": "Basic",
+              "opponent_seed_salt": 0,
+              "replicate": 0,
+              "seat": 1,
+              "seed": 100123,
+              "study": "engineering"
+            },
+            "plan": 2,
+            "turn": 1
+          },
+          "frames": 1,
+          "legacy": {
+            "offered_by_control": true,
+            "refused": false,
+            "relation": "same_choice",
+            "same_action": true,
+            "same_after": true,
+            "same_proposal": false,
+            "source": "learner_attempt"
+          },
+          "peer": {
+            "offered_by_control": true,
+            "refused": false,
+            "relation": "same_choice",
+            "same_action": true,
+            "same_after": true,
+            "same_proposal": false,
+            "source": "learner_attempt"
+          },
+          "recovered": true,
+          "refused": false,
+          "source": "learner_attempt",
+          "zero": {
+            "offered_by_control": true,
+            "refused": false,
+            "relation": "different_choice",
+            "same_action": false,
+            "same_after": false,
+            "same_proposal": false,
+            "source": "fallback"
+          }
+        },
+        {
+          "comparison": 1,
+          "first": {
+            "decision": 9,
+            "key": {
+              "fog_honest": true,
+              "free_cities": "Basic",
+              "max_turns": 3,
+              "opp": "Basic",
+              "opponent_seed_salt": 0,
+              "replicate": 0,
+              "seat": 1,
+              "seed": 100123,
+              "study": "engineering"
+            },
+            "plan": 2,
+            "turn": 3
+          },
+          "frames": 1,
+          "legacy": {
+            "offered_by_control": true,
+            "refused": false,
+            "relation": "different_choice",
+            "same_action": false,
+            "same_after": false,
+            "same_proposal": true,
+            "source": "learner_attempt"
+          },
+          "peer": {
+            "reason": "earlier_transition",
+            "relation": "unmatched"
+          },
+          "recovered": false,
+          "refused": false,
+          "source": "fallback",
+          "zero": {
+            "reason": "earlier_transition",
+            "relation": "unmatched"
+          }
+        }
+      ],
+      "variant": "F-R-2-checkpoint"
+    }
+  ],
+  "planners": {
+    "pairs": 16,
+    "splits": [
+      {
+        "before": {
+          "game": "fnv1a64:b45d558eb9f2c4c0",
+          "log": "fnv1a64:906cabb851ed675f",
+          "visible": "8e1b47a4a8129a0a0a25af329eb034ad49f7d4dd112602002397f00eb0df41eb"
+        },
+        "budget": 0,
+        "city": 5,
+        "decision": 6,
+        "matched_refresh": false,
+        "new_choice": {
+          "to": [
+            15,
+            5
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "next_budget_first_change": 3,
+        "old_choice": {
+          "type": "end_turn"
+        },
+        "seat": 0,
+        "seed": 100123,
+        "turn": 2,
+        "v_status": "exact"
+      },
+      {
+        "before": {
+          "game": "fnv1a64:263940f86d4da5b2",
+          "log": "fnv1a64:c44ba323174ad5b4",
+          "visible": "308056788aa413680eac15b6051200f30921384ea1954ae93928a9aec2fa3e78"
+        },
+        "budget": 0,
+        "city": 6,
+        "decision": 8,
+        "matched_refresh": false,
+        "new_choice": {
+          "type": "found_city",
+          "unit": 3
+        },
+        "next_budget_first_change": 3,
+        "old_choice": {
+          "type": "end_turn"
+        },
+        "seat": 1,
+        "seed": 100123,
+        "turn": 3,
+        "v_status": "closing_player_changed"
+      },
+      {
+        "before": {
+          "game": "fnv1a64:aaf9df4c72a3987b",
+          "log": "fnv1a64:d5ec52291160ed56",
+          "visible": "474aec232127bc4f3637edd349f5836f1a74b2c65e74500f9b382a0e9b8d93b8"
+        },
+        "budget": 0,
+        "city": 5,
+        "decision": 6,
+        "matched_refresh": false,
+        "new_choice": {
+          "to": [
+            3,
+            8
+          ],
+          "type": "move",
+          "unit": 2
+        },
+        "next_budget_first_change": 3,
+        "old_choice": {
+          "type": "end_turn"
+        },
+        "seat": 0,
+        "seed": 100139,
+        "turn": 2,
+        "v_status": "city_changed"
+      },
+      {
+        "before": {
+          "game": "fnv1a64:e621bd9f71e70065",
+          "log": "fnv1a64:16eab588bfd8eb49",
+          "visible": "f4cc34c1a83d1bfd1eb7ed4626f782ce43786f0744ad1d3d9dedfba4b7f261fc"
+        },
+        "budget": 0,
+        "city": 5,
+        "decision": 4,
+        "matched_refresh": true,
+        "new_choice": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "next_budget_first_change": 4,
+        "old_choice": {
+          "type": "end_turn"
+        },
+        "seat": 1,
+        "seed": 100139,
+        "turn": 1,
+        "v_status": "city_changed"
+      },
+      {
+        "before": {
+          "game": "fnv1a64:c961f45f51319e63",
+          "log": "fnv1a64:ddf8cec19a311c44",
+          "visible": "47504610eb7f2914fd994d7adb7216c34d893dd2681fc8ae910efe0eac738bd0"
+        },
+        "budget": 1,
+        "city": 5,
+        "decision": 5,
+        "matched_refresh": true,
+        "new_choice": {
+          "city": 5,
+          "item": {
+            "unit": "scout"
+          },
+          "type": "produce"
+        },
+        "next_budget_first_change": 5,
+        "old_choice": {
+          "type": "end_turn"
+        },
+        "seat": 1,
+        "seed": 100123,
+        "turn": 1,
+        "v_status": "closing_player_changed"
+      }
+    ]
+  },
+  "promotion": "HOLD",
+  "scope": "engineering",
+  "trial_order": {
+    "civic": 12,
+    "move": 46,
+    "produce": 11,
+    "research": 12,
+    "verified": 129
+  }
+}
