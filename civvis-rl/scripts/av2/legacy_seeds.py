@@ -227,6 +227,7 @@ SOURCES = [
     "scripts/ttm.md", "scripts/bench_scaling.py", "fuzz/FINDINGS.md", "fuzz/fuzz_targets",
 ]
 AUDITED_ADDITIONS = frozenset({
+    "crates/env/tests/av2_trace.rs",
     "tests/python/test_av2_custody.py",
     "tests/python/test_av2_fast.py",
     "tests/python/test_av2_gates.py",

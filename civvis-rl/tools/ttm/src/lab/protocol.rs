@@ -328,6 +328,20 @@ pub struct BuildStamp {
 }
 
 impl BuildStamp {
+    // These are the required capabilities of this revision of the lab, even
+    // when an individual run leaves trace collection disabled at runtime.
+    const FEATURES: [&str; 4] = [
+        "v2-lab",
+        "civvis-domination/testing",
+        "civvis-env/trace",
+        "civvis/closed-experiments",
+    ];
+    // Bind the declared civvis-env/trace capability to compiled symbols so
+    // dropping the Cargo feature breaks compilation instead of passing tests.
+    const _TRACE_SET: fn(&mut civvis_env::env::Env, bool) = civvis_env::env::Env::set_trace;
+    const _TRACE_DRAIN: fn(&mut civvis_env::env::Env) -> Vec<civvis_env::trace::Event> =
+        civvis_env::env::Env::drain_trace;
+
     pub fn current() -> Result<Self> {
         if env::vars_os().any(|(k, _)| k.as_encoded_bytes().starts_with(b"CIVVIS_")) {
             return Err("unset CIVVIS_ overrides for lab provenance".into());
@@ -347,11 +361,7 @@ impl BuildStamp {
             platform: env!("AV2_TARGET").into(),
             profile: env!("AV2_PROFILE").into(),
             rustflags: env!("AV2_CARGO_ENCODED_RUSTFLAGS").into(),
-            features: vec![
-                "v2-lab".into(),
-                "civvis-domination/testing".into(),
-                "civvis/closed-experiments".into(),
-            ],
+            features: Self::FEATURES.map(String::from).into(),
             rules_fingerprint: Rules::shared().source_fingerprint().into(),
         })
     }
@@ -374,7 +384,7 @@ impl BuildStamp {
             || self.rules_fingerprint.is_empty()
             || self.platform.is_empty()
             || self.rustc.is_empty()
-            || !self.features.iter().any(|f| f == "v2-lab")
+            || self.features != Self::FEATURES
         {
             return Err("dirty, incomplete or unpinned lab build".into());
         }

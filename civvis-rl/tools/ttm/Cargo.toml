@@ -8,7 +8,7 @@ publish.workspace = true
 default-run = "civvis-ttm"
 
 [features]
-v2-lab = ["civvis-domination/testing", "dep:sha2"]
+v2-lab = ["civvis-domination/testing", "civvis-env/trace", "dep:sha2"]
 
 [[bin]]
 name = "v2lab"
