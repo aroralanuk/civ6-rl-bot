@@ -147,6 +147,10 @@ fn produce(city: u32, kind: &str) -> Action {
 }
 
 fn order(env: &mut Env, action: &Action) -> usize {
+    order_status(env, action).0
+}
+
+fn order_status(env: &mut Env, action: &Action) -> (usize, civvis_env::env::Status) {
     let frame = Frame::read(env);
     let at = frame
         .menu
@@ -186,7 +190,7 @@ fn order(env: &mut Env, action: &Action) -> usize {
             (seat, turn, orders + 1)
         );
     }
-    at
+    (at, status)
 }
 
 fn discover(env: &mut Env, seat: usize) -> Value {

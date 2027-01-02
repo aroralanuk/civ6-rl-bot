@@ -1,0 +1,198 @@
+{
+  "archive": "25df87924de83b9742dac72d8c97734b50a4f3dd763b27803e89e6a319e4a249",
+  "confirmation": "HOLD",
+  "decision": "accepted for closed Task 27 development diagnosis only",
+  "promotion": "HOLD",
+  "published_evidence": {
+    "acceptance": "HOLD",
+    "chains_sha256": "a8c9ede75c37307684eab70df3f8d613c2e2b020bb6ace6a24e7b99c9d3aab31",
+    "chains_source": "published matrix digest only",
+    "comparative_timing": "excluded",
+    "confirmation": "HOLD",
+    "coverage": {
+      "fog": {
+        "covered": 347383,
+        "effect": 9244,
+        "exact_applied": 344116,
+        "requested": 1323085,
+        "requested.produce": 31635
+      },
+      "full": {
+        "covered": 344773,
+        "effect": 8590,
+        "exact_applied": 341622,
+        "requested": 1034961,
+        "requested.produce": 27747
+      }
+    },
+    "historical_controls_sha256": "e5fd489a7786e5d7a6b5061a247cb06567a3488c9a6a6cd9b14ffe09680a0747",
+    "historical_fog_pairs": 100,
+    "interventions": {
+      "changed_summaries": 8,
+      "changed_winners": 0,
+      "government": 55,
+      "move_to": 145
+    },
+    "limits": [
+      "The public Task 24 comparison has per-key melee counts only for fog. Full mode uses Task 27 alone.",
+      "Historical unit_missing combines absent and rival-owned IDs after turn, K and refusal checks. Only misses have individual rows. Covered requests use per-case totals.",
+      "Full records are required to check precedence, terminal hashes and producer links. Private AI attempts remain unknown. Projected IDs and later misses cannot establish births or causes of losses.",
+      "Only native, unrestricted and legacy win keys are compared with Task 29. Upstream clearance requires independent review. No screen, learning or confirmation is authorized."
+    ],
+    "matrix_sha256": "112f09edb77bfb6660c0ddb41e3f40dca8e65f78efbe93cb1266f1c13ca087e7",
+    "modes": {
+      "fog": {
+        "cases": 100,
+        "melee": {
+          "absent": 677,
+          "absent_cases": 46,
+          "absent_maps": 36,
+          "absent_origins": {
+            "faith": 618,
+            "gold": 55,
+            "move": 4
+          },
+          "absent_purchases": 673,
+          "covered": 731,
+          "missed": 687,
+          "no_moves": 4,
+          "other": 6,
+          "purchase_linked_misses": 674,
+          "requested": 1418,
+          "unit_missing": 677
+        }
+      },
+      "full": {
+        "cases": 100,
+        "melee": {
+          "absent": 268,
+          "absent_cases": 37,
+          "absent_maps": 28,
+          "absent_origins": {
+            "faith": 242,
+            "gold": 26
+          },
+          "absent_purchases": 268,
+          "covered": 414,
+          "missed": 284,
+          "no_moves": 4,
+          "other": 12,
+          "purchase_linked_misses": 268,
+          "requested": 698,
+          "unit_missing": 268
+        }
+      }
+    },
+    "pairs": 200,
+    "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+    "prior_report_sha256": "b01bc9d14135090086e5829c1bb0896ecd9d03935ba5f138666da2ded8f98b8f",
+    "private_ai_attempts": "unknown",
+    "promotion": "HOLD",
+    "reference": {
+      "batches": 26,
+      "comparisons": 62,
+      "decisions": 12542240,
+      "joins": 1800,
+      "later": {
+        "executable_unlisted": 56,
+        "view_unavailable": 6
+      },
+      "mechanisms": {
+        "deferred_visibility": 60,
+        "deferred_visibility_and_gameplay": 2,
+        "executable_unlisted": 1366,
+        "script_identity": 200,
+        "view_unavailable": 172
+      },
+      "orders": 404,
+      "timing": "excluded",
+      "visibility_sha256": "64d75e7fb952187a3e41392ff3cb2ef5afbe371f27e5df956c0ccd6332305b3f"
+    },
+    "release": "68e86142104732705b328d71abfa6fdf9ba2c795",
+    "residuals": {
+      "absent_move_origins": [
+        {
+          "later_actor": 65,
+          "seat": 0,
+          "seed": 10005,
+          "turn": 62,
+          "unit_id": 67
+        },
+        {
+          "later_actor": null,
+          "seat": 1,
+          "seed": 10028,
+          "turn": 250,
+          "unit_id": 197
+        },
+        {
+          "later_actor": 70,
+          "seat": 0,
+          "seed": 10033,
+          "turn": 79,
+          "unit_id": 72
+        },
+        {
+          "later_actor": null,
+          "seat": 1,
+          "seed": 10049,
+          "turn": 159,
+          "unit_id": 148
+        }
+      ],
+      "collision": {
+        "observed_unit": "builder",
+        "planned_unit": "cuirassier",
+        "seat": 0,
+        "seed": 10039,
+        "turn": 185,
+        "unit_id": 140
+      },
+      "missing_purchase_probes": {
+        "fog": 214,
+        "full": 26
+      },
+      "nonpurchase_without_recorded_consumer": {
+        "fog": 7,
+        "full": 16
+      },
+      "standalone_purchase_probes": {
+        "fog": 460,
+        "full": 242
+      }
+    },
+    "retention": {
+      "fully_covered": 5,
+      "lost": 14,
+      "lost_melee_misses": 41,
+      "lost_purchase_misses": 40,
+      "maps": 50,
+      "menu_military": 1,
+      "native_military": 14,
+      "no_requests": 3,
+      "pairs": 100,
+      "replacement": 1,
+      "replacement_keys": [
+        [
+          10020,
+          1
+        ]
+      ],
+      "retained": 0,
+      "with_misses": 6,
+      "zero_misses": 8
+    },
+    "run_sha256": "078e38dd0d4b7e6f75cf9895aefc80d150e035016bff340d072428ddcb152092",
+    "schema": "task27.development/1",
+    "scope": "published Task 27 development diagnosis",
+    "starts": 600,
+    "strategic_causality": "unproven",
+    "summary_sha256": "873e70043b08fee85a772c41080947caaf944f07604d90e83395cceca22daf60",
+    "upstream_clearance": "unverified"
+  },
+  "reviewed_at": "da0c0c92e45661a8ef08cf7e9e69b2285065f4ff",
+  "schema": "av2.development-disposition/1",
+  "screening": "HOLD",
+  "timing": "excluded",
+  "upstream": "Tasks 24\u201326 reconciled for this run"
+}

@@ -1,0 +1,444 @@
+{
+  "decisions": [
+    {
+      "after": [
+        5
+      ],
+      "before": [],
+      "branch": "blocked",
+      "dedication": 2,
+      "pantheon": null,
+      "peace": 3,
+      "seat": 0,
+      "seed": 100123,
+      "sequence": [
+        "research",
+        "civic",
+        "choose_dedication",
+        "propose_deal",
+        "produce",
+        "buy_plot",
+        "improve",
+        "move",
+        "end_turn"
+      ],
+      "turn": 57,
+      "without": []
+    },
+    {
+      "after": [
+        5
+      ],
+      "before": [],
+      "branch": "blocked",
+      "dedication": 2,
+      "pantheon": null,
+      "peace": 3,
+      "seat": 0,
+      "seed": 100123,
+      "sequence": [
+        "research",
+        "civic",
+        "choose_dedication",
+        "propose_deal",
+        "produce",
+        "buy",
+        "move",
+        "improve",
+        "move",
+        "end_turn"
+      ],
+      "turn": 58,
+      "without": []
+    },
+    {
+      "after": [
+        5
+      ],
+      "before": [],
+      "branch": "open",
+      "dedication": 2,
+      "pantheon": null,
+      "peace": 3,
+      "seat": 0,
+      "seed": 100123,
+      "sequence": [
+        "research",
+        "civic",
+        "choose_dedication",
+        "propose_deal",
+        "produce",
+        "buy_plot",
+        "improve",
+        "move",
+        "end_turn"
+      ],
+      "turn": 57,
+      "without": []
+    },
+    {
+      "after": [
+        5
+      ],
+      "before": [],
+      "branch": "open",
+      "dedication": 2,
+      "pantheon": null,
+      "peace": 3,
+      "seat": 0,
+      "seed": 100123,
+      "sequence": [
+        "research",
+        "civic",
+        "choose_dedication",
+        "propose_deal",
+        "produce",
+        "buy",
+        "move",
+        "move",
+        "end_turn"
+      ],
+      "turn": 62,
+      "without": []
+    },
+    {
+      "after": [],
+      "before": [
+        2
+      ],
+      "branch": "blocked",
+      "dedication": 3,
+      "pantheon": null,
+      "peace": 4,
+      "seat": 1,
+      "seed": 100123,
+      "sequence": [
+        "research",
+        "civic",
+        "buy",
+        "choose_dedication",
+        "propose_deal",
+        "produce",
+        "move_to",
+        "move",
+        "move",
+        "move",
+        "end_turn"
+      ],
+      "turn": 56,
+      "without": []
+    },
+    {
+      "after": [],
+      "before": [
+        2
+      ],
+      "branch": "open",
+      "dedication": 3,
+      "pantheon": null,
+      "peace": 4,
+      "seat": 1,
+      "seed": 100123,
+      "sequence": [
+        "research",
+        "civic",
+        "buy",
+        "choose_dedication",
+        "propose_deal",
+        "produce",
+        "move_to",
+        "move",
+        "move",
+        "move",
+        "move",
+        "end_turn"
+      ],
+      "turn": 51,
+      "without": []
+    },
+    {
+      "after": [],
+      "before": [
+        3
+      ],
+      "branch": "blocked",
+      "dedication": 4,
+      "pantheon": 2,
+      "peace": 5,
+      "seat": 0,
+      "seed": 100139,
+      "sequence": [
+        "research",
+        "civic",
+        "choose_pantheon",
+        "buy",
+        "choose_dedication",
+        "propose_deal",
+        "produce",
+        "move_to",
+        "move",
+        "move",
+        "end_turn"
+      ],
+      "turn": 51,
+      "without": []
+    },
+    {
+      "after": [
+        6
+      ],
+      "before": [],
+      "branch": "open",
+      "dedication": 3,
+      "pantheon": 2,
+      "peace": 4,
+      "seat": 0,
+      "seed": 100139,
+      "sequence": [
+        "research",
+        "civic",
+        "choose_pantheon",
+        "choose_dedication",
+        "propose_deal",
+        "produce",
+        "buy_plot",
+        "move",
+        "move",
+        "end_turn"
+      ],
+      "turn": 54,
+      "without": []
+    },
+    {
+      "after": [
+        9
+      ],
+      "before": [
+        3
+      ],
+      "branch": "open",
+      "dedication": 4,
+      "pantheon": 2,
+      "peace": 7,
+      "seat": 0,
+      "seed": 100139,
+      "sequence": [
+        "research",
+        "civic",
+        "choose_pantheon",
+        "buy_plot",
+        "choose_dedication",
+        "congress_vote",
+        "congress_vote",
+        "propose_deal",
+        "produce",
+        "buy",
+        "move_to",
+        "end_turn"
+      ],
+      "turn": 80,
+      "without": []
+    }
+  ],
+  "histories": [
+    {
+      "branch": "blocked",
+      "counts": {
+        "after": 2,
+        "after_builder": 1,
+        "after_plot": 1,
+        "before": 0,
+        "both_sides_frames": 0,
+        "dedication_frames": 19,
+        "earlier_dedication": 5,
+        "earlier_pantheon": 0,
+        "frames": 41,
+        "immediately_after_dedication": 5,
+        "pantheon_frames": 0,
+        "peace_frames": 5,
+        "purchase_frames": 2,
+        "purchases": 2,
+        "without": 0
+      },
+      "first_peace_turn": 54,
+      "seat": 0,
+      "seed": 100123
+    },
+    {
+      "branch": "open",
+      "counts": {
+        "after": 6,
+        "after_builder": 1,
+        "after_plot": 5,
+        "before": 0,
+        "both_sides_frames": 0,
+        "dedication_frames": 23,
+        "earlier_dedication": 9,
+        "earlier_pantheon": 0,
+        "frames": 45,
+        "immediately_after_dedication": 9,
+        "pantheon_frames": 0,
+        "peace_frames": 9,
+        "purchase_frames": 6,
+        "purchases": 6,
+        "without": 0
+      },
+      "first_peace_turn": 54,
+      "seat": 0,
+      "seed": 100123
+    },
+    {
+      "branch": "blocked",
+      "counts": {
+        "after": 0,
+        "before": 1,
+        "before_settler": 1,
+        "both_sides_frames": 0,
+        "dedication_frames": 17,
+        "earlier_dedication": 1,
+        "earlier_pantheon": 0,
+        "frames": 39,
+        "immediately_after_dedication": 1,
+        "pantheon_frames": 0,
+        "peace_frames": 1,
+        "purchase_frames": 1,
+        "purchases": 1,
+        "without": 0
+      },
+      "first_peace_turn": 56,
+      "seat": 1,
+      "seed": 100123
+    },
+    {
+      "branch": "open",
+      "counts": {
+        "after": 0,
+        "before": 1,
+        "before_settler": 1,
+        "both_sides_frames": 0,
+        "dedication_frames": 12,
+        "earlier_dedication": 2,
+        "earlier_pantheon": 0,
+        "frames": 34,
+        "immediately_after_dedication": 2,
+        "pantheon_frames": 0,
+        "peace_frames": 2,
+        "purchase_frames": 1,
+        "purchases": 1,
+        "without": 0
+      },
+      "first_peace_turn": 50,
+      "seat": 1,
+      "seed": 100123
+    },
+    {
+      "branch": "blocked",
+      "counts": {
+        "after": 0,
+        "before": 1,
+        "before_settler": 1,
+        "both_sides_frames": 0,
+        "dedication_frames": 12,
+        "earlier_dedication": 5,
+        "earlier_pantheon": 5,
+        "frames": 34,
+        "immediately_after_dedication": 5,
+        "pantheon_frames": 34,
+        "peace_frames": 5,
+        "purchase_frames": 1,
+        "purchases": 1,
+        "without": 0
+      },
+      "first_peace_turn": 47,
+      "seat": 0,
+      "seed": 100139
+    },
+    {
+      "branch": "open",
+      "counts": {
+        "after": 27,
+        "after_plot": 26,
+        "after_settler": 1,
+        "before": 17,
+        "before_plot": 17,
+        "both_sides_frames": 17,
+        "dedication_frames": 41,
+        "earlier_dedication": 34,
+        "earlier_pantheon": 34,
+        "frames": 63,
+        "immediately_after_dedication": 33,
+        "pantheon_frames": 63,
+        "peace_frames": 34,
+        "purchase_frames": 27,
+        "purchases": 44,
+        "without": 0
+      },
+      "first_peace_turn": 47,
+      "seat": 0,
+      "seed": 100139
+    },
+    {
+      "branch": "blocked",
+      "reason": "terrain",
+      "seat": 1,
+      "seed": 100139
+    },
+    {
+      "branch": "open",
+      "reason": "terrain",
+      "seat": 1,
+      "seed": 100139
+    }
+  ],
+  "passive": {
+    "after": 35,
+    "after_builder": 2,
+    "after_plot": 32,
+    "after_settler": 1,
+    "before": 20,
+    "before_plot": 17,
+    "before_settler": 3,
+    "both_sides_frames": 17,
+    "dedication_frames": 124,
+    "earlier_dedication": 56,
+    "earlier_pantheon": 39,
+    "frames": 256,
+    "immediately_after_dedication": 55,
+    "pantheon_frames": 97,
+    "peace_frames": 56,
+    "purchase_frames": 38,
+    "purchases": 55,
+    "without": 0
+  },
+  "promotion": "HOLD",
+  "receipts_sha256": "fe8ee303e0c4b81505a47792ec87ce5173e1bb87a9fffab7a11eb26156f7a347",
+  "scope": "retrospective engineering",
+  "selected": {
+    "after": 6,
+    "after_builder": 2,
+    "after_plot": 3,
+    "after_settler": 1,
+    "before": 4,
+    "before_plot": 1,
+    "before_settler": 3,
+    "both_sides_frames": 1,
+    "dedication_frames": 9,
+    "earlier_dedication": 9,
+    "earlier_pantheon": 3,
+    "frames": 9,
+    "immediately_after_dedication": 8,
+    "initial_cancelled": 36,
+    "menus": 112,
+    "menus_with_choose_dedication": 0,
+    "menus_with_choose_pantheon": 0,
+    "offered_peace": 0,
+    "pantheon_frames": 3,
+    "peace_frames": 9,
+    "purchase_frames": 9,
+    "purchases": 10,
+    "retry_cancelled": 18,
+    "submitted_peace": 0,
+    "trials": 36,
+    "without": 0
+  }
+}

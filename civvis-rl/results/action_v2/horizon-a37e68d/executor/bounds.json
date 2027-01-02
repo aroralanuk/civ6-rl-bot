@@ -1,0 +1,1822 @@
+{
+  "attempt": "task28/dispatcher",
+  "binary_sha256": "0bdfcb50d9c59e69182669dd2477e94c3f6cf5f5d672d69a9325a002daf5abec",
+  "cases": 36,
+  "confirmation": "HOLD",
+  "definitions": [
+    "The four seat/map cases recur for all nine variants. Only three-turn engineering diagnostics. No quality, performance, transfer or promotion inference.",
+    "Native matches require the entire legacy summary including both raw powers. Recovered counts a replan with an exact request or a substituted arrival. Explicit EndTurn counts, synthetic fallback does not.",
+    "Applied non-end counts accepted non-synthetic indices including expansion steps. Teacher score uses the first seat-relative score. The matched zero-extra variant is the baseline for changes per extra plan. Undefined ratios are null.",
+    "Ambiguous counts unverified birth mappings. Ambiguous labels count chosen leaves with another exposed row sharing engine kind, candidate ID, tiles and feature bit patterns. This is a within-decision test, not a cross-history uniqueness guarantee.",
+    "Forgotten moves count actual unit displacements in discarded forks, including linked followers. These remain externally recorded. Private AdvancedAi state is inaccessible. No exact private reconciliation was attempted.",
+    "CPU seconds come from getrusage(RUSAGE_CHILDREN) around the entire single-worker dispatcher. Where available, CPU estimates difference Darwin RUSAGE_INFO_V1 parent, reaped children and current worker CPU at stderr start markers. Each intervention includes following shard and startup overhead through the next N marker or dispatcher exit. Per-arm protocol cpu_ns=0 is unavailable, not a zero-cost measurement.",
+    "Per-turn wall time includes Env, automatic actions, opponents and synchronous diagnostics. Proposal and replan times isolate cloning and planning. See the recorded build profile."
+  ],
+  "events": 890,
+  "fixtures_sha256": "68b3bd86510691091a4471d5109337897831352f26f856f93f5b9dd4706fa9e4",
+  "fog": true,
+  "head": "e53c89c30672a83142106bba8fcebe4c9265fd74",
+  "ledger_sha256": "5b45b38ee4b221fdceae9eb715e8746b75ea6eee34b99873c43fbc619f300daf",
+  "limits_r_v": {
+    "consecutive_captures": 64,
+    "plans": 3,
+    "requests_per_frame": 256,
+    "steps_per_request": 16,
+    "unchanged_frames": 2,
+    "watchdog": {
+      "method": "nearest-rank p99 of nine fixtures, tenfold with floor 60 seconds",
+      "ns": [
+        29288459,
+        23721791,
+        18462416,
+        27705959,
+        11028125,
+        10884541,
+        38276500,
+        13007459,
+        10991667
+      ],
+      "p99_ns": 38276500,
+      "seconds": 60,
+      "source": "tests/av2_executor.log"
+    }
+  },
+  "max_turns": 3,
+  "measured_r_v_maxima": {
+    "consecutive_captures": 0,
+    "plans_per_turn": 3,
+    "requests_per_frame": 7,
+    "steps_per_request": 1,
+    "unchanged_frames": 2
+  },
+  "physical_start_count": 72,
+  "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "profile": "release",
+  "role": "engineering",
+  "runs": [
+    "M-V-2-checkpoint",
+    "M-V-0-checkpoint",
+    "M-L-0-legacy",
+    "M-R-2-checkpoint",
+    "M-R-2-fresh",
+    "M-R-0-checkpoint",
+    "M-V-2-fresh",
+    "M-V-1-checkpoint",
+    "M-R-1-checkpoint"
+  ],
+  "schedule": [
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "196347268ac20a44ac42315482abdcb4a7b354a6a2c3c4b4ec955f5bdf649626",
+      "variant": "M-V-2-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "196347268ac20a44ac42315482abdcb4a7b354a6a2c3c4b4ec955f5bdf649626",
+      "variant": "M-V-2-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "196347268ac20a44ac42315482abdcb4a7b354a6a2c3c4b4ec955f5bdf649626",
+      "variant": "M-V-2-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "196347268ac20a44ac42315482abdcb4a7b354a6a2c3c4b4ec955f5bdf649626",
+      "variant": "M-V-2-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "26749bde05d33698a4c2e028a36c63faf8f6eb3c3e93d2e4b04d8415cde451bd",
+      "variant": "M-V-0-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "26749bde05d33698a4c2e028a36c63faf8f6eb3c3e93d2e4b04d8415cde451bd",
+      "variant": "M-V-0-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "26749bde05d33698a4c2e028a36c63faf8f6eb3c3e93d2e4b04d8415cde451bd",
+      "variant": "M-V-0-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "26749bde05d33698a4c2e028a36c63faf8f6eb3c3e93d2e4b04d8415cde451bd",
+      "variant": "M-V-0-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "27d2bbda43771e317a8493c6594dd4276c4c04b99fcfaddf24b153db875cf53e",
+      "variant": "M-L-0-legacy"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "27d2bbda43771e317a8493c6594dd4276c4c04b99fcfaddf24b153db875cf53e",
+      "variant": "M-L-0-legacy"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "27d2bbda43771e317a8493c6594dd4276c4c04b99fcfaddf24b153db875cf53e",
+      "variant": "M-L-0-legacy"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "27d2bbda43771e317a8493c6594dd4276c4c04b99fcfaddf24b153db875cf53e",
+      "variant": "M-L-0-legacy"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "493ba1a231609da97feee8f7f8997c3cfe6e5788b24cc805ead218e249f05490",
+      "variant": "M-R-2-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "493ba1a231609da97feee8f7f8997c3cfe6e5788b24cc805ead218e249f05490",
+      "variant": "M-R-2-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "493ba1a231609da97feee8f7f8997c3cfe6e5788b24cc805ead218e249f05490",
+      "variant": "M-R-2-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "493ba1a231609da97feee8f7f8997c3cfe6e5788b24cc805ead218e249f05490",
+      "variant": "M-R-2-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "4d5e0827ebd400048f3d513e1289c40916270588b26a7d9f263576b5396f64e5",
+      "variant": "M-R-2-fresh"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "4d5e0827ebd400048f3d513e1289c40916270588b26a7d9f263576b5396f64e5",
+      "variant": "M-R-2-fresh"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "4d5e0827ebd400048f3d513e1289c40916270588b26a7d9f263576b5396f64e5",
+      "variant": "M-R-2-fresh"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "4d5e0827ebd400048f3d513e1289c40916270588b26a7d9f263576b5396f64e5",
+      "variant": "M-R-2-fresh"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "630580e4d6dba1a168086d977cb88f69dd95715c1ccb088ca8b782e4cff7ffe6",
+      "variant": "M-R-0-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "630580e4d6dba1a168086d977cb88f69dd95715c1ccb088ca8b782e4cff7ffe6",
+      "variant": "M-R-0-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "630580e4d6dba1a168086d977cb88f69dd95715c1ccb088ca8b782e4cff7ffe6",
+      "variant": "M-R-0-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "630580e4d6dba1a168086d977cb88f69dd95715c1ccb088ca8b782e4cff7ffe6",
+      "variant": "M-R-0-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "8154ca443acd188e9d953cdc2964e4d3730cf61cbf0e92d8d1a3e4f00c3f0969",
+      "variant": "M-V-2-fresh"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "8154ca443acd188e9d953cdc2964e4d3730cf61cbf0e92d8d1a3e4f00c3f0969",
+      "variant": "M-V-2-fresh"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "8154ca443acd188e9d953cdc2964e4d3730cf61cbf0e92d8d1a3e4f00c3f0969",
+      "variant": "M-V-2-fresh"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "8154ca443acd188e9d953cdc2964e4d3730cf61cbf0e92d8d1a3e4f00c3f0969",
+      "variant": "M-V-2-fresh"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "94ec3f7bb3a716f1f1df9fee330b3b4a7eb24b7f3a6156ff42e3ae41cbc1fa96",
+      "variant": "M-V-1-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "94ec3f7bb3a716f1f1df9fee330b3b4a7eb24b7f3a6156ff42e3ae41cbc1fa96",
+      "variant": "M-V-1-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "94ec3f7bb3a716f1f1df9fee330b3b4a7eb24b7f3a6156ff42e3ae41cbc1fa96",
+      "variant": "M-V-1-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "94ec3f7bb3a716f1f1df9fee330b3b4a7eb24b7f3a6156ff42e3ae41cbc1fa96",
+      "variant": "M-V-1-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "bc34d4d08b0487fd6d00ea8a75b13d064d6026f009039a109eadba9406dcf359",
+      "variant": "M-R-1-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100123,
+        "study": "engineering"
+      },
+      "run_sha256": "bc34d4d08b0487fd6d00ea8a75b13d064d6026f009039a109eadba9406dcf359",
+      "variant": "M-R-1-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "bc34d4d08b0487fd6d00ea8a75b13d064d6026f009039a109eadba9406dcf359",
+      "variant": "M-R-1-checkpoint"
+    },
+    {
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 3,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 1,
+        "seed": 100139,
+        "study": "engineering"
+      },
+      "run_sha256": "bc34d4d08b0487fd6d00ea8a75b13d064d6026f009039a109eadba9406dcf359",
+      "variant": "M-R-1-checkpoint"
+    }
+  ],
+  "schema": "task28.engineering.bounds/1",
+  "seats": [
+    0,
+    1
+  ],
+  "seeds": [
+    100123,
+    100139
+  ],
+  "start_markers_sha256": "8ffcb691f6c0dc6f56b2d039ea6274ef5d29fcb79e2761461e9d1f36f0dc363f",
+  "timing": {
+    "applied_non_end_per_total_cpu_second": 46.652874421202284,
+    "cpu_boundary_samples_valid": false,
+    "cpu_seconds": 5.958904,
+    "exact_native_matches_per_total_cpu_second": 3.35632190080592,
+    "turn_wall_max_ns": 39104750,
+    "turn_wall_p99_ns": 38000875,
+    "wall_seconds": 6.2106416250171605
+  },
+  "totals": {
+    "ai_clones": 146,
+    "ambiguous": 0,
+    "ambiguous_labels": 0,
+    "ambiguous_menus": 0,
+    "applied_non_end": 278,
+    "arrivals": 29,
+    "bindings": 32,
+    "cancelled": 134,
+    "captures": 0,
+    "commits": 14,
+    "decisions": 337,
+    "exact_original_non_end": 168,
+    "exact_replan_non_end": 47,
+    "expansions": 29,
+    "extra_plans": 38,
+    "forgotten_moves": 118,
+    "labels_checked": 337,
+    "native_matches": 20,
+    "native_mismatches": 19,
+    "native_refreshes": 65,
+    "original_requests": 392,
+    "overflows": 0,
+    "pairs": 36,
+    "partial": 0,
+    "planning_ns": 114183071,
+    "plans": 146,
+    "prevented": 6,
+    "recovered": 32,
+    "refusals": 0,
+    "replan_decisions": 48,
+    "replan_non_end": 47,
+    "replan_ns": 22597826,
+    "replan_requests": 91,
+    "reversals": 6,
+    "rollbacks": 132,
+    "skipped_conditions": 0,
+    "synthetic": 14,
+    "teacher_score": 297,
+    "turns": 108,
+    "turns_with_1_plans": 72,
+    "turns_with_2_plans": 34,
+    "turns_with_3_plans": 2,
+    "unchanged": 12,
+    "unusable": 12,
+    "wall_ns": 2345711333
+  },
+  "trace_checks": [
+    "run_and_shard_checksums",
+    "exact_uses_and_outcomes",
+    "sequential_arms",
+    "terminal_causes",
+    "consistent_native_summaries",
+    "ledger_attempt_event_alignment",
+    "indices_within_exposed_prefix",
+    "no_repeated_refusal",
+    "bounded_proposals_and_expansions",
+    "no_learner_samples"
+  ],
+  "variants": {
+    "M-L-0-legacy": {
+      "cases": [
+        {
+          "plans": [
+            1,
+            1,
+            1
+          ],
+          "seat": 0,
+          "seed": 100123,
+          "summary_equal_to_N": true
+        },
+        {
+          "plans": [
+            1,
+            1,
+            1
+          ],
+          "seat": 1,
+          "seed": 100123,
+          "summary_equal_to_N": true
+        },
+        {
+          "plans": [
+            1,
+            1,
+            1
+          ],
+          "seat": 0,
+          "seed": 100139,
+          "summary_equal_to_N": true
+        },
+        {
+          "plans": [
+            1,
+            1,
+            1
+          ],
+          "seat": 1,
+          "seed": 100139,
+          "summary_equal_to_N": true
+        }
+      ],
+      "counts": {
+        "ai_clones": 12,
+        "ambiguous": 0,
+        "ambiguous_labels": 0,
+        "ambiguous_menus": 0,
+        "applied_non_end": 31,
+        "arrivals": 3,
+        "bindings": 0,
+        "cancelled": 0,
+        "captures": 0,
+        "commits": 12,
+        "decisions": 37,
+        "expansions": 3,
+        "extra_plans": 0,
+        "forgotten_moves": 0,
+        "labels_checked": 37,
+        "native_matches": 4,
+        "native_mismatches": 0,
+        "native_refreshes": 11,
+        "original_requests": 43,
+        "overflows": 0,
+        "pairs": 4,
+        "partial": 0,
+        "planning_ns": 6987041,
+        "plans": 12,
+        "prevented": 0,
+        "recovered": 0,
+        "refusals": 0,
+        "replan_decisions": 0,
+        "replan_ns": 0,
+        "replan_requests": 0,
+        "reversals": 0,
+        "rollbacks": 0,
+        "skipped_conditions": 0,
+        "synthetic": 0,
+        "teacher_score": 31,
+        "turns": 12,
+        "turns_with_1_plans": 12,
+        "unchanged": 0,
+        "unusable": 0,
+        "wall_ns": 208198792
+      },
+      "dispositions": {
+        "advanced": 6,
+        "applied": 34,
+        "arrival": 3
+      },
+      "per_extra_plan": {
+        "delta_non_end_vs_zero": null,
+        "delta_summary_matches_vs_zero": null,
+        "delta_teacher_score_vs_zero": null,
+        "non_end_accepted": null,
+        "proposal_wall_ns": null,
+        "recovered_including_explicit_end": null
+      },
+      "per_turn": {
+        "non_end_orders": 2.5833333333333335,
+        "plans": 1.0,
+        "wall_ns": 17349899.333333332
+      },
+      "plans_histogram": {
+        "1": 12
+      },
+      "run": "27d2bbda43771e317a8493c6594dd4276c4c04b99fcfaddf24b153db875cf53e",
+      "settings": {
+        "extra": 0,
+        "fresh_per_turn": false,
+        "mode": "L"
+      },
+      "vs_legacy": {
+        "actions": 4,
+        "summary": 4
+      }
+    },
+    "M-R-0-checkpoint": {
+      "cases": [
+        {
+          "plans": [
+            1,
+            1,
+            1
+          ],
+          "seat": 0,
+          "seed": 100123,
+          "summary_equal_to_N": true
+        },
+        {
+          "plans": [
+            1,
+            1,
+            1
+          ],
+          "seat": 1,
+          "seed": 100123,
+          "summary_equal_to_N": false
+        },
+        {
+          "plans": [
+            1,
+            1,
+            1
+          ],
+          "seat": 0,
+          "seed": 100139,
+          "summary_equal_to_N": false
+        },
+        {
+          "plans": [
+            1,
+            1,
+            1
+          ],
+          "seat": 1,
+          "seed": 100139,
+          "summary_equal_to_N": true
+        }
+      ],
+      "counts": {
+        "ai_clones": 12,
+        "ambiguous": 0,
+        "ambiguous_labels": 0,
+        "ambiguous_menus": 0,
+        "applied_non_end": 28,
+        "arrivals": 4,
+        "bindings": 4,
+        "cancelled": 14,
+        "captures": 0,
+        "commits": 0,
+        "decisions": 36,
+        "exact_original_non_end": 24,
+        "expansions": 4,
+        "extra_plans": 0,
+        "forgotten_moves": 12,
+        "labels_checked": 36,
+        "native_matches": 2,
+        "native_mismatches": 4,
+        "native_refreshes": 12,
+        "original_requests": 46,
+        "overflows": 0,
+        "pairs": 4,
+        "partial": 0,
+        "planning_ns": 12050166,
+        "plans": 12,
+        "prevented": 0,
+        "recovered": 0,
+        "refusals": 0,
+        "replan_decisions": 0,
+        "replan_ns": 0,
+        "replan_requests": 0,
+        "reversals": 0,
+        "rollbacks": 12,
+        "skipped_conditions": 0,
+        "synthetic": 4,
+        "teacher_score": 31,
+        "turns": 12,
+        "turns_with_1_plans": 12,
+        "unchanged": 0,
+        "unusable": 0,
+        "wall_ns": 244209750
+      },
+      "dispositions": {
+        "advanced": 4,
+        "arrival": 4,
+        "cancelled": 10,
+        "exact": 28
+      },
+      "per_extra_plan": {
+        "delta_non_end_vs_zero": null,
+        "delta_summary_matches_vs_zero": null,
+        "delta_teacher_score_vs_zero": null,
+        "non_end_accepted": null,
+        "proposal_wall_ns": null,
+        "recovered_including_explicit_end": null
+      },
+      "per_turn": {
+        "non_end_orders": 2.3333333333333335,
+        "plans": 1.0,
+        "wall_ns": 20350812.5
+      },
+      "plans_histogram": {
+        "1": 12
+      },
+      "run": "630580e4d6dba1a168086d977cb88f69dd95715c1ccb088ca8b782e4cff7ffe6",
+      "settings": {
+        "extra": 0,
+        "fresh_per_turn": false,
+        "mode": "R"
+      },
+      "vs_legacy": {
+        "actions": 0,
+        "summary": 2
+      }
+    },
+    "M-R-1-checkpoint": {
+      "cases": [
+        {
+          "plans": [
+            2,
+            2,
+            1
+          ],
+          "seat": 0,
+          "seed": 100123,
+          "summary_equal_to_N": false
+        },
+        {
+          "plans": [
+            2,
+            1,
+            2
+          ],
+          "seat": 1,
+          "seed": 100123,
+          "summary_equal_to_N": true
+        },
+        {
+          "plans": [
+            2,
+            1,
+            1
+          ],
+          "seat": 0,
+          "seed": 100139,
+          "summary_equal_to_N": false
+        },
+        {
+          "plans": [
+            1,
+            1,
+            1
+          ],
+          "seat": 1,
+          "seed": 100139,
+          "summary_equal_to_N": true
+        }
+      ],
+      "counts": {
+        "ai_clones": 17,
+        "ambiguous": 0,
+        "ambiguous_labels": 0,
+        "ambiguous_menus": 0,
+        "applied_non_end": 32,
+        "arrivals": 3,
+        "bindings": 4,
+        "cancelled": 19,
+        "captures": 0,
+        "commits": 0,
+        "decisions": 38,
+        "exact_original_non_end": 21,
+        "exact_replan_non_end": 7,
+        "expansions": 3,
+        "extra_plans": 5,
+        "forgotten_moves": 16,
+        "labels_checked": 38,
+        "native_matches": 2,
+        "native_mismatches": 5,
+        "native_refreshes": 14,
+        "original_requests": 45,
+        "overflows": 0,
+        "pairs": 4,
+        "partial": 0,
+        "planning_ns": 16187415,
+        "plans": 17,
+        "prevented": 1,
+        "recovered": 4,
+        "refusals": 0,
+        "replan_decisions": 7,
+        "replan_non_end": 7,
+        "replan_ns": 3665416,
+        "replan_requests": 13,
+        "reversals": 1,
+        "rollbacks": 17,
+        "skipped_conditions": 0,
+        "synthetic": 1,
+        "teacher_score": 34,
+        "turns": 12,
+        "turns_with_1_plans": 7,
+        "turns_with_2_plans": 5,
+        "unchanged": 2,
+        "unusable": 2,
+        "wall_ns": 278764501
+      },
+      "dispositions": {
+        "advanced": 6,
+        "arrival": 3,
+        "cancelled": 13,
+        "exact": 33,
+        "prevented": 1,
+        "reversal": 1,
+        "sighting": 1
+      },
+      "per_extra_plan": {
+        "delta_non_end_vs_zero": 0.8,
+        "delta_summary_matches_vs_zero": 0.0,
+        "delta_teacher_score_vs_zero": 0.6,
+        "non_end_accepted": 1.4,
+        "proposal_wall_ns": 733083.2,
+        "recovered_including_explicit_end": 0.8
+      },
+      "per_turn": {
+        "non_end_orders": 2.6666666666666665,
+        "plans": 1.4166666666666667,
+        "wall_ns": 23230375.083333332
+      },
+      "plans_histogram": {
+        "1": 7,
+        "2": 5
+      },
+      "run": "bc34d4d08b0487fd6d00ea8a75b13d064d6026f009039a109eadba9406dcf359",
+      "settings": {
+        "extra": 1,
+        "fresh_per_turn": false,
+        "mode": "R"
+      },
+      "vs_legacy": {
+        "actions": 0,
+        "summary": 2
+      }
+    },
+    "M-R-2-checkpoint": {
+      "cases": [
+        {
+          "plans": [
+            2,
+            2,
+            1
+          ],
+          "seat": 0,
+          "seed": 100123,
+          "summary_equal_to_N": false
+        },
+        {
+          "plans": [
+            2,
+            1,
+            2
+          ],
+          "seat": 1,
+          "seed": 100123,
+          "summary_equal_to_N": true
+        },
+        {
+          "plans": [
+            2,
+            1,
+            1
+          ],
+          "seat": 0,
+          "seed": 100139,
+          "summary_equal_to_N": false
+        },
+        {
+          "plans": [
+            1,
+            1,
+            1
+          ],
+          "seat": 1,
+          "seed": 100139,
+          "summary_equal_to_N": true
+        }
+      ],
+      "counts": {
+        "ai_clones": 17,
+        "ambiguous": 0,
+        "ambiguous_labels": 0,
+        "ambiguous_menus": 0,
+        "applied_non_end": 32,
+        "arrivals": 3,
+        "bindings": 4,
+        "cancelled": 19,
+        "captures": 0,
+        "commits": 0,
+        "decisions": 38,
+        "exact_original_non_end": 21,
+        "exact_replan_non_end": 7,
+        "expansions": 3,
+        "extra_plans": 5,
+        "forgotten_moves": 16,
+        "labels_checked": 38,
+        "native_matches": 2,
+        "native_mismatches": 5,
+        "native_refreshes": 14,
+        "original_requests": 45,
+        "overflows": 0,
+        "pairs": 4,
+        "partial": 0,
+        "planning_ns": 14440123,
+        "plans": 17,
+        "prevented": 1,
+        "recovered": 4,
+        "refusals": 0,
+        "replan_decisions": 7,
+        "replan_non_end": 7,
+        "replan_ns": 3290998,
+        "replan_requests": 13,
+        "reversals": 1,
+        "rollbacks": 17,
+        "skipped_conditions": 0,
+        "synthetic": 1,
+        "teacher_score": 34,
+        "turns": 12,
+        "turns_with_1_plans": 7,
+        "turns_with_2_plans": 5,
+        "unchanged": 2,
+        "unusable": 2,
+        "wall_ns": 271848875
+      },
+      "dispositions": {
+        "advanced": 6,
+        "arrival": 3,
+        "cancelled": 13,
+        "exact": 33,
+        "prevented": 1,
+        "reversal": 1,
+        "sighting": 1
+      },
+      "per_extra_plan": {
+        "delta_non_end_vs_zero": 0.8,
+        "delta_summary_matches_vs_zero": 0.0,
+        "delta_teacher_score_vs_zero": 0.6,
+        "non_end_accepted": 1.4,
+        "proposal_wall_ns": 658199.6,
+        "recovered_including_explicit_end": 0.8
+      },
+      "per_turn": {
+        "non_end_orders": 2.6666666666666665,
+        "plans": 1.4166666666666667,
+        "wall_ns": 22654072.916666668
+      },
+      "plans_histogram": {
+        "1": 7,
+        "2": 5
+      },
+      "run": "493ba1a231609da97feee8f7f8997c3cfe6e5788b24cc805ead218e249f05490",
+      "settings": {
+        "extra": 2,
+        "fresh_per_turn": false,
+        "mode": "R"
+      },
+      "vs_legacy": {
+        "actions": 0,
+        "summary": 2
+      }
+    },
+    "M-R-2-fresh": {
+      "cases": [
+        {
+          "plans": [
+            2,
+            2,
+            1
+          ],
+          "seat": 0,
+          "seed": 100123,
+          "summary_equal_to_N": false
+        },
+        {
+          "plans": [
+            2,
+            1,
+            2
+          ],
+          "seat": 1,
+          "seed": 100123,
+          "summary_equal_to_N": true
+        },
+        {
+          "plans": [
+            2,
+            1,
+            1
+          ],
+          "seat": 0,
+          "seed": 100139,
+          "summary_equal_to_N": false
+        },
+        {
+          "plans": [
+            1,
+            1,
+            1
+          ],
+          "seat": 1,
+          "seed": 100139,
+          "summary_equal_to_N": true
+        }
+      ],
+      "counts": {
+        "ai_clones": 17,
+        "ambiguous": 0,
+        "ambiguous_labels": 0,
+        "ambiguous_menus": 0,
+        "applied_non_end": 32,
+        "arrivals": 3,
+        "bindings": 4,
+        "cancelled": 19,
+        "captures": 0,
+        "commits": 0,
+        "decisions": 38,
+        "exact_original_non_end": 21,
+        "exact_replan_non_end": 7,
+        "expansions": 3,
+        "extra_plans": 5,
+        "forgotten_moves": 16,
+        "labels_checked": 38,
+        "native_matches": 2,
+        "native_mismatches": 5,
+        "native_refreshes": 14,
+        "original_requests": 45,
+        "overflows": 0,
+        "pairs": 4,
+        "partial": 0,
+        "planning_ns": 15314167,
+        "plans": 17,
+        "prevented": 1,
+        "recovered": 4,
+        "refusals": 0,
+        "replan_decisions": 7,
+        "replan_non_end": 7,
+        "replan_ns": 3127167,
+        "replan_requests": 13,
+        "reversals": 1,
+        "rollbacks": 17,
+        "skipped_conditions": 0,
+        "synthetic": 1,
+        "teacher_score": 34,
+        "turns": 12,
+        "turns_with_1_plans": 7,
+        "turns_with_2_plans": 5,
+        "unchanged": 2,
+        "unusable": 2,
+        "wall_ns": 279061957
+      },
+      "dispositions": {
+        "advanced": 6,
+        "arrival": 3,
+        "cancelled": 13,
+        "exact": 33,
+        "prevented": 1,
+        "reversal": 1,
+        "sighting": 1
+      },
+      "per_extra_plan": {
+        "delta_non_end_vs_zero": 0.8,
+        "delta_summary_matches_vs_zero": 0.0,
+        "delta_teacher_score_vs_zero": 0.6,
+        "non_end_accepted": 1.4,
+        "proposal_wall_ns": 625433.4,
+        "recovered_including_explicit_end": 0.8
+      },
+      "per_turn": {
+        "non_end_orders": 2.6666666666666665,
+        "plans": 1.4166666666666667,
+        "wall_ns": 23255163.083333332
+      },
+      "plans_histogram": {
+        "1": 7,
+        "2": 5
+      },
+      "run": "4d5e0827ebd400048f3d513e1289c40916270588b26a7d9f263576b5396f64e5",
+      "settings": {
+        "extra": 2,
+        "fresh_per_turn": true,
+        "mode": "R"
+      },
+      "vs_checkpoint": {
+        "actions": 4,
+        "summary": 4
+      },
+      "vs_legacy": {
+        "actions": 0,
+        "summary": 2
+      }
+    },
+    "M-V-0-checkpoint": {
+      "cases": [
+        {
+          "plans": [
+            1,
+            1,
+            1
+          ],
+          "seat": 0,
+          "seed": 100123,
+          "summary_equal_to_N": true
+        },
+        {
+          "plans": [
+            1,
+            1,
+            1
+          ],
+          "seat": 1,
+          "seed": 100123,
+          "summary_equal_to_N": false
+        },
+        {
+          "plans": [
+            1,
+            1,
+            1
+          ],
+          "seat": 0,
+          "seed": 100139,
+          "summary_equal_to_N": false
+        },
+        {
+          "plans": [
+            1,
+            1,
+            1
+          ],
+          "seat": 1,
+          "seed": 100139,
+          "summary_equal_to_N": true
+        }
+      ],
+      "counts": {
+        "ai_clones": 12,
+        "ambiguous": 0,
+        "ambiguous_labels": 0,
+        "ambiguous_menus": 0,
+        "applied_non_end": 27,
+        "arrivals": 4,
+        "bindings": 4,
+        "cancelled": 12,
+        "captures": 0,
+        "commits": 0,
+        "decisions": 36,
+        "exact_original_non_end": 23,
+        "expansions": 4,
+        "extra_plans": 0,
+        "forgotten_moves": 12,
+        "labels_checked": 36,
+        "native_matches": 2,
+        "native_mismatches": 0,
+        "native_refreshes": 0,
+        "original_requests": 44,
+        "overflows": 0,
+        "pairs": 4,
+        "partial": 0,
+        "planning_ns": 9119291,
+        "plans": 12,
+        "prevented": 0,
+        "recovered": 0,
+        "refusals": 0,
+        "replan_decisions": 0,
+        "replan_ns": 0,
+        "replan_requests": 0,
+        "reversals": 0,
+        "rollbacks": 12,
+        "skipped_conditions": 0,
+        "synthetic": 4,
+        "teacher_score": 31,
+        "turns": 12,
+        "turns_with_1_plans": 12,
+        "unchanged": 0,
+        "unusable": 0,
+        "wall_ns": 245497290
+      },
+      "dispositions": {
+        "advanced": 3,
+        "arrival": 4,
+        "cancelled": 9,
+        "city_changed": 2,
+        "closing_player_changed": 2,
+        "exact": 24
+      },
+      "per_extra_plan": {
+        "delta_non_end_vs_zero": null,
+        "delta_summary_matches_vs_zero": null,
+        "delta_teacher_score_vs_zero": null,
+        "non_end_accepted": null,
+        "proposal_wall_ns": null,
+        "recovered_including_explicit_end": null
+      },
+      "per_turn": {
+        "non_end_orders": 2.25,
+        "plans": 1.0,
+        "wall_ns": 20458107.5
+      },
+      "plans_histogram": {
+        "1": 12
+      },
+      "run": "26749bde05d33698a4c2e028a36c63faf8f6eb3c3e93d2e4b04d8415cde451bd",
+      "settings": {
+        "extra": 0,
+        "fresh_per_turn": false,
+        "mode": "V"
+      },
+      "vs_legacy": {
+        "actions": 0,
+        "summary": 2
+      }
+    },
+    "M-V-1-checkpoint": {
+      "cases": [
+        {
+          "plans": [
+            2,
+            2,
+            1
+          ],
+          "seat": 0,
+          "seed": 100123,
+          "summary_equal_to_N": false
+        },
+        {
+          "plans": [
+            2,
+            1,
+            2
+          ],
+          "seat": 1,
+          "seed": 100123,
+          "summary_equal_to_N": true
+        },
+        {
+          "plans": [
+            2,
+            2,
+            1
+          ],
+          "seat": 0,
+          "seed": 100139,
+          "summary_equal_to_N": false
+        },
+        {
+          "plans": [
+            2,
+            1,
+            1
+          ],
+          "seat": 1,
+          "seed": 100139,
+          "summary_equal_to_N": true
+        }
+      ],
+      "counts": {
+        "ai_clones": 19,
+        "ambiguous": 0,
+        "ambiguous_labels": 0,
+        "ambiguous_menus": 0,
+        "applied_non_end": 32,
+        "arrivals": 3,
+        "bindings": 4,
+        "cancelled": 17,
+        "captures": 0,
+        "commits": 0,
+        "decisions": 38,
+        "exact_original_non_end": 20,
+        "exact_replan_non_end": 8,
+        "expansions": 3,
+        "extra_plans": 7,
+        "forgotten_moves": 16,
+        "labels_checked": 38,
+        "native_matches": 2,
+        "native_mismatches": 0,
+        "native_refreshes": 0,
+        "original_requests": 42,
+        "overflows": 0,
+        "pairs": 4,
+        "partial": 0,
+        "planning_ns": 14063790,
+        "plans": 19,
+        "prevented": 1,
+        "recovered": 6,
+        "refusals": 0,
+        "replan_decisions": 9,
+        "replan_non_end": 8,
+        "replan_ns": 4235665,
+        "replan_requests": 16,
+        "reversals": 1,
+        "rollbacks": 19,
+        "skipped_conditions": 0,
+        "synthetic": 1,
+        "teacher_score": 34,
+        "turns": 12,
+        "turns_with_1_plans": 5,
+        "turns_with_2_plans": 7,
+        "unchanged": 2,
+        "unusable": 2,
+        "wall_ns": 276832292
+      },
+      "dispositions": {
+        "advanced": 6,
+        "arrival": 3,
+        "cancelled": 11,
+        "closing_player_changed": 5,
+        "exact": 28,
+        "prevented": 1,
+        "production_opened": 2,
+        "reversal": 1,
+        "sighting": 1
+      },
+      "per_extra_plan": {
+        "delta_non_end_vs_zero": 0.7142857142857143,
+        "delta_summary_matches_vs_zero": 0.0,
+        "delta_teacher_score_vs_zero": 0.42857142857142855,
+        "non_end_accepted": 1.1428571428571428,
+        "proposal_wall_ns": 605095.0,
+        "recovered_including_explicit_end": 0.8571428571428571
+      },
+      "per_turn": {
+        "non_end_orders": 2.6666666666666665,
+        "plans": 1.5833333333333333,
+        "wall_ns": 23069357.666666668
+      },
+      "plans_histogram": {
+        "1": 5,
+        "2": 7
+      },
+      "run": "94ec3f7bb3a716f1f1df9fee330b3b4a7eb24b7f3a6156ff42e3ae41cbc1fa96",
+      "settings": {
+        "extra": 1,
+        "fresh_per_turn": false,
+        "mode": "V"
+      },
+      "vs_legacy": {
+        "actions": 0,
+        "summary": 2
+      }
+    },
+    "M-V-2-checkpoint": {
+      "cases": [
+        {
+          "plans": [
+            2,
+            2,
+            1
+          ],
+          "seat": 0,
+          "seed": 100123,
+          "summary_equal_to_N": false
+        },
+        {
+          "plans": [
+            3,
+            1,
+            2
+          ],
+          "seat": 1,
+          "seed": 100123,
+          "summary_equal_to_N": true
+        },
+        {
+          "plans": [
+            2,
+            2,
+            1
+          ],
+          "seat": 0,
+          "seed": 100139,
+          "summary_equal_to_N": false
+        },
+        {
+          "plans": [
+            2,
+            1,
+            1
+          ],
+          "seat": 1,
+          "seed": 100139,
+          "summary_equal_to_N": true
+        }
+      ],
+      "counts": {
+        "ai_clones": 20,
+        "ambiguous": 0,
+        "ambiguous_labels": 0,
+        "ambiguous_menus": 0,
+        "applied_non_end": 32,
+        "arrivals": 3,
+        "bindings": 4,
+        "cancelled": 17,
+        "captures": 0,
+        "commits": 1,
+        "decisions": 38,
+        "exact_original_non_end": 19,
+        "exact_replan_non_end": 9,
+        "expansions": 3,
+        "extra_plans": 8,
+        "forgotten_moves": 15,
+        "labels_checked": 38,
+        "native_matches": 2,
+        "native_mismatches": 0,
+        "native_refreshes": 0,
+        "original_requests": 41,
+        "overflows": 0,
+        "pairs": 4,
+        "partial": 0,
+        "planning_ns": 12988123,
+        "plans": 20,
+        "prevented": 1,
+        "recovered": 7,
+        "refusals": 0,
+        "replan_decisions": 9,
+        "replan_non_end": 9,
+        "replan_ns": 4130539,
+        "replan_requests": 18,
+        "reversals": 1,
+        "rollbacks": 19,
+        "skipped_conditions": 0,
+        "synthetic": 1,
+        "teacher_score": 34,
+        "turns": 12,
+        "turns_with_1_plans": 5,
+        "turns_with_2_plans": 6,
+        "turns_with_3_plans": 1,
+        "unchanged": 2,
+        "unusable": 2,
+        "wall_ns": 271393917
+      },
+      "dispositions": {
+        "advanced": 6,
+        "arrival": 3,
+        "cancelled": 11,
+        "closing_player_changed": 4,
+        "exact": 29,
+        "prevented": 1,
+        "production_opened": 3,
+        "reversal": 1,
+        "sighting": 1
+      },
+      "per_extra_plan": {
+        "delta_non_end_vs_zero": 0.625,
+        "delta_summary_matches_vs_zero": 0.0,
+        "delta_teacher_score_vs_zero": 0.375,
+        "non_end_accepted": 1.125,
+        "proposal_wall_ns": 516317.375,
+        "recovered_including_explicit_end": 0.875
+      },
+      "per_turn": {
+        "non_end_orders": 2.6666666666666665,
+        "plans": 1.6666666666666667,
+        "wall_ns": 22616159.75
+      },
+      "plans_histogram": {
+        "1": 5,
+        "2": 6,
+        "3": 1
+      },
+      "run": "196347268ac20a44ac42315482abdcb4a7b354a6a2c3c4b4ec955f5bdf649626",
+      "settings": {
+        "extra": 2,
+        "fresh_per_turn": false,
+        "mode": "V"
+      },
+      "vs_legacy": {
+        "actions": 0,
+        "summary": 2
+      }
+    },
+    "M-V-2-fresh": {
+      "cases": [
+        {
+          "plans": [
+            2,
+            2,
+            1
+          ],
+          "seat": 0,
+          "seed": 100123,
+          "summary_equal_to_N": false
+        },
+        {
+          "plans": [
+            3,
+            1,
+            2
+          ],
+          "seat": 1,
+          "seed": 100123,
+          "summary_equal_to_N": true
+        },
+        {
+          "plans": [
+            2,
+            2,
+            1
+          ],
+          "seat": 0,
+          "seed": 100139,
+          "summary_equal_to_N": false
+        },
+        {
+          "plans": [
+            2,
+            1,
+            1
+          ],
+          "seat": 1,
+          "seed": 100139,
+          "summary_equal_to_N": true
+        }
+      ],
+      "counts": {
+        "ai_clones": 20,
+        "ambiguous": 0,
+        "ambiguous_labels": 0,
+        "ambiguous_menus": 0,
+        "applied_non_end": 32,
+        "arrivals": 3,
+        "bindings": 4,
+        "cancelled": 17,
+        "captures": 0,
+        "commits": 1,
+        "decisions": 38,
+        "exact_original_non_end": 19,
+        "exact_replan_non_end": 9,
+        "expansions": 3,
+        "extra_plans": 8,
+        "forgotten_moves": 15,
+        "labels_checked": 38,
+        "native_matches": 2,
+        "native_mismatches": 0,
+        "native_refreshes": 0,
+        "original_requests": 41,
+        "overflows": 0,
+        "pairs": 4,
+        "partial": 0,
+        "planning_ns": 13032955,
+        "plans": 20,
+        "prevented": 1,
+        "recovered": 7,
+        "refusals": 0,
+        "replan_decisions": 9,
+        "replan_non_end": 9,
+        "replan_ns": 4148041,
+        "replan_requests": 18,
+        "reversals": 1,
+        "rollbacks": 19,
+        "skipped_conditions": 0,
+        "synthetic": 1,
+        "teacher_score": 34,
+        "turns": 12,
+        "turns_with_1_plans": 5,
+        "turns_with_2_plans": 6,
+        "turns_with_3_plans": 1,
+        "unchanged": 2,
+        "unusable": 2,
+        "wall_ns": 269903959
+      },
+      "dispositions": {
+        "advanced": 6,
+        "arrival": 3,
+        "cancelled": 11,
+        "closing_player_changed": 4,
+        "exact": 29,
+        "prevented": 1,
+        "production_opened": 3,
+        "reversal": 1,
+        "sighting": 1
+      },
+      "per_extra_plan": {
+        "delta_non_end_vs_zero": 0.625,
+        "delta_summary_matches_vs_zero": 0.0,
+        "delta_teacher_score_vs_zero": 0.375,
+        "non_end_accepted": 1.125,
+        "proposal_wall_ns": 518505.125,
+        "recovered_including_explicit_end": 0.875
+      },
+      "per_turn": {
+        "non_end_orders": 2.6666666666666665,
+        "plans": 1.6666666666666667,
+        "wall_ns": 22491996.583333332
+      },
+      "plans_histogram": {
+        "1": 5,
+        "2": 6,
+        "3": 1
+      },
+      "run": "8154ca443acd188e9d953cdc2964e4d3730cf61cbf0e92d8d1a3e4f00c3f0969",
+      "settings": {
+        "extra": 2,
+        "fresh_per_turn": true,
+        "mode": "V"
+      },
+      "vs_checkpoint": {
+        "actions": 4,
+        "summary": 4
+      },
+      "vs_legacy": {
+        "actions": 0,
+        "summary": 2
+      }
+    }
+  },
+  "verified_shards": 18,
+  "workers": 1
+}

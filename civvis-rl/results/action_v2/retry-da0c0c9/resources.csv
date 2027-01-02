@@ -1,0 +1,5 @@
+seed,seat,matched,pos,name,production,bare,alone,without,alone_correction,without_correction
+100123,0,False,"[14,7]",antiquity_site,1.0,1.0,5.0,5.0,0.0,0.0
+100123,1,False,"[4,8]",aluminum,2.0,2.0,6.0,6.0,0.0,0.0
+100139,0,False,"[3,9]",coal,3.0,1.0,6.0,5.0,1.0,0.0
+100139,1,True,"[19,7]",coal,3.0,1.0,6.0,5.0,1.0,0.0

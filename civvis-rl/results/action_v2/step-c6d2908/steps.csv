@@ -1,0 +1,6 @@
+seed,seat,branch,turn,variant,mask,paid,free,scout_queued,arrived,origin,endpoint,moves_before,moves_after,clone_applied,move_status,first_failure,reason,missing,lost_sight,partial,commits,rollbacks
+100123,1,blocked,56,V0,3,27,,False,False,,,,,,,,,[],[],0,0,1
+100123,1,blocked,56,V1,3,27,,True,True,"[4,10]","[3,10]",2.0,0.0,True,step_changed,immediate,roster_changed,[2],[2],1,0,2
+100123,1,open,51,V0,3,26,,True,True,"[4,10]","[3,10]",2.0,0.0,True,arrival,,,[],[],0,0,1
+100123,1,open,51,V1,3,26,,True,True,"[4,10]","[3,10]",2.0,0.0,True,arrival,,,[],[],0,0,2
+100139,0,blocked,51,V1,7,28,27,True,True,"[5,8]","[4,9]",2.0,0.0,True,arrival,,,[],[],0,0,2

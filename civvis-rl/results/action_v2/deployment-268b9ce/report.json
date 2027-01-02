@@ -1,0 +1,1585 @@
+{
+  "base": "268b9ce0dced1e3b446b082e17deaff499b580ef",
+  "continuations": {
+    "by_control": {
+      "legacy": {
+        "different_choice": 8,
+        "same_choice": 7,
+        "unmatched": 6
+      },
+      "peer": {
+        "same_choice": 21
+      },
+      "zero": {
+        "different_choice": 14,
+        "unmatched": 7
+      }
+    },
+    "cases": 36,
+    "extra_plans": 38,
+    "matched_recoveries": 14,
+    "missing_matched_memory": {
+      "extra": 13,
+      "recovered": 11
+    },
+    "promotion": "HOLD",
+    "recovered": 32,
+    "recovered_relations": {
+      "different_from_both": 8,
+      "same_legacy_different_zero": 6,
+      "unmatched_prefix": 7
+    },
+    "same_memory": {
+      "extra": 25,
+      "recovered": 21
+    },
+    "scope": "engineering",
+    "unmatched_memory": [
+      {
+        "decision": 3,
+        "plan": 2,
+        "reason": "missing_fresh_zero",
+        "recovered": true,
+        "required_zero": "M-R-0-fresh",
+        "seat": 0,
+        "seed": 100123,
+        "turn": 1,
+        "variant": "M-R-2-fresh",
+        "zero": "M-R-0-checkpoint"
+      },
+      {
+        "decision": 6,
+        "plan": 2,
+        "reason": "missing_fresh_zero",
+        "recovered": true,
+        "required_zero": "M-R-0-fresh",
+        "seat": 0,
+        "seed": 100123,
+        "turn": 2,
+        "variant": "M-R-2-fresh",
+        "zero": "M-R-0-checkpoint"
+      },
+      {
+        "decision": 3,
+        "plan": 2,
+        "reason": "missing_fresh_zero",
+        "recovered": true,
+        "required_zero": "M-R-0-fresh",
+        "seat": 1,
+        "seed": 100123,
+        "turn": 1,
+        "variant": "M-R-2-fresh",
+        "zero": "M-R-0-checkpoint"
+      },
+      {
+        "decision": 8,
+        "plan": 2,
+        "reason": "missing_fresh_zero",
+        "recovered": false,
+        "required_zero": "M-R-0-fresh",
+        "seat": 1,
+        "seed": 100123,
+        "turn": 3,
+        "variant": "M-R-2-fresh",
+        "zero": "M-R-0-checkpoint"
+      },
+      {
+        "decision": 3,
+        "plan": 2,
+        "reason": "missing_fresh_zero",
+        "recovered": true,
+        "required_zero": "M-R-0-fresh",
+        "seat": 0,
+        "seed": 100139,
+        "turn": 1,
+        "variant": "M-R-2-fresh",
+        "zero": "M-R-0-checkpoint"
+      },
+      {
+        "decision": 3,
+        "plan": 2,
+        "reason": "missing_fresh_zero",
+        "recovered": true,
+        "required_zero": "M-V-0-fresh",
+        "seat": 0,
+        "seed": 100123,
+        "turn": 1,
+        "variant": "M-V-2-fresh",
+        "zero": "M-V-0-checkpoint"
+      },
+      {
+        "decision": 6,
+        "plan": 2,
+        "reason": "missing_fresh_zero",
+        "recovered": true,
+        "required_zero": "M-V-0-fresh",
+        "seat": 0,
+        "seed": 100123,
+        "turn": 2,
+        "variant": "M-V-2-fresh",
+        "zero": "M-V-0-checkpoint"
+      },
+      {
+        "decision": 3,
+        "plan": 2,
+        "reason": "missing_fresh_zero",
+        "recovered": true,
+        "required_zero": "M-V-0-fresh",
+        "seat": 1,
+        "seed": 100123,
+        "turn": 1,
+        "variant": "M-V-2-fresh",
+        "zero": "M-V-0-checkpoint"
+      },
+      {
+        "decision": 5,
+        "plan": 3,
+        "reason": "missing_fresh_zero",
+        "recovered": true,
+        "required_zero": "M-V-0-fresh",
+        "seat": 1,
+        "seed": 100123,
+        "turn": 1,
+        "variant": "M-V-2-fresh",
+        "zero": "M-V-0-checkpoint"
+      },
+      {
+        "decision": 8,
+        "plan": 2,
+        "reason": "missing_fresh_zero",
+        "recovered": false,
+        "required_zero": "M-V-0-fresh",
+        "seat": 1,
+        "seed": 100123,
+        "turn": 3,
+        "variant": "M-V-2-fresh",
+        "zero": "M-V-0-checkpoint"
+      },
+      {
+        "decision": 3,
+        "plan": 2,
+        "reason": "missing_fresh_zero",
+        "recovered": true,
+        "required_zero": "M-V-0-fresh",
+        "seat": 0,
+        "seed": 100139,
+        "turn": 1,
+        "variant": "M-V-2-fresh",
+        "zero": "M-V-0-checkpoint"
+      },
+      {
+        "decision": 6,
+        "plan": 2,
+        "reason": "missing_fresh_zero",
+        "recovered": true,
+        "required_zero": "M-V-0-fresh",
+        "seat": 0,
+        "seed": 100139,
+        "turn": 2,
+        "variant": "M-V-2-fresh",
+        "zero": "M-V-0-checkpoint"
+      },
+      {
+        "decision": 4,
+        "plan": 2,
+        "reason": "missing_fresh_zero",
+        "recovered": true,
+        "required_zero": "M-V-0-fresh",
+        "seat": 1,
+        "seed": 100139,
+        "turn": 1,
+        "variant": "M-V-2-fresh",
+        "zero": "M-V-0-checkpoint"
+      }
+    ],
+    "unmatched_prefix": [
+      {
+        "decision": 6,
+        "plan": 2,
+        "reasons": {
+          "legacy": "earlier_transition",
+          "zero": "earlier_transition"
+        },
+        "recovered": true,
+        "seat": 0,
+        "seed": 100123,
+        "turn": 2,
+        "variant": "M-R-1-checkpoint"
+      },
+      {
+        "decision": 8,
+        "plan": 2,
+        "reasons": {
+          "peer": "earlier_transition",
+          "zero": "earlier_transition"
+        },
+        "recovered": false,
+        "seat": 1,
+        "seed": 100123,
+        "turn": 3,
+        "variant": "M-R-1-checkpoint"
+      },
+      {
+        "decision": 6,
+        "plan": 2,
+        "reasons": {
+          "legacy": "earlier_transition",
+          "zero": "earlier_transition"
+        },
+        "recovered": true,
+        "seat": 0,
+        "seed": 100123,
+        "turn": 2,
+        "variant": "M-R-2-checkpoint"
+      },
+      {
+        "decision": 8,
+        "plan": 2,
+        "reasons": {
+          "zero": "earlier_transition"
+        },
+        "recovered": false,
+        "seat": 1,
+        "seed": 100123,
+        "turn": 3,
+        "variant": "M-R-2-checkpoint"
+      },
+      {
+        "decision": 6,
+        "plan": 2,
+        "reasons": {
+          "legacy": "earlier_transition",
+          "zero": "earlier_transition"
+        },
+        "recovered": true,
+        "seat": 0,
+        "seed": 100123,
+        "turn": 2,
+        "variant": "M-V-1-checkpoint"
+      },
+      {
+        "decision": 8,
+        "plan": 2,
+        "reasons": {
+          "legacy": "earlier_transition",
+          "peer": "earlier_transition",
+          "zero": "earlier_transition"
+        },
+        "recovered": false,
+        "seat": 1,
+        "seed": 100123,
+        "turn": 3,
+        "variant": "M-V-1-checkpoint"
+      },
+      {
+        "decision": 6,
+        "plan": 2,
+        "reasons": {
+          "legacy": "earlier_transition",
+          "zero": "earlier_transition"
+        },
+        "recovered": true,
+        "seat": 0,
+        "seed": 100139,
+        "turn": 2,
+        "variant": "M-V-1-checkpoint"
+      },
+      {
+        "decision": 6,
+        "plan": 2,
+        "reasons": {
+          "legacy": "earlier_transition",
+          "zero": "earlier_transition"
+        },
+        "recovered": true,
+        "seat": 0,
+        "seed": 100123,
+        "turn": 2,
+        "variant": "M-V-2-checkpoint"
+      },
+      {
+        "decision": 5,
+        "plan": 3,
+        "reasons": {
+          "zero": "earlier_transition"
+        },
+        "recovered": true,
+        "seat": 1,
+        "seed": 100123,
+        "turn": 1,
+        "variant": "M-V-2-checkpoint"
+      },
+      {
+        "decision": 8,
+        "plan": 2,
+        "reasons": {
+          "zero": "earlier_transition"
+        },
+        "recovered": false,
+        "seat": 1,
+        "seed": 100123,
+        "turn": 3,
+        "variant": "M-V-2-checkpoint"
+      },
+      {
+        "decision": 6,
+        "plan": 2,
+        "reasons": {
+          "legacy": "earlier_transition",
+          "zero": "earlier_transition"
+        },
+        "recovered": true,
+        "seat": 0,
+        "seed": 100139,
+        "turn": 2,
+        "variant": "M-V-2-checkpoint"
+      }
+    ]
+  },
+  "controls": {
+    "archive": "5e482ddc4b66f2a1a42eac22c8ea270e9fc5050d524335d713260b202518301a",
+    "clocks": 393,
+    "events": 479,
+    "historical_controls": 6,
+    "menu_pairs": 12,
+    "opening_records": 8,
+    "purchase_labels": 6,
+    "replay_pairs": 10,
+    "replay_selections": 30
+  },
+  "deployment": {
+    "cells": {
+      "000": {
+        "arrived": 0,
+        "assigned": 8,
+        "binding_attempted": 0,
+        "decisions": 0,
+        "eligible": 6,
+        "purchased": 0,
+        "replanned": 0
+      },
+      "001": {
+        "arrived": 0,
+        "assigned": 8,
+        "binding_attempted": 0,
+        "decisions": 0,
+        "eligible": 6,
+        "purchased": 0,
+        "replanned": 6
+      },
+      "010": {
+        "arrived": 0,
+        "assigned": 8,
+        "binding_attempted": 0,
+        "decisions": 0,
+        "eligible": 6,
+        "purchased": 0,
+        "replanned": 0
+      },
+      "011": {
+        "arrived": 0,
+        "assigned": 8,
+        "binding_attempted": 0,
+        "decisions": 0,
+        "eligible": 6,
+        "purchased": 0,
+        "replanned": 6
+      },
+      "100": {
+        "arrived": 0,
+        "assigned": 8,
+        "binding_attempted": 0,
+        "decisions": 6,
+        "eligible": 6,
+        "purchased": 6,
+        "replanned": 0
+      },
+      "101": {
+        "arrived": 6,
+        "assigned": 8,
+        "binding_attempted": 0,
+        "decisions": 12,
+        "eligible": 6,
+        "purchased": 6,
+        "replanned": 6
+      },
+      "110": {
+        "arrived": 6,
+        "assigned": 8,
+        "binding_attempted": 6,
+        "decisions": 12,
+        "eligible": 6,
+        "purchased": 6,
+        "replanned": 0
+      },
+      "111": {
+        "arrived": 6,
+        "assigned": 8,
+        "binding_attempted": 6,
+        "decisions": 12,
+        "eligible": 6,
+        "purchased": 6,
+        "replanned": 0
+      }
+    },
+    "effects": {
+      "001": {
+        "arrived": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null
+        ],
+        "purchased": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null
+        ],
+        "replan_cost": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          null,
+          null
+        ]
+      },
+      "010": {
+        "arrived": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null
+        ],
+        "purchased": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null
+        ],
+        "replan_cost": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null
+        ]
+      },
+      "011": {
+        "arrived": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null
+        ],
+        "purchased": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null
+        ],
+        "replan_cost": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null
+        ]
+      },
+      "100": {
+        "arrived": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null
+        ],
+        "purchased": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          null,
+          null
+        ],
+        "replan_cost": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null
+        ]
+      },
+      "101": {
+        "arrived": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          null,
+          null
+        ],
+        "purchased": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null
+        ],
+        "replan_cost": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null
+        ]
+      },
+      "110": {
+        "arrived": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          null,
+          null
+        ],
+        "purchased": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null
+        ],
+        "replan_cost": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null
+        ]
+      },
+      "111": {
+        "arrived": [
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          null,
+          null
+        ],
+        "purchased": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null
+        ],
+        "replan_cost": [
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          null,
+          null
+        ]
+      }
+    },
+    "factors": [
+      "offer",
+      "binding",
+      "replan"
+    ],
+    "failures": [],
+    "forecast_met": true,
+    "opening_sha256": "ca76308d81b83efd413ded7e3e1e8f1584967c323761f57bab03d568c5b3250c",
+    "prefixes": [
+      {
+        "branch": "blocked",
+        "eligible": true,
+        "observations": {
+          "000": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": false
+          },
+          "001": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": true
+          },
+          "010": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": false
+          },
+          "011": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": true
+          },
+          "100": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": true,
+            "decisions": 1,
+            "purchased": true,
+            "replan_available": true,
+            "replanned": false
+          },
+          "101": {
+            "arrived": true,
+            "binding_attempted": false,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": true,
+            "replanned": true
+          },
+          "110": {
+            "arrived": true,
+            "binding_attempted": true,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": false,
+            "replanned": false
+          },
+          "111": {
+            "arrived": true,
+            "binding_attempted": true,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": false,
+            "replanned": false
+          }
+        },
+        "origin": "202ad57b3d3038d24399c8f4131e9fecd55d39280011380924b95bdb52fab069",
+        "reason": null,
+        "seat": 0,
+        "seed": 100123
+      },
+      {
+        "branch": "open",
+        "eligible": true,
+        "observations": {
+          "000": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": false
+          },
+          "001": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": true
+          },
+          "010": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": false
+          },
+          "011": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": true
+          },
+          "100": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": true,
+            "decisions": 1,
+            "purchased": true,
+            "replan_available": true,
+            "replanned": false
+          },
+          "101": {
+            "arrived": true,
+            "binding_attempted": false,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": true,
+            "replanned": true
+          },
+          "110": {
+            "arrived": true,
+            "binding_attempted": true,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": false,
+            "replanned": false
+          },
+          "111": {
+            "arrived": true,
+            "binding_attempted": true,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": false,
+            "replanned": false
+          }
+        },
+        "origin": "8a834957d5b3401de6d7ea945db1cc3ce29d2fcaf7cb7f7b3244cd7ea23b71b2",
+        "reason": null,
+        "seat": 0,
+        "seed": 100123
+      },
+      {
+        "branch": "blocked",
+        "eligible": true,
+        "observations": {
+          "000": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": false
+          },
+          "001": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": true
+          },
+          "010": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": false
+          },
+          "011": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": true
+          },
+          "100": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": true,
+            "decisions": 1,
+            "purchased": true,
+            "replan_available": true,
+            "replanned": false
+          },
+          "101": {
+            "arrived": true,
+            "binding_attempted": false,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": true,
+            "replanned": true
+          },
+          "110": {
+            "arrived": true,
+            "binding_attempted": true,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": false,
+            "replanned": false
+          },
+          "111": {
+            "arrived": true,
+            "binding_attempted": true,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": false,
+            "replanned": false
+          }
+        },
+        "origin": "786fabf9db6654d8a34a0f3362f1246e6ee29ccd816a2dfc946aa954d990c9f3",
+        "reason": null,
+        "seat": 1,
+        "seed": 100123
+      },
+      {
+        "branch": "open",
+        "eligible": true,
+        "observations": {
+          "000": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": false
+          },
+          "001": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": true
+          },
+          "010": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": false
+          },
+          "011": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": true
+          },
+          "100": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": true,
+            "decisions": 1,
+            "purchased": true,
+            "replan_available": true,
+            "replanned": false
+          },
+          "101": {
+            "arrived": true,
+            "binding_attempted": false,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": true,
+            "replanned": true
+          },
+          "110": {
+            "arrived": true,
+            "binding_attempted": true,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": false,
+            "replanned": false
+          },
+          "111": {
+            "arrived": true,
+            "binding_attempted": true,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": false,
+            "replanned": false
+          }
+        },
+        "origin": "dbde71dbcc1c4d2b9bad24badd417b01866bce10b2c73cc93aee424d9ffb4dab",
+        "reason": null,
+        "seat": 1,
+        "seed": 100123
+      },
+      {
+        "branch": "blocked",
+        "eligible": true,
+        "observations": {
+          "000": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": false
+          },
+          "001": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": true
+          },
+          "010": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": false
+          },
+          "011": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": true
+          },
+          "100": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": true,
+            "decisions": 1,
+            "purchased": true,
+            "replan_available": true,
+            "replanned": false
+          },
+          "101": {
+            "arrived": true,
+            "binding_attempted": false,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": true,
+            "replanned": true
+          },
+          "110": {
+            "arrived": true,
+            "binding_attempted": true,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": false,
+            "replanned": false
+          },
+          "111": {
+            "arrived": true,
+            "binding_attempted": true,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": false,
+            "replanned": false
+          }
+        },
+        "origin": "ae93e303142e0ad7c2db69e5533e8163549e8be04d620135567b2533c33992b4",
+        "reason": null,
+        "seat": 0,
+        "seed": 100139
+      },
+      {
+        "branch": "open",
+        "eligible": true,
+        "observations": {
+          "000": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": false
+          },
+          "001": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": true
+          },
+          "010": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": false
+          },
+          "011": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": false,
+            "decisions": 0,
+            "purchased": false,
+            "replan_available": true,
+            "replanned": true
+          },
+          "100": {
+            "arrived": false,
+            "binding_attempted": false,
+            "binding_available": true,
+            "decisions": 1,
+            "purchased": true,
+            "replan_available": true,
+            "replanned": false
+          },
+          "101": {
+            "arrived": true,
+            "binding_attempted": false,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": true,
+            "replanned": true
+          },
+          "110": {
+            "arrived": true,
+            "binding_attempted": true,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": false,
+            "replanned": false
+          },
+          "111": {
+            "arrived": true,
+            "binding_attempted": true,
+            "binding_available": true,
+            "decisions": 2,
+            "purchased": true,
+            "replan_available": false,
+            "replanned": false
+          }
+        },
+        "origin": "5552282d69fe437b920798356718ff46fac6c3c71edefdb2ba8d0378ad931d06",
+        "reason": null,
+        "seat": 0,
+        "seed": 100139
+      },
+      {
+        "branch": "blocked",
+        "eligible": false,
+        "observations": {
+          "000": {
+            "arrived": null,
+            "binding_attempted": null,
+            "binding_available": null,
+            "decisions": null,
+            "purchased": null,
+            "replan_available": null,
+            "replanned": null
+          },
+          "001": {
+            "arrived": null,
+            "binding_attempted": null,
+            "binding_available": null,
+            "decisions": null,
+            "purchased": null,
+            "replan_available": null,
+            "replanned": null
+          },
+          "010": {
+            "arrived": null,
+            "binding_attempted": null,
+            "binding_available": null,
+            "decisions": null,
+            "purchased": null,
+            "replan_available": null,
+            "replanned": null
+          },
+          "011": {
+            "arrived": null,
+            "binding_attempted": null,
+            "binding_available": null,
+            "decisions": null,
+            "purchased": null,
+            "replan_available": null,
+            "replanned": null
+          },
+          "100": {
+            "arrived": null,
+            "binding_attempted": null,
+            "binding_available": null,
+            "decisions": null,
+            "purchased": null,
+            "replan_available": null,
+            "replanned": null
+          },
+          "101": {
+            "arrived": null,
+            "binding_attempted": null,
+            "binding_available": null,
+            "decisions": null,
+            "purchased": null,
+            "replan_available": null,
+            "replanned": null
+          },
+          "110": {
+            "arrived": null,
+            "binding_attempted": null,
+            "binding_available": null,
+            "decisions": null,
+            "purchased": null,
+            "replan_available": null,
+            "replanned": null
+          },
+          "111": {
+            "arrived": null,
+            "binding_attempted": null,
+            "binding_available": null,
+            "decisions": null,
+            "purchased": null,
+            "replan_available": null,
+            "replanned": null
+          }
+        },
+        "origin": "2e070e7f9003aff167480a2e8eca529bada361ec512ee9ad9c2ddd285c841424",
+        "reason": "terrain",
+        "seat": 1,
+        "seed": 100139
+      },
+      {
+        "branch": "open",
+        "eligible": false,
+        "observations": {
+          "000": {
+            "arrived": null,
+            "binding_attempted": null,
+            "binding_available": null,
+            "decisions": null,
+            "purchased": null,
+            "replan_available": null,
+            "replanned": null
+          },
+          "001": {
+            "arrived": null,
+            "binding_attempted": null,
+            "binding_available": null,
+            "decisions": null,
+            "purchased": null,
+            "replan_available": null,
+            "replanned": null
+          },
+          "010": {
+            "arrived": null,
+            "binding_attempted": null,
+            "binding_available": null,
+            "decisions": null,
+            "purchased": null,
+            "replan_available": null,
+            "replanned": null
+          },
+          "011": {
+            "arrived": null,
+            "binding_attempted": null,
+            "binding_available": null,
+            "decisions": null,
+            "purchased": null,
+            "replan_available": null,
+            "replanned": null
+          },
+          "100": {
+            "arrived": null,
+            "binding_attempted": null,
+            "binding_available": null,
+            "decisions": null,
+            "purchased": null,
+            "replan_available": null,
+            "replanned": null
+          },
+          "101": {
+            "arrived": null,
+            "binding_attempted": null,
+            "binding_available": null,
+            "decisions": null,
+            "purchased": null,
+            "replan_available": null,
+            "replanned": null
+          },
+          "110": {
+            "arrived": null,
+            "binding_attempted": null,
+            "binding_available": null,
+            "decisions": null,
+            "purchased": null,
+            "replan_available": null,
+            "replanned": null
+          },
+          "111": {
+            "arrived": null,
+            "binding_attempted": null,
+            "binding_available": null,
+            "decisions": null,
+            "purchased": null,
+            "replan_available": null,
+            "replanned": null
+          }
+        },
+        "origin": "e5108e43e0aa485a31c5ceb7d2027390380867de447dc7ce6222f20a6a61733f",
+        "reason": "terrain",
+        "seat": 1,
+        "seed": 100139
+      }
+    ],
+    "promotion": "HOLD",
+    "scope": "engineering",
+    "totals": {
+      "arrived": 18,
+      "assigned": 64,
+      "binding_attempted": 12,
+      "decisions": 42,
+      "eligible": 48,
+      "purchased": 24,
+      "replanned": 18
+    },
+    "witnesses": [
+      {
+        "after": "d30e60ac94f5d9b6",
+        "before": "1fa8c2700f28f21f",
+        "branch": "blocked",
+        "deploy_index": 10,
+        "inputs": [
+          "6c0cd22cb37d6806cc9f7afea8cfa96610fb9a44c8e99ee65d9d7708bd33f233",
+          "ceee37e8a5cb3f54e777fff9044ea066ce1f3a120d111da23a3b03bd6e46bc94"
+        ],
+        "live": 11,
+        "paid": "23d0f5d3a0a99b75",
+        "projected": 1048576,
+        "quote": 80.0,
+        "seat": 0,
+        "seed": 100123,
+        "stock": 18,
+        "target": [
+          16,
+          6
+        ]
+      },
+      {
+        "after": "2f331164d20bc8f1",
+        "before": "b3b0e8b3e56ee4c8",
+        "branch": "open",
+        "deploy_index": 11,
+        "inputs": [
+          "b92c595f839b74a2f5f79bc888671860de95d3ab53b7fc87a9326dfa3e87f8cb",
+          "cc6c1f071095306a5853bc8cb2fba7fbf04bd4b932f9f15134704e3cb97d343b"
+        ],
+        "live": 11,
+        "paid": "16d6ddfd40e5999c",
+        "projected": 1048576,
+        "quote": 80.0,
+        "seat": 0,
+        "seed": 100123,
+        "stock": 19,
+        "target": [
+          16,
+          6
+        ]
+      },
+      {
+        "after": "983582089f1a4108",
+        "before": "2dc5cae60d8dc29a",
+        "branch": "blocked",
+        "deploy_index": 5,
+        "inputs": [
+          "5183140fac8b7f1f34e90afb87f8b1392de63d654225bd3db1fd48a4525032ec",
+          "7e8a6df2f3ab41c1b0f4a887e63b536a75ba78599c89b61c53968f2e84db63f7"
+        ],
+        "live": 10,
+        "paid": "dbb5099960197371",
+        "projected": 1048576,
+        "quote": 80.0,
+        "seat": 1,
+        "seed": 100123,
+        "stock": 19,
+        "target": [
+          4,
+          9
+        ]
+      },
+      {
+        "after": "bc06897737f66989",
+        "before": "720b31bebce35237",
+        "branch": "open",
+        "deploy_index": 8,
+        "inputs": [
+          "6d2bccbcc5f406ea5cc33114a4aed64f4ecd614c7b45a51e86e59d3b356c22b5",
+          "e1e94b6cb6434338de327825734bf2f2efe18a12fa4c009c149c96740ef88c03"
+        ],
+        "live": 10,
+        "paid": "372aa4d30f6e57aa",
+        "projected": 1048576,
+        "quote": 80.0,
+        "seat": 1,
+        "seed": 100123,
+        "stock": 22,
+        "target": [
+          4,
+          9
+        ]
+      },
+      {
+        "after": "66d0c3d7738d6cae",
+        "before": "5be8efb8a6d2f701",
+        "branch": "blocked",
+        "deploy_index": 2,
+        "inputs": [
+          "78715d3ac5e6ceedd5afb20971232d6fe0a166e532c936be719753ac9dbb1633",
+          "f84c26c19867ffa451c9cad8af5ec599737a7f821be3ee6c44128f76b6784e03"
+        ],
+        "live": 12,
+        "paid": "ecfbcf29c92e03b4",
+        "projected": 1048576,
+        "quote": 80.0,
+        "seat": 0,
+        "seed": 100139,
+        "stock": 12,
+        "target": [
+          3,
+          9
+        ]
+      },
+      {
+        "after": "0247711204944fda",
+        "before": "97976fc0d4fb1787",
+        "branch": "open",
+        "deploy_index": 8,
+        "inputs": [
+          "15c9d990d36c8f337276e55e2137efa2e0d3885e53415529ccf94e5d0de2a2ae",
+          "9ad5e4b0ffbd78042bfd79b4232b028e1f68b593386c168e538011817584b67d"
+        ],
+        "live": 12,
+        "paid": "d763da06b235938e",
+        "projected": 1048576,
+        "quote": 80.0,
+        "seat": 0,
+        "seed": 100139,
+        "stock": 18,
+        "target": [
+          3,
+          9
+        ]
+      }
+    ]
+  },
+  "evidence_checks": {
+    "rejected": {
+      "double retry": 6,
+      "invented setup": 2,
+      "omitted last setting": 6,
+      "order without offer": 6,
+      "retry using projected actor": 6,
+      "submitted end": 6,
+      "swapped menu index": 6,
+      "unearned literal arrival": 6,
+      "wrong clearance index": 6,
+      "wrong destination throughout": 6,
+      "wrong price throughout": 6
+    },
+    "retained": {
+      "charged failed retry": 6
+    }
+  },
+  "historical": {
+    "acceptance": "HOLD",
+    "confirmation": "HOLD",
+    "historical_controls_sha256": "e5fd489a7786e5d7a6b5061a247cb06567a3488c9a6a6cd9b14ffe09680a0747",
+    "historical_fog_pairs": 100,
+    "limits": [
+      "The public Task 24 comparison has per-key melee counts only for fog. Full mode uses Task 27 alone.",
+      "Historical unit_missing combines absent and rival-owned IDs after turn, K and refusal checks. Only misses have individual rows. Covered requests use per-case totals.",
+      "Full records are required to check precedence, terminal hashes and producer links. Private AI attempts remain unknown. Projected IDs and later misses cannot establish births or causes of losses.",
+      "Only native, unrestricted and legacy win keys are compared with Task 29. Upstream clearance requires independent review. No screen, learning or confirmation is authorized."
+    ],
+    "modes": {
+      "fog": {
+        "cases": 100,
+        "melee": {
+          "absent": 677,
+          "absent_cases": 46,
+          "absent_maps": 36,
+          "absent_origins": {
+            "faith": 618,
+            "gold": 55,
+            "move": 4
+          },
+          "absent_purchases": 673,
+          "covered": 731,
+          "missed": 687,
+          "no_moves": 4,
+          "other": 6,
+          "purchase_linked_misses": 674,
+          "requested": 1418,
+          "unit_missing": 677
+        }
+      },
+      "full": {
+        "cases": 100,
+        "melee": {
+          "absent": 268,
+          "absent_cases": 37,
+          "absent_maps": 28,
+          "absent_origins": {
+            "faith": 242,
+            "gold": 26
+          },
+          "absent_purchases": 268,
+          "covered": 414,
+          "missed": 284,
+          "no_moves": 4,
+          "other": 12,
+          "purchase_linked_misses": 268,
+          "requested": 698,
+          "unit_missing": 268
+        }
+      }
+    },
+    "pairs": 200,
+    "promotion": "HOLD",
+    "retention": {
+      "fully_covered": 5,
+      "lost": 14,
+      "lost_melee_misses": 41,
+      "lost_purchase_misses": 40,
+      "maps": 50,
+      "menu_military": 1,
+      "native_military": 14,
+      "no_requests": 3,
+      "pairs": 100,
+      "replacement": 1,
+      "replacement_keys": [
+        [
+          10020,
+          1
+        ]
+      ],
+      "retained": 0,
+      "with_misses": 6,
+      "zero_misses": 8
+    },
+    "run_sha256": "078e38dd0d4b7e6f75cf9895aefc80d150e035016bff340d072428ddcb152092",
+    "schema": "task29.diagnosis-controls/1",
+    "scope": "historical C development",
+    "upstream_clearance": "unverified"
+  },
+  "offline_python": 3309,
+  "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "promotion": "HOLD",
+  "protocol_sha256": "acd4670ff81665547da820d878107be2ec283675326019dcd08b8a79ea9cf232",
+  "reader": {
+    "new_rejections": 6,
+    "offline_python": 3316,
+    "revision": "8a46684591b05c931920c15663a465c4eb56c503",
+    "source_patch_sha256": "7d5371b1a78423f6ae3a35c235bbd5510510f57485545b978907c4b79d535209"
+  },
+  "receipts_sha256": "9e723d9cb481b1f68350b1730a20e9278a07e59ea29df9716ba99ff429043c71",
+  "scope": "engineering",
+  "signed": {
+    "by_seed": {
+      "100123": 159,
+      "100139": 29
+    },
+    "checks_sha256": "d55c318c1a6102c832677a72a20563340a3f195726ad175a7c4ce610b09763bb",
+    "ledger_sha256": "fd40681a1c6ac1f40ba20361be9d6da8c1c258acda4641442a748efe41e670e8",
+    "python": 2736,
+    "revision": "6873b731ae975d05c1f1829a7b7172d0530270d5",
+    "rust": 67,
+    "seconds": 1669.6358490419807,
+    "starts": 188,
+    "targets": 45,
+    "tests": 2803
+  },
+  "source_patch_sha256": "8207a2511392e948722d1b572c1ab24aa82645a3912536c5718d872c24984e0b"
+}

@@ -1,0 +1,9 @@
+seed,seat,branch,turn,variant,arm,plans,indexed,automatic,synthetic,bindings,cancelled,refused,prevented,commits,rollbacks,birth,debit,origin,endpoint,remaining_moves,stops
+100123,1,blocked,56,V0,stop,1,4,0,1,0,8,0,0,0,1,27,160.0,"[4,10]","[4,10]",2.0,"[[2,""buy"",""sighting""]]"
+100123,1,blocked,56,V0,recheck,1,4,0,1,0,8,0,0,0,1,27,160.0,"[4,10]","[4,10]",2.0,"[[2,""buy"",""sighting""]]"
+100123,1,blocked,56,V1,stop,2,6,0,1,0,14,1,0,0,2,27,160.0,"[4,10]","[4,10]",2.0,"[[2,""buy"",""sighting""],[1,""propose_deal"",""refused""]]"
+100123,1,blocked,56,V1,recheck,2,8,0,1,0,12,1,0,0,2,27,160.0,"[4,10]","[3,10]",0.0,"[[2,""buy"",""sighting""],[3,""move_to"",""step_changed""]]"
+100123,1,open,51,V0,stop,1,6,0,1,1,7,1,0,0,1,26,160.0,"[4,10]","[4,10]",2.0,"[[4,""propose_deal"",""refused""]]"
+100123,1,open,51,V0,recheck,1,8,0,1,1,5,1,0,0,1,26,160.0,"[4,10]","[3,10]",0.0,"[[6,""move_to"",""arrival""]]"
+100123,1,open,51,V1,stop,2,6,0,1,1,14,1,1,0,2,26,160.0,"[4,10]","[4,10]",2.0,"[[4,""propose_deal"",""refused""],[0,""propose_deal"",""prevented""]]"
+100123,1,open,51,V1,recheck,2,8,0,1,1,10,1,1,0,2,26,160.0,"[4,10]","[3,10]",0.0,"[[6,""move_to"",""arrival""],[0,""propose_deal"",""prevented""]]"

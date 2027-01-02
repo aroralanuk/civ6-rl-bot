@@ -60,6 +60,17 @@ fn engineering_schedule_is_pure_and_requires_both_permissions() {
             let keys: Vec<CaseKey> = spec.keys(&input.split, seed).unwrap();
             assert_eq!(keys.len(), 2);
             assert_eq!([keys[0].seat, keys[1].seat], [0, 1]);
+            for mut k in keys {
+                assert_eq!(
+                    executor::founding_case(&k, &spec.design),
+                    spec.design.variant == "M-V-0-checkpoint"
+                );
+                k.max_turns = 250;
+                assert!(!executor::founding_case(&k, &spec.design));
+                k.max_turns = 3;
+                k.study = Study::Screen1;
+                assert!(!executor::founding_case(&k, &spec.design));
+            }
         }
     }
 }

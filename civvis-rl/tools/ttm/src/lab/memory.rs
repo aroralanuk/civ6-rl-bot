@@ -10,6 +10,8 @@ use serde::Serialize;
 
 use super::observed::View;
 
+mod difference;
+
 #[derive(Clone, Debug, Serialize)]
 pub struct Movement {
     pub turn: u32,

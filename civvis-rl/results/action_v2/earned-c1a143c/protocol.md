@@ -1,0 +1,19 @@
+# Does an earned treasury lead to a purchase?
+
+Freeze before running on parent `c1a143c42b0bde8e689b7a45a9fcb4fc9a5c48e6`, CIVVIS `0e087d42`. Task 29 engineering only. Preserve the [choice](../choice-deb5545/protocol.md) and [deployment](../deployment-268b9ce/protocol.md) receipts byte for byte. Neither the 96 hypothetical projections nor supplied Warriors are inputs to this experiment.
+
+## Search and intervention
+
+Use the original signed regression with its 188 scheduled starts. Fork the six existing pairs at the original cleared-centre decision with 80 gold before the scripted purchase. Keep all eight assignments in map, seat and blocked/open order, including the two terrain exclusions. No new resets. Keep the same Basic opponents, normal upkeep and automation. Choose only the exposed EndTurn at index zero on both passive continuations. Stop at a missing EndTurn, a terminal, unequal histories, the first observed unit purchase request, or 80 further EndTurns. Record every pending observation, including negative searches. Never edit balances, opponents, positions or research.
+
+Stock keeps M. The other profile retains the original single Warrior rule through turn 17, the last historical decision turn. From turn 18 append all currently legal public purchases (unit, building, district, plot) in public enumeration order, skipping duplicates and refused actions, respecting mandatory offers, order and candidate caps. This changes a family of offers. No teacher output selects the extra candidates.
+
+From turn 18 inspect a fresh fog-honest V proposal at each paired decision. Keep **the first frame with any purchase** and **the first with a unit purchase**, once if shared. Include conditional requests and unused tails. Do not select on reachability, menu rank, acceptance or later outcomes. At each selected boundary run the actual fresh V teacher with zero and one extra plans on independent forks of both pending decisions through its current turn. Keep the passive trajectory separate. Compare the original proposals, full shared prefix, first ledger break, indexed and automatic orders, immediate debits, purchases and actual newborn movement, including expanded steps. Charge extra calls separately. Preserve absence, refusal, earlier cancellation and lack of deployment. A movement of an old unit earns no birth credit.
+
+Expect at least one plot request and one Settler request, in that temporal order on at least one history. Expect at least one verified purchase selected by V with the added offers and none on Stock. Check purchase and newborn motion separately. An unsolicited purchase requires an actual indexed paid order. Score exact plot ownership or a unique owned birth with the correct price. An earlier proposal, successful projection or supplied birth alone cannot qualify. Negative results remain valid data. This passive strategy changes time, visibility, opponents and the economy together. These six histories on two maps cannot measure a gold threshold, natural frequency, learner performance or wins.
+
+## Existing player mismatch
+
+Reconstruct the original 54 V continuations in a separate audit from their own public initial boards. At each indexed order compare the acting player's projected and immediate observed fields before and after the order with the executor's four fog exclusions. Keep absent agenda entries separate from zero. Predict that the first mismatch on each of the 18 indexed ends occurs at the wrap and includes the Trajan agenda toward seat 0. Check earlier moves for differences too. Exclude automatic EndTurns from projected closes. Preserve the existing conservative rollback regardless of the diagnostic. This shadow reconstruction does not expose private planner memory.
+
+Screen1, confirmation, fitting and promotion remain on HOLD.

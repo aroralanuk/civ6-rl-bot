@@ -1,0 +1,850 @@
+{
+  "base": "a37e68dab948a6e55be1e3b5c9bec2a89b1b6309",
+  "confirmation": "HOLD",
+  "controls": {
+    "archive": "5e482ddc4b66f2a1a42eac22c8ea270e9fc5050d524335d713260b202518301a",
+    "clocks": 393,
+    "events": 479,
+    "historical_controls": 6,
+    "menu_pairs": 12,
+    "opening_records": 8,
+    "purchase_labels": 6,
+    "replay_pairs": 10,
+    "replay_selections": 30
+  },
+  "excerpts": {
+    "bounds": "bbc0531efca07832cd53343016b28d7ea4b97e1dd3a60bf34ecf3fd2eab0d799",
+    "cases": "faa25b15765ab836a58817fc85a4f2badbb3145b96fc05a18cbef73e952b7d66",
+    "fixtures": "68b3bd86510691091a4471d5109337897831352f26f856f93f5b9dd4706fa9e4",
+    "receipts": "7b29fa60f3747ba6de571721497bcf6a4567a761cf71b51940a016e00b064e82"
+  },
+  "founding": {
+    "founding_forecast": true,
+    "promotion": "HOLD",
+    "rows": [
+      {
+        "ai_batches": 1,
+        "center": [
+          15,
+          6
+        ],
+        "city": 5,
+        "cleared": 5.0,
+        "cleared_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                16,
+                6
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "closing": "exact",
+        "correction": 0.0,
+        "decisions": 5,
+        "first_automatic_difference": null,
+        "first_difference": null,
+        "forecast": false,
+        "isolated": [],
+        "matched": true,
+        "model": 5.0,
+        "native": 5.0,
+        "native_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                16,
+                6
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "observed": 5.0,
+        "offers": 75,
+        "prediction": true,
+        "projected": 5.0,
+        "public_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                16,
+                6
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "remaining": 0.0,
+        "resources": [
+          {
+            "alone": 5.0,
+            "alone_correction": 0.0,
+            "bare": 1.0,
+            "name": "antiquity_site",
+            "pos": [
+              14,
+              7
+            ],
+            "production": 1.0,
+            "without": 5.0,
+            "without_correction": 0.0
+          }
+        ],
+        "same_panels": true,
+        "seat": 0,
+        "seed": 100123,
+        "turn": 2
+      },
+      {
+        "ai_batches": 3,
+        "center": [
+          4,
+          9
+        ],
+        "city": 6,
+        "cleared": 6.0,
+        "cleared_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 2.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                4,
+                8
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "closing": "closing_player_changed",
+        "correction": 0.0,
+        "decisions": 7,
+        "first_automatic_difference": null,
+        "first_difference": null,
+        "forecast": false,
+        "isolated": [],
+        "matched": true,
+        "model": 6.0,
+        "native": 6.0,
+        "native_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 2.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                4,
+                8
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 1.0
+              }
+            ]
+          ]
+        },
+        "observed": 6.0,
+        "offers": 101,
+        "prediction": true,
+        "projected": 6.0,
+        "public_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 2.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                4,
+                8
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "remaining": 0.0,
+        "resources": [
+          {
+            "alone": 6.0,
+            "alone_correction": 0.0,
+            "bare": 2.0,
+            "name": "aluminum",
+            "pos": [
+              4,
+              8
+            ],
+            "production": 2.0,
+            "without": 6.0,
+            "without_correction": 0.0
+          }
+        ],
+        "same_panels": true,
+        "seat": 1,
+        "seed": 100123,
+        "turn": 3
+      },
+      {
+        "ai_batches": 1,
+        "center": [
+          3,
+          8
+        ],
+        "city": 5,
+        "cleared": 5.0,
+        "cleared_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                2,
+                9
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "closing": "city_changed",
+        "correction": 1.0,
+        "decisions": 5,
+        "first_automatic_difference": null,
+        "first_difference": null,
+        "forecast": true,
+        "isolated": [
+          [
+            3,
+            9
+          ]
+        ],
+        "matched": true,
+        "model": 5.0,
+        "native": 6.0,
+        "native_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                3,
+                9
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 3.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "observed": 6.0,
+        "offers": 75,
+        "prediction": true,
+        "projected": 5.0,
+        "public_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                2,
+                9
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "remaining": 0.0,
+        "resources": [
+          {
+            "alone": 6.0,
+            "alone_correction": 1.0,
+            "bare": 1.0,
+            "name": "coal",
+            "pos": [
+              3,
+              9
+            ],
+            "production": 3.0,
+            "without": 5.0,
+            "without_correction": 0.0
+          }
+        ],
+        "same_panels": true,
+        "seat": 0,
+        "seed": 100139,
+        "turn": 2
+      },
+      {
+        "ai_batches": 1,
+        "center": [
+          19,
+          8
+        ],
+        "city": 5,
+        "cleared": 5.0,
+        "cleared_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                20,
+                7
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "closing": "city_changed",
+        "correction": 1.0,
+        "decisions": 3,
+        "first_automatic_difference": null,
+        "first_difference": null,
+        "forecast": true,
+        "isolated": [
+          [
+            19,
+            7
+          ]
+        ],
+        "matched": true,
+        "model": 5.0,
+        "native": 6.0,
+        "native_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                19,
+                7
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 3.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "observed": 6.0,
+        "offers": 40,
+        "prediction": true,
+        "projected": 5.0,
+        "public_ledger": {
+          "center": {
+            "culture": 0.0,
+            "faith": 0.0,
+            "food": 2.0,
+            "gold": 0.0,
+            "production": 1.0,
+            "science": 0.0
+          },
+          "districts": [],
+          "specialists": [],
+          "tile_adjustments": [],
+          "tiles": [
+            [
+              [
+                20,
+                7
+              ],
+              {
+                "culture": 0.0,
+                "faith": 0.0,
+                "food": 2.0,
+                "gold": 0.0,
+                "production": 2.0,
+                "science": 0.0
+              }
+            ]
+          ]
+        },
+        "remaining": 0.0,
+        "resources": [
+          {
+            "alone": 6.0,
+            "alone_correction": 1.0,
+            "bare": 1.0,
+            "name": "coal",
+            "pos": [
+              19,
+              7
+            ],
+            "production": 3.0,
+            "without": 5.0,
+            "without_correction": 0.0
+          }
+        ],
+        "same_panels": true,
+        "seat": 1,
+        "seed": 100139,
+        "turn": 1
+      }
+    ],
+    "scope": "engineering",
+    "wrap": {
+      "extra_sites": [
+        [
+          13,
+          4
+        ]
+      ],
+      "forecast": true,
+      "residual": [
+        "game",
+        "visible"
+      ],
+      "states": {
+        "actual": {
+          "cap": 3,
+          "seat": 0,
+          "sites": [
+            [
+              13,
+              4
+            ]
+          ],
+          "stamp": {
+            "game": "fnv1a64:cf4f1d275be6b163",
+            "log": "fnv1a64:01bf9e3c2d9fd75a",
+            "visible": "36aeede5236ab903b405cd0fd7b9e684768d0720a5391eab512906f3b47dddc1"
+          },
+          "strikes": 1,
+          "turn": 2
+        },
+        "before": {
+          "cap": 3,
+          "seat": 1,
+          "sites": [],
+          "stamp": {
+            "game": "fnv1a64:162d988732cf75c7",
+            "log": "fnv1a64:9ac341d3f6f5c556",
+            "visible": "06fd666cb71ee630dba820cf1841ad084d136a0ec87ef7cae2eff85a72634beb"
+          },
+          "strikes": 0,
+          "turn": 1
+        },
+        "long_after": {
+          "cap": 250,
+          "seat": 0,
+          "sites": [],
+          "stamp": {
+            "game": "fnv1a64:bf6fcfbf1fb20760",
+            "log": "fnv1a64:01bf9e3c2d9fd75a",
+            "visible": "28443059abbafeed6888f18f513e97d5b890881553c28cd5973040b35f10af2a"
+          },
+          "strikes": 0,
+          "turn": 2
+        },
+        "long_before": {
+          "cap": 250,
+          "seat": 1,
+          "sites": [],
+          "stamp": {
+            "game": "fnv1a64:8765db12ca481059",
+            "log": "fnv1a64:9ac341d3f6f5c556",
+            "visible": "7acc0a5663af5410f7a0a28d2f96064db183fc70f17d813e402eea574935368c"
+          },
+          "strikes": 0,
+          "turn": 1
+        },
+        "meteor": {
+          "cap": 3,
+          "seat": 0,
+          "sites": [
+            [
+              13,
+              4
+            ]
+          ],
+          "stamp": {
+            "game": "fnv1a64:df634e537e5bbca5",
+            "log": "fnv1a64:01bf9e3c2d9fd75a",
+            "visible": "41f5d02eea0c9366cf5ff2b8bc025488fdf93cb5ceb52c915a29c797804dd779"
+          },
+          "strikes": 1,
+          "turn": 2
+        },
+        "normalized": {
+          "cap": 3,
+          "seat": 0,
+          "sites": [],
+          "stamp": {
+            "game": "fnv1a64:cd918a30f22641b6",
+            "log": "fnv1a64:01bf9e3c2d9fd75a",
+            "visible": "8e39d5d5a0c37d39d9f5884e7ec5cc76c5776c4e39ca67d6690004ed57ef944f"
+          },
+          "strikes": 0,
+          "turn": 2
+        },
+        "replay": {
+          "cap": 3,
+          "seat": 0,
+          "sites": [
+            [
+              13,
+              4
+            ]
+          ],
+          "stamp": {
+            "game": "fnv1a64:cf4f1d275be6b163",
+            "log": "fnv1a64:01bf9e3c2d9fd75a",
+            "visible": "36aeede5236ab903b405cd0fd7b9e684768d0720a5391eab512906f3b47dddc1"
+          },
+          "strikes": 1,
+          "turn": 2
+        }
+      },
+      "sufficient": false
+    }
+  },
+  "independent": [
+    {
+      "cleared": 5.0,
+      "closing": "exact",
+      "correction": 0.0,
+      "isolated": [],
+      "matched": true,
+      "model": 5.0,
+      "native": 5.0,
+      "projected": 5.0,
+      "remaining": 0.0,
+      "same_panels": true,
+      "seat": 0,
+      "seed": 100123
+    },
+    {
+      "cleared": 6.0,
+      "closing": "closing_player_changed",
+      "correction": 0.0,
+      "isolated": [],
+      "matched": true,
+      "model": 6.0,
+      "native": 6.0,
+      "projected": 6.0,
+      "remaining": 0.0,
+      "same_panels": true,
+      "seat": 1,
+      "seed": 100123
+    },
+    {
+      "cleared": 5.0,
+      "closing": "city_changed",
+      "correction": 1.0,
+      "isolated": [
+        [
+          3,
+          9
+        ]
+      ],
+      "matched": true,
+      "model": 5.0,
+      "native": 6.0,
+      "projected": 5.0,
+      "remaining": 0.0,
+      "same_panels": true,
+      "seat": 0,
+      "seed": 100139
+    },
+    {
+      "cleared": 5.0,
+      "closing": "city_changed",
+      "correction": 1.0,
+      "isolated": [
+        [
+          19,
+          7
+        ]
+      ],
+      "matched": true,
+      "model": 5.0,
+      "native": 6.0,
+      "projected": 5.0,
+      "remaining": 0.0,
+      "same_panels": true,
+      "seat": 1,
+      "seed": 100139
+    }
+  ],
+  "offline_python": 4154,
+  "parity": {
+    "changes": [],
+    "counts": {
+      "automatic": 49,
+      "cases": 36,
+      "choice_plans": 140,
+      "choices": 337,
+      "commits": 14,
+      "events": 890,
+      "fallback": 14,
+      "legacy_cases": 4,
+      "legacy_choices": 37,
+      "native_transitions": 252,
+      "plans": 146,
+      "recoveries": 32,
+      "replans": 38,
+      "reports": 108,
+      "rollbacks": 132,
+      "turns": 108
+    },
+    "current_sha256": "18c462cd45604e9977ddcf9a895b725ae928e69d5ec0824552b4ddc65fadb1b9",
+    "direct": {
+      "joined": 36,
+      "mismatches": [],
+      "paths": 4
+    },
+    "matching_cases": {
+      "automatic": 36,
+      "choice_plans": 36,
+      "choices": 36,
+      "counters": 36,
+      "executor_events": 36,
+      "fallback": 36,
+      "legacy": 4,
+      "native": 36,
+      "normalized": 36,
+      "recoveries": 36,
+      "reports": 36,
+      "rollbacks": 36,
+      "turn_plans": 36
+    },
+    "parity": true,
+    "previous_sha256": "18c462cd45604e9977ddcf9a895b725ae928e69d5ec0824552b4ddc65fadb1b9",
+    "promotion": "HOLD",
+    "scope": "engineering"
+  },
+  "physical": {
+    "direct_moves": 94,
+    "expanded_moves": 26,
+    "indexed": 300,
+    "refused": 0
+  },
+  "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "promotion": "HOLD",
+  "protocol_sha256": "a8028934bd8b348108ed5fedef31809383cf1d59edb2450bb22b96fbe1f85fa0",
+  "recoveries": {
+    "matched_recoveries": 14,
+    "missing_matched_memory": {
+      "extra": 13,
+      "recovered": 11
+    },
+    "recovered_relations": {
+      "different_from_both": 8,
+      "same_legacy_different_zero": 6,
+      "unmatched_prefix": 7
+    },
+    "same_memory": {
+      "extra": 25,
+      "recovered": 21
+    }
+  },
+  "release": {
+    "audit": "4c6710c40830f1014f547ccc4ef9b6d4b9069159873c1cd27c771092e6f69378",
+    "binary_sha256": "0bdfcb50d9c59e69182669dd2477e94c3f6cf5f5d672d69a9325a002daf5abec",
+    "direct_ledger": "bacb46392e22d1cdf0fecf7a41b2cc7dadc7d9b6fd03f622297076958d7c92c9",
+    "direct_starts": 4,
+    "dispatch_starts": 72,
+    "dispatcher_cpu_seconds": 5.958904,
+    "dispatcher_seconds": 6.2106416250171605,
+    "executor_tests": 41,
+    "faith_branches": 18,
+    "guards": "1bc8b1b0f1c9ef37717604c526952c512005a1a050971b4ae2849f5791037a3b",
+    "historical_debug_deltas": 30,
+    "ledger_sha256": "5b45b38ee4b221fdceae9eb715e8746b75ea6eee34b99873c43fbc619f300daf",
+    "native_tests": 1,
+    "new_deltas": 0,
+    "resume_starts": 0,
+    "test_starts": 22,
+    "watchdog_p99_ns": 38276500
+  },
+  "revision": "e53c89c30672a83142106bba8fcebe4c9265fd74",
+  "scope": "engineering",
+  "signed": {
+    "by_seed": {
+      "100123": 159,
+      "100139": 29
+    },
+    "checks_sha256": "7be71d9396cd0234655517dd4d99131b8438529f9f00ee30e8330ee09e5e1d85",
+    "ledger_sha256": "6f99e68709e99a137215aa10f9c7bb02c11316ead6bde8d79ab51424ba5a45c1",
+    "python": 3581,
+    "revision": "e53c89c30672a83142106bba8fcebe4c9265fd74",
+    "rust": 67,
+    "seconds": 718.1048090830154,
+    "starts": 188,
+    "targets": 60,
+    "tests": 3648
+  },
+  "source_patch_sha256": "8e626394a3c7d190e351fdbda573b6c641e34e3361978ae002ddfa274cc7b2ed"
+}

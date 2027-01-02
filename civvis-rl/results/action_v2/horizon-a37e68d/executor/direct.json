@@ -1,0 +1,254 @@
+[
+  {
+    "seat": 0,
+    "seed": 100123,
+    "states": [
+      {
+        "game": "fnv1a64:7848b69d66dcf11b",
+        "log": "fnv1a64:0000000000000000",
+        "visible": "f3191e7b9028f33e4b600df65f26552f02b948b18b036501e60025109703c7b9"
+      },
+      {
+        "game": "fnv1a64:cb4239c0013dea70",
+        "log": "fnv1a64:1b4da2fe93eb96ae",
+        "visible": "fd7598de16483425995c6162dcdaa11df742827b67cb70cb1f4a60b94ee12683"
+      },
+      {
+        "game": "fnv1a64:05f79354e3f5b2bc",
+        "log": "fnv1a64:5410f077f3a9ca09",
+        "visible": "ec1d87ed019be1665348c571797e218190c3ebc7791f84b525cd553aa5457354"
+      },
+      {
+        "game": "fnv1a64:50cc1353410d65d2",
+        "log": "fnv1a64:27a89d4abd8ea4b1",
+        "visible": "14c5936999195f8b96e68b4945efca774d0b0949b6efef1be750c3187b6157f4"
+      },
+      {
+        "game": "fnv1a64:db67b335ce7c414e",
+        "log": "fnv1a64:ee5442d0fb3d6429",
+        "visible": "7504320f1e6e8b3de66b57a514c1a16f443cea578b7c31c58ecf99e4fde2c67b"
+      },
+      {
+        "game": "fnv1a64:e6fdb2466eccab07",
+        "log": "fnv1a64:7daa7447f5514f87",
+        "visible": "e1a6422bcb5e387a26fdfc7c183e40d1814480b4e7d144ac9a3e94244cc0e59e"
+      },
+      {
+        "game": "fnv1a64:20b9bc13a4f12703",
+        "log": "fnv1a64:e1a4572a7c3b037c",
+        "visible": "6ca81f5da73f76b3eadf5fe17354f95af894f1e200ac9a6e2834bf48227aa88c"
+      },
+      {
+        "game": "fnv1a64:e384de11875657c9",
+        "log": "fnv1a64:e1a4572a7c3b037c",
+        "visible": "890996aea9abb73fafa69a265a6cd99e26c27ebb669f28cee83848c31b9017ac"
+      }
+    ],
+    "summary": {
+      "cities": [
+        1,
+        1
+      ],
+      "power": [
+        20.0,
+        20.0
+      ],
+      "score": [
+        7,
+        16
+      ],
+      "turn": 4,
+      "verdict": 2,
+      "winner": null
+    }
+  },
+  {
+    "seat": 1,
+    "seed": 100123,
+    "states": [
+      {
+        "game": "fnv1a64:7848b69d66dcf11b",
+        "log": "fnv1a64:0000000000000000",
+        "visible": "727c38e236da0439389f36e70f49faec570ea61c4e952b441b813141e4584bcb"
+      },
+      {
+        "game": "fnv1a64:9871408a769c6069",
+        "log": "fnv1a64:536b581a793cc051",
+        "visible": "31c4ab216b8e3c1fb5f31d7983ba20fcec95f92201961064a2b0603b5e0dabd0"
+      },
+      {
+        "game": "fnv1a64:767fa31e760726fd",
+        "log": "fnv1a64:a09e424e1f170014",
+        "visible": "21a9997b237ad6e5a7de850071dbccfae111827f1158f025cad0597fb0683c45"
+      },
+      {
+        "game": "fnv1a64:1b5c48b62d8125bb",
+        "log": "fnv1a64:03d3f07280673645",
+        "visible": "d471a12c682a22e11549c830e59e21155479a5ae9162d9229c93abf7ad3534ad"
+      },
+      {
+        "game": "fnv1a64:724f6c16c4dc3a45",
+        "log": "fnv1a64:f7704dd9e5737d7b",
+        "visible": "7016c92a91c7112e79cff18aafd9bc0b90ba77d39f63bea5cb94bb03ca3e4931"
+      },
+      {
+        "game": "fnv1a64:642c040a62ff5905",
+        "log": "fnv1a64:8844448498fc6189",
+        "visible": "8c441850325249ba0bab1eb5aab8f7d0f60f35a60f6d23e2401a1e3c6fd32820"
+      },
+      {
+        "game": "fnv1a64:035c0ebbc1bd6c49",
+        "log": "fnv1a64:a705e3b7a2276c21",
+        "visible": "4294efd0c04bc11346822419059c78b67624386d3126fdde486130661bda17b5"
+      },
+      {
+        "game": "fnv1a64:d983e1958234b605",
+        "log": "fnv1a64:a705e3b7a2276c21",
+        "visible": "3b382d7a4c4ded75c0cb2c65e19294dc9c58f954c25563ef19df22a616665107"
+      }
+    ],
+    "summary": {
+      "cities": [
+        1,
+        1
+      ],
+      "power": [
+        20.0,
+        20.0
+      ],
+      "score": [
+        10,
+        7
+      ],
+      "turn": 4,
+      "verdict": 2,
+      "winner": null
+    }
+  },
+  {
+    "seat": 0,
+    "seed": 100139,
+    "states": [
+      {
+        "game": "fnv1a64:fda8319022f21048",
+        "log": "fnv1a64:0000000000000000",
+        "visible": "91d823c3cc87efe0b6d9eff7fedeee9aead2d79fb796a439f99e2471c123b935"
+      },
+      {
+        "game": "fnv1a64:0d8d12d3975a0a5b",
+        "log": "fnv1a64:4fc90abdf2c318ed",
+        "visible": "0208d86aff4812be7380f3b583b859a2b48e538b0da0360c21256b1cbac32795"
+      },
+      {
+        "game": "fnv1a64:34bd6aba70526b16",
+        "log": "fnv1a64:cd9e33bf5537d0f4",
+        "visible": "70b4246d6e88870642012e3eb89731d50f3f2ff9c992d15a0760926259a6a741"
+      },
+      {
+        "game": "fnv1a64:cb28f8f1bd5f85a3",
+        "log": "fnv1a64:ae2dcd9f0b10a2df",
+        "visible": "36562570d595c70806d7ae6fd9d895a8b1b76155fa26e22af941ffd39d4760d3"
+      },
+      {
+        "game": "fnv1a64:a7b5a6520c0f6fee",
+        "log": "fnv1a64:558fc038b258ae4b",
+        "visible": "f903b25f50e9003a6bfd69f5c5522051b65e88d34b356e96f676645af2689b88"
+      },
+      {
+        "game": "fnv1a64:cb1abd911fa093bc",
+        "log": "fnv1a64:bc1e7fd022f2e036",
+        "visible": "427d08e44c664bc0a944ab31db0c2a2ace7c645a1684846ba11ed3844b3ba89b"
+      },
+      {
+        "game": "fnv1a64:a4597a3374c618bd",
+        "log": "fnv1a64:caa85cf69a975ba1",
+        "visible": "32cf347938b62c29898f8d628a1270b65e6ce255108ee73f10147335d3cab6a8"
+      },
+      {
+        "game": "fnv1a64:beb76150c62df91f",
+        "log": "fnv1a64:caa85cf69a975ba1",
+        "visible": "21020feff4dcfc34021703492243757b0e32beed71576b8422781c8181b89499"
+      }
+    ],
+    "summary": {
+      "cities": [
+        1,
+        1
+      ],
+      "power": [
+        20.0,
+        20.0
+      ],
+      "score": [
+        7,
+        7
+      ],
+      "turn": 4,
+      "verdict": 2,
+      "winner": null
+    }
+  },
+  {
+    "seat": 1,
+    "seed": 100139,
+    "states": [
+      {
+        "game": "fnv1a64:fda8319022f21048",
+        "log": "fnv1a64:0000000000000000",
+        "visible": "fd589f1fcbdeb697a746e7a01196c28b07e05520ce4c01c09e4a2a73388074f5"
+      },
+      {
+        "game": "fnv1a64:7fdaebd223fcebbe",
+        "log": "fnv1a64:4bc655ae510e0ceb",
+        "visible": "5c1902bcb9e9d330a0199577f4a19668684fbdcfc922f56def0d882d7baf0783"
+      },
+      {
+        "game": "fnv1a64:761757d24682ae51",
+        "log": "fnv1a64:03f62d90881547d1",
+        "visible": "eeac3e8b2058c8f1dc6b3ad7ac3de355c554e0e7bc252856be3ff77301d4b507"
+      },
+      {
+        "game": "fnv1a64:539e7a873d1bd871",
+        "log": "fnv1a64:6b9833ac9b7caf90",
+        "visible": "e7c7ae95921a8caaa8f1eb66c058560c8c89ed9416cbeb80ec40effcfa4c48c4"
+      },
+      {
+        "game": "fnv1a64:d337cac45e3bf5ff",
+        "log": "fnv1a64:65d79ba3acadaaf6",
+        "visible": "985af99d96cd06a5e40cc87b6888f05e010240dedcf6b9d7092d8b9a2c4d5dba"
+      },
+      {
+        "game": "fnv1a64:b3a5ad1f967081fb",
+        "log": "fnv1a64:88da8f76b1ebde72",
+        "visible": "4df1938f36de28873ab369b3541808aaf130facf4b3273a877eb4b059414e9d2"
+      },
+      {
+        "game": "fnv1a64:724d3be7097c810f",
+        "log": "fnv1a64:510baf2d71a55da2",
+        "visible": "767048c8f052d02bb94a673255345c35ae02edb5945d11f33e0d14e48dc76dd2"
+      },
+      {
+        "game": "fnv1a64:c6bbcdd12b7ecd2f",
+        "log": "fnv1a64:510baf2d71a55da2",
+        "visible": "b18cddaa394d664e268ddc0f51e123f27413b600ad814c6f7e603b9a16199440"
+      }
+    ],
+    "summary": {
+      "cities": [
+        1,
+        1
+      ],
+      "power": [
+        14.0,
+        20.0
+      ],
+      "score": [
+        7,
+        10
+      ],
+      "turn": 4,
+      "verdict": 2,
+      "winner": null
+    }
+  }
+]

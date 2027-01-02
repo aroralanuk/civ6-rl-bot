@@ -1,0 +1,145 @@
+seed,seat,branch,turn,mask,variant,declared,earliest_by_age,too_early,plans,indexed,automatic,fallback,refused,cancelled,dedications,pantheons,free_births,peace_menu_count,pending,refused_peace,production,paid,paid_settlers,paid_moves,visits,bindings,first_break,next_break
+100123,0,blocked,57,0,V0,53,61,True,1,3,0,1,0,6,0,0,0,0,0,0,0,0,0,0,0,0,choose_dedication unoffered,
+100123,0,blocked,57,0,V1,53,61,True,2,3,0,1,0,12,0,0,0,0,0,0,0,0,0,0,0,0,choose_dedication unoffered,choose_dedication prevented
+100123,0,blocked,57,1,V0,53,61,True,1,4,0,1,0,5,1,0,0,0,0,0,0,0,0,0,0,0,propose_deal unoffered,
+100123,0,blocked,57,1,V1,53,61,True,2,4,0,1,0,10,1,0,0,0,0,0,0,0,0,0,0,0,propose_deal unoffered,propose_deal prevented
+100123,0,blocked,57,2,V0,53,61,True,1,3,0,1,0,6,0,0,0,1,0,0,0,0,0,0,0,0,choose_dedication unoffered,
+100123,0,blocked,57,2,V1,53,61,True,2,3,0,1,0,12,0,0,0,1,0,0,0,0,0,0,0,0,choose_dedication unoffered,choose_dedication prevented
+100123,0,blocked,57,3,V0,53,61,True,1,5,0,1,1,5,1,0,0,2,0,1,0,0,0,0,0,0,propose_deal refused,
+100123,0,blocked,57,3,V1,53,61,True,2,5,0,1,1,10,1,0,0,2,0,1,0,0,0,0,0,0,propose_deal refused,propose_deal prevented
+100123,0,blocked,57,4,V0,53,61,True,1,3,0,1,0,6,0,0,0,0,0,0,0,0,0,0,0,0,choose_dedication unoffered,
+100123,0,blocked,57,4,V1,53,61,True,2,3,0,1,0,12,0,0,0,0,0,0,0,0,0,0,0,0,choose_dedication unoffered,choose_dedication prevented
+100123,0,blocked,57,5,V0,53,61,True,1,4,0,1,0,5,1,0,0,0,0,0,0,0,0,0,0,0,propose_deal unoffered,
+100123,0,blocked,57,5,V1,53,61,True,2,4,0,1,0,10,1,0,0,0,0,0,0,0,0,0,0,0,propose_deal unoffered,propose_deal prevented
+100123,0,blocked,57,6,V0,53,61,True,1,3,0,1,0,6,0,0,0,1,0,0,0,0,0,0,0,0,choose_dedication unoffered,
+100123,0,blocked,57,6,V1,53,61,True,2,3,0,1,0,12,0,0,0,1,0,0,0,0,0,0,0,0,choose_dedication unoffered,choose_dedication prevented
+100123,0,blocked,57,7,V0,53,61,True,1,5,0,1,1,5,1,0,0,2,0,1,0,0,0,0,0,0,propose_deal refused,
+100123,0,blocked,57,7,V1,53,61,True,2,5,0,1,1,10,1,0,0,2,0,1,0,0,0,0,0,0,propose_deal refused,propose_deal prevented
+100123,0,blocked,58,0,V0,53,61,True,1,3,0,1,0,7,0,0,0,0,0,0,0,0,0,0,0,0,choose_dedication unoffered,
+100123,0,blocked,58,0,V1,53,61,True,2,3,0,1,0,14,0,0,0,0,0,0,0,0,0,0,0,0,choose_dedication unoffered,choose_dedication prevented
+100123,0,blocked,58,1,V0,53,61,True,1,4,0,1,0,6,1,0,0,0,0,0,0,0,0,0,0,0,propose_deal unoffered,
+100123,0,blocked,58,1,V1,53,61,True,2,4,0,1,0,12,1,0,0,0,0,0,0,0,0,0,0,0,propose_deal unoffered,propose_deal prevented
+100123,0,blocked,58,2,V0,53,61,True,1,3,0,1,0,7,0,0,0,1,0,0,0,0,0,0,0,0,choose_dedication unoffered,
+100123,0,blocked,58,2,V1,53,61,True,2,3,0,1,0,14,0,0,0,1,0,0,0,0,0,0,0,0,choose_dedication unoffered,choose_dedication prevented
+100123,0,blocked,58,3,V0,53,61,True,1,5,0,1,1,6,1,0,0,2,0,1,0,0,0,0,0,0,propose_deal refused,
+100123,0,blocked,58,3,V1,53,61,True,2,5,0,1,1,12,1,0,0,2,0,1,0,0,0,0,0,0,propose_deal refused,propose_deal prevented
+100123,0,blocked,58,4,V0,53,61,True,1,3,0,1,0,7,0,0,0,0,0,0,0,0,0,0,0,0,choose_dedication unoffered,
+100123,0,blocked,58,4,V1,53,61,True,2,3,0,1,0,14,0,0,0,0,0,0,0,0,0,0,0,0,choose_dedication unoffered,choose_dedication prevented
+100123,0,blocked,58,5,V0,53,61,True,1,4,0,1,0,6,1,0,0,0,0,0,0,0,0,0,0,0,propose_deal unoffered,
+100123,0,blocked,58,5,V1,53,61,True,2,4,0,1,0,12,1,0,0,0,0,0,0,0,0,0,0,0,propose_deal unoffered,propose_deal prevented
+100123,0,blocked,58,6,V0,53,61,True,1,3,0,1,0,7,0,0,0,1,0,0,0,0,0,0,0,0,choose_dedication unoffered,
+100123,0,blocked,58,6,V1,53,61,True,2,3,0,1,0,14,0,0,0,1,0,0,0,0,0,0,0,0,choose_dedication unoffered,choose_dedication prevented
+100123,0,blocked,58,7,V0,53,61,True,1,5,0,1,1,6,1,0,0,2,0,1,0,0,0,0,0,0,propose_deal refused,
+100123,0,blocked,58,7,V1,53,61,True,2,5,0,1,1,12,1,0,0,2,0,1,0,0,0,0,0,0,propose_deal refused,propose_deal prevented
+100123,0,open,57,0,V0,53,61,True,1,3,0,1,0,6,0,0,0,0,0,0,0,0,0,0,0,0,choose_dedication unoffered,
+100123,0,open,57,0,V1,53,61,True,2,3,0,1,0,12,0,0,0,0,0,0,0,0,0,0,0,0,choose_dedication unoffered,choose_dedication prevented
+100123,0,open,57,1,V0,53,61,True,1,4,0,1,0,5,1,0,0,0,0,0,0,0,0,0,0,0,propose_deal unoffered,
+100123,0,open,57,1,V1,53,61,True,2,4,0,1,0,10,1,0,0,0,0,0,0,0,0,0,0,0,propose_deal unoffered,propose_deal prevented
+100123,0,open,57,2,V0,53,61,True,1,3,0,1,0,6,0,0,0,1,0,0,0,0,0,0,0,0,choose_dedication unoffered,
+100123,0,open,57,2,V1,53,61,True,2,3,0,1,0,12,0,0,0,1,0,0,0,0,0,0,0,0,choose_dedication unoffered,choose_dedication prevented
+100123,0,open,57,3,V0,53,61,True,1,5,0,1,1,5,1,0,0,2,0,1,0,0,0,0,0,0,propose_deal refused,
+100123,0,open,57,3,V1,53,61,True,2,5,0,1,1,10,1,0,0,2,0,1,0,0,0,0,0,0,propose_deal refused,propose_deal prevented
+100123,0,open,57,4,V0,53,61,True,1,3,0,1,0,6,0,0,0,0,0,0,0,0,0,0,0,0,choose_dedication unoffered,
+100123,0,open,57,4,V1,53,61,True,2,3,0,1,0,12,0,0,0,0,0,0,0,0,0,0,0,0,choose_dedication unoffered,choose_dedication prevented
+100123,0,open,57,5,V0,53,61,True,1,4,0,1,0,5,1,0,0,0,0,0,0,0,0,0,0,0,propose_deal unoffered,
+100123,0,open,57,5,V1,53,61,True,2,4,0,1,0,10,1,0,0,0,0,0,0,0,0,0,0,0,propose_deal unoffered,propose_deal prevented
+100123,0,open,57,6,V0,53,61,True,1,3,0,1,0,6,0,0,0,1,0,0,0,0,0,0,0,0,choose_dedication unoffered,
+100123,0,open,57,6,V1,53,61,True,2,3,0,1,0,12,0,0,0,1,0,0,0,0,0,0,0,0,choose_dedication unoffered,choose_dedication prevented
+100123,0,open,57,7,V0,53,61,True,1,5,0,1,1,5,1,0,0,2,0,1,0,0,0,0,0,0,propose_deal refused,
+100123,0,open,57,7,V1,53,61,True,2,5,0,1,1,10,1,0,0,2,0,1,0,0,0,0,0,0,propose_deal refused,propose_deal prevented
+100123,0,open,62,0,V0,53,61,False,1,3,0,1,0,6,0,0,0,0,0,0,0,0,0,0,0,0,choose_dedication unoffered,
+100123,0,open,62,0,V1,53,61,False,2,3,0,1,0,12,0,0,0,0,0,0,0,0,0,0,0,0,choose_dedication unoffered,choose_dedication prevented
+100123,0,open,62,1,V0,53,61,False,1,4,0,1,0,5,1,0,0,0,0,0,0,0,0,0,0,0,propose_deal unoffered,
+100123,0,open,62,1,V1,53,61,False,2,4,0,1,0,10,1,0,0,0,0,0,0,0,0,0,0,0,propose_deal unoffered,propose_deal prevented
+100123,0,open,62,2,V0,53,61,False,1,3,0,1,0,6,0,0,0,1,0,0,0,0,0,0,0,0,choose_dedication unoffered,
+100123,0,open,62,2,V1,53,61,False,2,3,0,1,0,12,0,0,0,1,0,0,0,0,0,0,0,0,choose_dedication unoffered,choose_dedication prevented
+100123,0,open,62,3,V0,53,61,False,1,9,0,0,0,0,1,0,0,2,1,0,1,1,0,1,0,1,,
+100123,0,open,62,3,V1,53,61,False,1,9,0,0,0,0,1,0,0,2,1,0,1,1,0,1,0,1,,
+100123,0,open,62,4,V0,53,61,False,1,3,0,1,0,6,0,0,0,0,0,0,0,0,0,0,0,0,choose_dedication unoffered,
+100123,0,open,62,4,V1,53,61,False,2,3,0,1,0,12,0,0,0,0,0,0,0,0,0,0,0,0,choose_dedication unoffered,choose_dedication prevented
+100123,0,open,62,5,V0,53,61,False,1,4,0,1,0,5,1,0,0,0,0,0,0,0,0,0,0,0,propose_deal unoffered,
+100123,0,open,62,5,V1,53,61,False,2,4,0,1,0,10,1,0,0,0,0,0,0,0,0,0,0,0,propose_deal unoffered,propose_deal prevented
+100123,0,open,62,6,V0,53,61,False,1,3,0,1,0,6,0,0,0,1,0,0,0,0,0,0,0,0,choose_dedication unoffered,
+100123,0,open,62,6,V1,53,61,False,2,3,0,1,0,12,0,0,0,1,0,0,0,0,0,0,0,0,choose_dedication unoffered,choose_dedication prevented
+100123,0,open,62,7,V0,53,61,False,1,9,0,0,0,0,1,0,0,2,1,0,1,1,0,1,0,1,,
+100123,0,open,62,7,V1,53,61,False,1,9,0,0,0,0,1,0,0,2,1,0,1,1,0,1,0,1,,
+100123,1,blocked,56,0,V0,56,64,True,1,4,0,1,0,8,0,0,0,0,0,0,0,1,1,0,0,0,buy_settler sighting,
+100123,1,blocked,56,0,V1,56,64,True,2,4,0,1,0,15,0,0,0,0,0,0,0,1,1,0,0,0,buy_settler sighting,choose_dedication unoffered
+100123,1,blocked,56,1,V0,56,64,True,1,4,0,1,0,8,0,0,0,0,0,0,0,1,1,0,0,0,buy_settler sighting,
+100123,1,blocked,56,1,V1,56,64,True,2,5,0,1,0,14,1,0,0,0,0,0,0,1,1,0,0,0,buy_settler sighting,propose_deal unoffered
+100123,1,blocked,56,2,V0,56,64,True,1,4,0,1,0,8,0,0,0,2,0,0,0,1,1,0,0,0,buy_settler sighting,
+100123,1,blocked,56,2,V1,56,64,True,2,4,0,1,0,15,0,0,0,2,0,0,0,1,1,0,0,0,buy_settler sighting,choose_dedication unoffered
+100123,1,blocked,56,3,V0,56,64,True,1,4,0,1,0,8,0,0,0,2,0,0,0,1,1,0,0,0,buy_settler sighting,
+100123,1,blocked,56,3,V1,56,64,True,2,6,0,1,1,14,1,0,0,3,0,1,0,1,1,0,0,0,buy_settler sighting,propose_deal refused
+100123,1,blocked,56,4,V0,56,64,True,1,4,0,1,0,8,0,0,0,0,0,0,0,1,1,0,0,0,buy_settler sighting,
+100123,1,blocked,56,4,V1,56,64,True,2,4,0,1,0,15,0,0,0,0,0,0,0,1,1,0,0,0,buy_settler sighting,choose_dedication unoffered
+100123,1,blocked,56,5,V0,56,64,True,1,4,0,1,0,8,0,0,0,0,0,0,0,1,1,0,0,0,buy_settler sighting,
+100123,1,blocked,56,5,V1,56,64,True,2,5,0,1,0,14,1,0,0,0,0,0,0,1,1,0,0,0,buy_settler sighting,propose_deal unoffered
+100123,1,blocked,56,6,V0,56,64,True,1,4,0,1,0,8,0,0,0,2,0,0,0,1,1,0,0,0,buy_settler sighting,
+100123,1,blocked,56,6,V1,56,64,True,2,4,0,1,0,15,0,0,0,2,0,0,0,1,1,0,0,0,buy_settler sighting,choose_dedication unoffered
+100123,1,blocked,56,7,V0,56,64,True,1,4,0,1,0,8,0,0,0,2,0,0,0,1,1,0,0,0,buy_settler sighting,
+100123,1,blocked,56,7,V1,56,64,True,2,6,0,1,1,14,1,0,0,3,0,1,0,1,1,0,0,0,buy_settler sighting,propose_deal refused
+100123,1,open,51,0,V0,50,58,True,1,4,0,1,0,8,0,0,0,0,0,0,0,1,1,0,0,1,choose_dedication unoffered,
+100123,1,open,51,0,V1,50,58,True,2,4,0,1,0,16,0,0,0,0,0,0,0,1,1,0,0,1,choose_dedication unoffered,choose_dedication prevented
+100123,1,open,51,1,V0,50,58,True,1,5,0,1,0,7,1,0,0,0,0,0,0,1,1,0,0,1,propose_deal unoffered,
+100123,1,open,51,1,V1,50,58,True,2,5,0,1,0,14,1,0,0,0,0,0,0,1,1,0,0,1,propose_deal unoffered,propose_deal prevented
+100123,1,open,51,2,V0,50,58,True,1,4,0,1,0,8,0,0,0,2,0,0,0,1,1,0,0,1,choose_dedication unoffered,
+100123,1,open,51,2,V1,50,58,True,2,4,0,1,0,16,0,0,0,2,0,0,0,1,1,0,0,1,choose_dedication unoffered,choose_dedication prevented
+100123,1,open,51,3,V0,50,58,True,1,6,0,1,1,7,1,0,0,3,0,1,0,1,1,0,0,1,propose_deal refused,
+100123,1,open,51,3,V1,50,58,True,2,6,0,1,1,14,1,0,0,3,0,1,0,1,1,0,0,1,propose_deal refused,propose_deal prevented
+100123,1,open,51,4,V0,50,58,True,1,4,0,1,0,8,0,0,0,0,0,0,0,1,1,0,0,1,choose_dedication unoffered,
+100123,1,open,51,4,V1,50,58,True,2,4,0,1,0,16,0,0,0,0,0,0,0,1,1,0,0,1,choose_dedication unoffered,choose_dedication prevented
+100123,1,open,51,5,V0,50,58,True,1,5,0,1,0,7,1,0,0,0,0,0,0,1,1,0,0,1,propose_deal unoffered,
+100123,1,open,51,5,V1,50,58,True,2,5,0,1,0,14,1,0,0,0,0,0,0,1,1,0,0,1,propose_deal unoffered,propose_deal prevented
+100123,1,open,51,6,V0,50,58,True,1,4,0,1,0,8,0,0,0,2,0,0,0,1,1,0,0,1,choose_dedication unoffered,
+100123,1,open,51,6,V1,50,58,True,2,4,0,1,0,16,0,0,0,2,0,0,0,1,1,0,0,1,choose_dedication unoffered,choose_dedication prevented
+100123,1,open,51,7,V0,50,58,True,1,6,0,1,1,7,1,0,0,3,0,1,0,1,1,0,0,1,propose_deal refused,
+100123,1,open,51,7,V1,50,58,True,2,6,0,1,1,14,1,0,0,3,0,1,0,1,1,0,0,1,propose_deal refused,propose_deal prevented
+100139,0,blocked,51,0,V0,46,54,True,1,3,0,1,0,8,0,0,0,0,0,0,0,0,0,0,0,0,choose_pantheon unoffered,
+100139,0,blocked,51,0,V1,46,54,True,2,3,0,1,0,16,0,0,0,0,0,0,0,0,0,0,0,0,choose_pantheon unoffered,choose_pantheon prevented
+100139,0,blocked,51,1,V0,46,54,True,1,3,0,1,0,8,0,0,0,0,0,0,0,0,0,0,0,0,choose_pantheon unoffered,
+100139,0,blocked,51,1,V1,46,54,True,2,3,0,1,0,16,0,0,0,0,0,0,0,0,0,0,0,0,choose_pantheon unoffered,choose_pantheon prevented
+100139,0,blocked,51,2,V0,46,54,True,1,3,0,1,0,8,0,0,0,1,0,0,0,0,0,0,0,0,choose_pantheon unoffered,
+100139,0,blocked,51,2,V1,46,54,True,2,3,0,1,0,16,0,0,0,1,0,0,0,0,0,0,0,0,choose_pantheon unoffered,choose_pantheon prevented
+100139,0,blocked,51,3,V0,46,54,True,1,3,0,1,0,8,0,0,0,1,0,0,0,0,0,0,0,0,choose_pantheon unoffered,
+100139,0,blocked,51,3,V1,46,54,True,2,3,0,1,0,16,0,0,0,1,0,0,0,0,0,0,0,0,choose_pantheon unoffered,choose_pantheon prevented
+100139,0,blocked,51,4,V0,46,54,True,1,4,0,1,0,8,0,1,1,0,0,0,0,0,0,0,0,0,choose_pantheon unexpected_creation,
+100139,0,blocked,51,4,V1,46,54,True,2,5,0,1,0,14,0,1,1,0,0,0,0,1,1,0,0,1,choose_pantheon unexpected_creation,choose_dedication unoffered
+100139,0,blocked,51,5,V0,46,54,True,1,4,0,1,0,8,0,1,1,0,0,0,0,0,0,0,0,0,choose_pantheon unexpected_creation,
+100139,0,blocked,51,5,V1,46,54,True,2,6,0,1,0,13,1,1,1,0,0,0,0,1,1,0,0,1,choose_pantheon unexpected_creation,propose_deal unoffered
+100139,0,blocked,51,6,V0,46,54,True,1,4,0,1,0,8,0,1,1,2,0,0,0,0,0,0,0,0,choose_pantheon unexpected_creation,
+100139,0,blocked,51,6,V1,46,54,True,2,5,0,1,0,14,0,1,1,3,0,0,0,1,1,0,0,1,choose_pantheon unexpected_creation,choose_dedication unoffered
+100139,0,blocked,51,7,V0,46,54,True,1,4,0,1,0,8,0,1,1,2,0,0,0,0,0,0,0,0,choose_pantheon unexpected_creation,
+100139,0,blocked,51,7,V1,46,54,True,2,7,0,1,1,13,1,1,1,4,0,1,0,1,1,0,0,1,choose_pantheon unexpected_creation,propose_deal refused
+100139,0,open,54,0,V0,46,54,False,1,3,0,1,0,7,0,0,0,0,0,0,0,0,0,0,0,0,choose_pantheon unoffered,
+100139,0,open,54,0,V1,46,54,False,2,3,0,1,0,14,0,0,0,0,0,0,0,0,0,0,0,0,choose_pantheon unoffered,choose_pantheon prevented
+100139,0,open,54,1,V0,46,54,False,1,3,0,1,0,7,0,0,0,0,0,0,0,0,0,0,0,0,choose_pantheon unoffered,
+100139,0,open,54,1,V1,46,54,False,2,3,0,1,0,14,0,0,0,0,0,0,0,0,0,0,0,0,choose_pantheon unoffered,choose_pantheon prevented
+100139,0,open,54,2,V0,46,54,False,1,3,0,1,0,7,0,0,0,1,0,0,0,0,0,0,0,0,choose_pantheon unoffered,
+100139,0,open,54,2,V1,46,54,False,2,3,0,1,0,14,0,0,0,1,0,0,0,0,0,0,0,0,choose_pantheon unoffered,choose_pantheon prevented
+100139,0,open,54,3,V0,46,54,False,1,3,0,1,0,7,0,0,0,1,0,0,0,0,0,0,0,0,choose_pantheon unoffered,
+100139,0,open,54,3,V1,46,54,False,2,3,0,1,0,14,0,0,0,1,0,0,0,0,0,0,0,0,choose_pantheon unoffered,choose_pantheon prevented
+100139,0,open,54,4,V0,46,54,False,1,4,0,1,0,7,0,1,1,0,0,0,0,0,0,0,0,0,choose_pantheon unexpected_creation,
+100139,0,open,54,4,V1,46,54,False,2,4,0,1,0,13,0,1,1,0,0,0,0,0,0,0,0,0,choose_pantheon unexpected_creation,choose_dedication unoffered
+100139,0,open,54,5,V0,46,54,False,1,4,0,1,0,7,0,1,1,0,0,0,0,0,0,0,0,0,choose_pantheon unexpected_creation,
+100139,0,open,54,5,V1,46,54,False,2,5,0,1,0,12,1,1,1,0,0,0,0,0,0,0,0,0,choose_pantheon unexpected_creation,propose_deal unoffered
+100139,0,open,54,6,V0,46,54,False,1,4,0,1,0,7,0,1,1,2,0,0,0,0,0,0,0,0,choose_pantheon unexpected_creation,
+100139,0,open,54,6,V1,46,54,False,2,4,0,1,0,13,0,1,1,2,0,0,0,0,0,0,0,0,choose_pantheon unexpected_creation,choose_dedication unoffered
+100139,0,open,54,7,V0,46,54,False,1,4,0,1,0,7,0,1,1,2,0,0,0,0,0,0,0,0,choose_pantheon unexpected_creation,
+100139,0,open,54,7,V1,46,54,False,2,10,0,0,0,7,1,1,1,3,1,0,1,1,0,0,0,0,choose_pantheon unexpected_creation,
+100139,0,open,80,0,V0,46,54,False,1,3,0,1,0,9,0,0,0,0,0,0,0,0,0,0,0,0,choose_pantheon unoffered,
+100139,0,open,80,0,V1,46,54,False,2,3,0,1,0,18,0,0,0,0,0,0,0,0,0,0,0,0,choose_pantheon unoffered,choose_pantheon prevented
+100139,0,open,80,1,V0,46,54,False,1,3,0,1,0,9,0,0,0,0,0,0,0,0,0,0,0,0,choose_pantheon unoffered,
+100139,0,open,80,1,V1,46,54,False,2,3,0,1,0,18,0,0,0,0,0,0,0,0,0,0,0,0,choose_pantheon unoffered,choose_pantheon prevented
+100139,0,open,80,2,V0,46,54,False,1,3,0,1,0,9,0,0,0,1,0,0,0,0,0,0,0,0,choose_pantheon unoffered,
+100139,0,open,80,2,V1,46,54,False,2,3,0,1,0,18,0,0,0,1,0,0,0,0,0,0,0,0,choose_pantheon unoffered,choose_pantheon prevented
+100139,0,open,80,3,V0,46,54,False,1,3,0,1,0,9,0,0,0,1,0,0,0,0,0,0,0,0,choose_pantheon unoffered,
+100139,0,open,80,3,V1,46,54,False,2,3,0,1,0,18,0,0,0,1,0,0,0,0,0,0,0,0,choose_pantheon unoffered,choose_pantheon prevented
+100139,0,open,80,4,V0,46,54,False,1,4,0,1,0,9,0,1,1,0,0,0,0,0,0,0,0,0,choose_pantheon unexpected_creation,
+100139,0,open,80,4,V1,46,54,False,2,5,0,1,0,16,0,1,1,0,0,0,0,1,0,0,0,0,choose_pantheon unexpected_creation,choose_dedication unoffered
+100139,0,open,80,5,V0,46,54,False,1,4,0,1,0,9,0,1,1,0,0,0,0,0,0,0,0,0,choose_pantheon unexpected_creation,
+100139,0,open,80,5,V1,46,54,False,2,6,0,1,0,15,1,1,1,0,0,0,0,1,0,0,0,0,choose_pantheon unexpected_creation,congress_vote unoffered
+100139,0,open,80,6,V0,46,54,False,1,4,0,1,0,9,0,1,1,2,0,0,0,0,0,0,0,0,choose_pantheon unexpected_creation,
+100139,0,open,80,6,V1,46,54,False,2,5,0,1,0,16,0,1,1,3,0,0,0,1,0,0,0,0,choose_pantheon unexpected_creation,choose_dedication unoffered
+100139,0,open,80,7,V0,46,54,False,1,4,0,1,0,9,0,1,1,2,0,0,0,0,0,0,0,0,choose_pantheon unexpected_creation,
+100139,0,open,80,7,V1,46,54,False,2,6,0,1,0,15,1,1,1,4,0,0,0,1,0,0,0,0,choose_pantheon unexpected_creation,congress_vote unoffered

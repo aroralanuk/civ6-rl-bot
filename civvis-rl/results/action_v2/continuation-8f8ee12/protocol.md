@@ -1,0 +1,23 @@
+# Can the teacher still execute the next two orders after a peace refusal?
+
+Task 29 engineering comparison from `8f8ee12feb03dd4d4e4caf32eaca22b2b4ab7cc7` and CIVVIS `0e087d42`. Freeze before any new execution. Use only forks inside the existing signed 188-start engineering suite for Tasks 20–26 and 29. No new starts, campaign, screening, training or promotion. Keep the four earlier streams for deployment, initial choices, earned purchases and [public offers](../accord-7cca004/README.md) byte-identical.
+
+## One change to execution
+
+Use exactly the two previously selected purchase decisions on map 100123, seat 1, with dedications and bilateral offers enabled and pantheons off (mask 3). Compare V0 and V1 separately at blocked T56 and open T51, preserving that order. Each ordinary control is the corresponding freshly reproduced Accord turn. Run the changed executor on a separate fork of that same pending decision with the same fog-honest teacher. V0 gets one plan and V1 permits one extra. Include blocked V0 even though the sighting prevented a peace submission.
+
+Keep default cancellation in all registered paths. In the engineering treatment only, after the first actual refusal of the optional zero-transfer peace proposal, require the same active public observation, continued war, and the request masked on the recomputed menu. Retain the refusal, its original plan and the complete request order. Permit the existing executor to reconsider only the two immediately following requests in that plan. No skipping a missing offer, a failed production order or a sighting. No immediate treaty or repeated submission. Keep the refused frame ineligible for checkpoint commit. Use remaining budget normally if a later interruption triggers a fresh plan, and count that plan separately.
+
+Check the next requested Scout on the actual menu. Inspect the new menu after production. Require the original paid Settler at its birth location with movement available, an exact, direct offered step to the requested adjacent destination and the normal binding, visibility and movement checks. Do not select a different unit, a partial route or a later plan to satisfy this prediction. Retain any later orders in the full turn. Count a queue only with immediate successful production and the requested queue front, and an arrival only with an immediate displacement of the paid unit to its intended tile. Record failures and censoring separately from successes. Preserve all prefix steps, proposals through the affected plan, immediate effects, masks, planner costs, rollback and stopping reasons. Compare against the control only through the last common decision.
+
+## Predictions
+
+Of four assigned pairs, three should reach a refusal. Predict three new Scout queues and three movements by the same paid Settlers to (3,10) in those refused plans. At T51 expect both budgets to use the purchase binding for Settler 26. At T56 expect only the extra plan to name and move Settler 27 after the earlier sighting. Blocked V0 should match its control completely. All four should still pay once. None of the refused plans should commit. Score the prediction by assignment even when the expected opportunity is absent.
+
+## Separate public timing measurement
+
+Record successive observations from the unchanged passive histories, beginning with each pending origin. Never feed these measurements, archived declarations or an age rule into the menu or executor. Use only public turn, war status, survival of the two majors, the acting player's received declaration counter and the game's scaled minimum. Join each observation by view digest to the earlier history. Terrain exclusions remain in the denominator of eight assignments. Inspect all 56 peace proposals on six eligible histories, including plans without trial submissions.
+
+On consecutive living, passive duel turns, bound a declaration by the previous peaceful turn and first wartime turn. Keep uncertain boundaries unknown. When a single incoming declaration is corroborated by the defender's counter, date the rival's intervening turn using the two seats' actual order. Reset across gaps or changed wars. Compare the estimate to the earlier retrospective dates only after classification. Expect all 19 refusals below the age minimum and all five queues at or past it. Test the first-observation-only rule separately on the T54 queue. An elapsed minimum never certifies acceptance.
+
+The two decisions come from one opening. Repeated settings and overlapping histories cannot establish strategic benefit, frequency, safe general continuation, or readiness for learning. Keep the previous failed forecast and HOLD.

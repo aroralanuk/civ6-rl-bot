@@ -1,0 +1,431 @@
+{
+  "cells": {
+    "expanded_V0": {
+      "automatic": 0,
+      "bindings": 1,
+      "commits": 0,
+      "distinct_newborns_moved_in_run": 0,
+      "extra_plans": 0,
+      "gold": 320.0,
+      "indexed": 29,
+      "paid": 2,
+      "proposal_cancelled": 8,
+      "proposal_exact": 1,
+      "proposal_sighting": 1,
+      "refused": 0,
+      "rollbacks": 9,
+      "runs": 9,
+      "synthetic": 9,
+      "unit_settler": 2
+    },
+    "expanded_V1": {
+      "automatic": 0,
+      "bindings": 1,
+      "commits": 0,
+      "distinct_newborns_moved_in_run": 0,
+      "extra_plans": 9,
+      "gold": 320.0,
+      "indexed": 29,
+      "paid": 2,
+      "proposal_cancelled": 16,
+      "proposal_exact": 1,
+      "proposal_sighting": 1,
+      "refused": 0,
+      "rollbacks": 18,
+      "runs": 9,
+      "synthetic": 9,
+      "unit_settler": 2
+    },
+    "stock_V0": {
+      "automatic": 0,
+      "bindings": 0,
+      "commits": 0,
+      "distinct_newborns_moved_in_run": 0,
+      "extra_plans": 0,
+      "indexed": 27,
+      "proposal_cancelled": 8,
+      "proposal_unoffered": 2,
+      "refused": 0,
+      "rollbacks": 9,
+      "runs": 9,
+      "synthetic": 9
+    },
+    "stock_V1": {
+      "automatic": 0,
+      "bindings": 0,
+      "commits": 0,
+      "distinct_newborns_moved_in_run": 0,
+      "extra_plans": 9,
+      "indexed": 27,
+      "proposal_cancelled": 16,
+      "proposal_prevented": 2,
+      "proposal_unoffered": 2,
+      "refused": 0,
+      "rollbacks": 18,
+      "runs": 9,
+      "synthetic": 9
+    }
+  },
+  "interruptions": [
+    {
+      "before": "e2a07b1c7b71b0033f7db3b781701f093e0bf41dfcd1e9dc9994a56c367ecacb",
+      "branch": "blocked",
+      "expanded_ledger": "unoffered",
+      "expanded_size": 40,
+      "peace_offset": 3,
+      "purchases": [
+        {
+          "action": {
+            "city": 5,
+            "cost": 25.0,
+            "pos": [
+              18,
+              4
+            ],
+            "type": "buy_plot"
+          },
+          "index": 33
+        }
+      ],
+      "seat": 0,
+      "seed": 100123,
+      "stock_size": 20,
+      "third_request": {
+        "dedication": "exodus_of_the_evangelists",
+        "type": "choose_dedication"
+      },
+      "turn": 57
+    },
+    {
+      "before": "ebb031024a6c5eb252c650b7268bbf28c58427e54bb61d388980e19b23393a9d",
+      "branch": "blocked",
+      "expanded_ledger": "unoffered",
+      "expanded_size": 33,
+      "peace_offset": 3,
+      "purchases": [
+        {
+          "action": {
+            "city": 5,
+            "currency": "gold",
+            "formation": 0,
+            "type": "buy",
+            "unit": "builder"
+          },
+          "index": 28
+        }
+      ],
+      "seat": 0,
+      "seed": 100123,
+      "stock_size": 13,
+      "third_request": {
+        "dedication": "exodus_of_the_evangelists",
+        "type": "choose_dedication"
+      },
+      "turn": 58
+    },
+    {
+      "before": "cbaa55c680a3adca965340f4710728c1ad396e08d9964585b5849dd1a87f01db",
+      "branch": "open",
+      "expanded_ledger": "unoffered",
+      "expanded_size": 40,
+      "peace_offset": 3,
+      "purchases": [
+        {
+          "action": {
+            "city": 5,
+            "cost": 25.0,
+            "pos": [
+              18,
+              4
+            ],
+            "type": "buy_plot"
+          },
+          "index": 33
+        }
+      ],
+      "seat": 0,
+      "seed": 100123,
+      "stock_size": 20,
+      "third_request": {
+        "dedication": "exodus_of_the_evangelists",
+        "type": "choose_dedication"
+      },
+      "turn": 57
+    },
+    {
+      "before": "8a8ac019d0532e10131748a8e763c29cb9155ab225c62b3656ed36e583fd5876",
+      "branch": "open",
+      "expanded_ledger": "unoffered",
+      "expanded_size": 33,
+      "peace_offset": 3,
+      "purchases": [
+        {
+          "action": {
+            "city": 5,
+            "currency": "gold",
+            "formation": 0,
+            "type": "buy",
+            "unit": "builder"
+          },
+          "index": 28
+        }
+      ],
+      "seat": 0,
+      "seed": 100123,
+      "stock_size": 13,
+      "third_request": {
+        "dedication": "exodus_of_the_evangelists",
+        "type": "choose_dedication"
+      },
+      "turn": 62
+    },
+    {
+      "before": "d162c5ba4e745e788dfb9e90ac2207054d31182acf6784032a5dfc9ece156656",
+      "branch": "blocked",
+      "expanded_ledger": "sighting",
+      "expanded_size": 43,
+      "peace_offset": 4,
+      "post_purchase": {
+        "binding": 0,
+        "birth": 27,
+        "cancelled": {
+          "action": {
+            "to": [
+              3,
+              10
+            ],
+            "type": "move_to",
+            "unit": 27
+          },
+          "offset": 3,
+          "plan": 2,
+          "status": "cancelled"
+        },
+        "move_count": 6,
+        "moves_left": 2.0,
+        "offered_move_index": 14,
+        "peace_offered": false,
+        "position": [
+          4,
+          10
+        ],
+        "retry_opener": {
+          "action": {
+            "dedication": "free_inquiry",
+            "type": "choose_dedication"
+          },
+          "offset": 0,
+          "plan": 2,
+          "status": "unoffered"
+        },
+        "scout_index": 20
+      },
+      "purchases": [
+        {
+          "action": {
+            "city": 5,
+            "currency": "gold",
+            "formation": 0,
+            "type": "buy",
+            "unit": "settler"
+          },
+          "index": 40
+        }
+      ],
+      "seat": 1,
+      "seed": 100123,
+      "stock_size": 19,
+      "third_request": {
+        "city": 5,
+        "currency": "gold",
+        "formation": 0,
+        "type": "buy",
+        "unit": "settler"
+      },
+      "turn": 56
+    },
+    {
+      "before": "9e1a62cd954c70ef08293029325033a4c3df7d4ab02d836c78a379921f690d7c",
+      "branch": "open",
+      "expanded_ledger": "exact",
+      "expanded_size": 43,
+      "peace_offset": 4,
+      "post_purchase": {
+        "binding": 1,
+        "birth": 26,
+        "cancelled": {
+          "action": {
+            "to": [
+              3,
+              10
+            ],
+            "type": "move_to",
+            "unit": 26
+          },
+          "offset": 3,
+          "plan": 2,
+          "status": "cancelled"
+        },
+        "move_count": 6,
+        "moves_left": 2.0,
+        "offered_move_index": 14,
+        "peace_offered": false,
+        "position": [
+          4,
+          10
+        ],
+        "retry_opener": {
+          "action": {
+            "dedication": "free_inquiry",
+            "type": "choose_dedication"
+          },
+          "offset": 0,
+          "plan": 2,
+          "status": "prevented"
+        },
+        "scout_index": 20
+      },
+      "purchases": [
+        {
+          "action": {
+            "city": 5,
+            "currency": "gold",
+            "formation": 0,
+            "type": "buy",
+            "unit": "settler"
+          },
+          "index": 40
+        }
+      ],
+      "seat": 1,
+      "seed": 100123,
+      "stock_size": 19,
+      "third_request": {
+        "city": 5,
+        "currency": "gold",
+        "formation": 0,
+        "type": "buy",
+        "unit": "settler"
+      },
+      "turn": 51
+    },
+    {
+      "before": "101a593c7d258df0c1d9416743c2d8f9e6c72ac65a5c91a804f4831900a52f9c",
+      "branch": "blocked",
+      "expanded_ledger": "unoffered",
+      "expanded_size": 35,
+      "peace_offset": 5,
+      "purchases": [
+        {
+          "action": {
+            "city": 5,
+            "currency": "gold",
+            "formation": 0,
+            "type": "buy",
+            "unit": "settler"
+          },
+          "index": 32
+        }
+      ],
+      "seat": 0,
+      "seed": 100139,
+      "stock_size": 13,
+      "third_request": {
+        "belief": "fertility_rites",
+        "type": "choose_pantheon"
+      },
+      "turn": 51
+    },
+    {
+      "before": "473c444274abaf2284e2e0e5d920e933790f50861dba8b4bf45fae0c501b91ec",
+      "branch": "open",
+      "expanded_ledger": "unoffered",
+      "expanded_size": 40,
+      "peace_offset": 4,
+      "purchases": [
+        {
+          "action": {
+            "city": 5,
+            "cost": 25.0,
+            "pos": [
+              6,
+              7
+            ],
+            "type": "buy_plot"
+          },
+          "index": 32
+        }
+      ],
+      "seat": 0,
+      "seed": 100139,
+      "stock_size": 19,
+      "third_request": {
+        "belief": "fertility_rites",
+        "type": "choose_pantheon"
+      },
+      "turn": 54
+    },
+    {
+      "before": "244c68d7b2c818001b2a98c93b221337bf56fd9a6309b46533dc0ec7117dcad3",
+      "branch": "open",
+      "expanded_ledger": "unoffered",
+      "expanded_size": 28,
+      "peace_offset": 7,
+      "purchases": [
+        {
+          "action": {
+            "city": 5,
+            "cost": 35.0,
+            "pos": [
+              2,
+              11
+            ],
+            "type": "buy_plot"
+          },
+          "index": 10
+        },
+        {
+          "action": {
+            "city": 5,
+            "currency": "gold",
+            "formation": 0,
+            "type": "buy",
+            "unit": "settler"
+          },
+          "index": 25
+        }
+      ],
+      "seat": 0,
+      "seed": 100139,
+      "stock_size": 6,
+      "third_request": {
+        "belief": "fertility_rites",
+        "type": "choose_pantheon"
+      },
+      "turn": 80
+    }
+  ],
+  "panels": {
+    "agenda_at_close": 18,
+    "automatic": 36,
+    "distinct_indexed_close_paths": 4,
+    "distinct_view_paths": 12,
+    "first_at_close": 18,
+    "first_fields_agenda_view": 18,
+    "indexed_closes": 18,
+    "moves": 69,
+    "neutral_to_projected_disapproval": 18,
+    "runs": 54,
+    "steps": 267
+  },
+  "search": {
+    "boundaries": 9,
+    "eligible": 6,
+    "excluded": 2,
+    "frames": 256,
+    "pending": 260,
+    "plot_before_settler": 1,
+    "request_histories": 6,
+    "unit_histories": 6
+  }
+}

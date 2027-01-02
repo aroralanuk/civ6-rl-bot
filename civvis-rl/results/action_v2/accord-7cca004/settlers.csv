@@ -1,0 +1,17 @@
+branch,mask,variant,birth,purchase_status,moved_steps,expected_arrival,arrived,missed,met
+blocked,0,V0,27,sighting,0,False,False,,True
+blocked,0,V1,27,sighting,0,False,False,,True
+blocked,1,V0,27,sighting,0,False,False,,True
+blocked,1,V1,27,sighting,0,False,False,,True
+blocked,2,V0,27,sighting,0,False,False,,True
+blocked,2,V1,27,sighting,0,False,False,,True
+blocked,3,V0,27,sighting,0,False,False,,True
+blocked,3,V1,27,sighting,0,True,False,missing_arrival,False
+open,0,V0,26,exact,0,False,False,,True
+open,0,V1,26,exact,0,False,False,,True
+open,1,V0,26,exact,0,False,False,,True
+open,1,V1,26,exact,0,False,False,,True
+open,2,V0,26,exact,0,False,False,,True
+open,2,V1,26,exact,0,False,False,,True
+open,3,V0,26,exact,0,True,False,missing_arrival,False
+open,3,V1,26,exact,0,True,False,missing_arrival,False

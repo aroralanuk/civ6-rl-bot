@@ -1,0 +1,169 @@
+{
+  "controls": [
+    {
+      "arm": "scout",
+      "birth": null,
+      "masked_repeat": false,
+      "payment": null,
+      "replan": false,
+      "submitted": false,
+      "variant": "V0"
+    },
+    {
+      "arm": "full",
+      "birth": 33,
+      "masked_repeat": false,
+      "payment": 108.0,
+      "replan": false,
+      "submitted": true,
+      "variant": "V0"
+    },
+    {
+      "arm": "scout",
+      "birth": null,
+      "masked_repeat": true,
+      "payment": null,
+      "replan": true,
+      "submitted": false,
+      "variant": "V1"
+    },
+    {
+      "arm": "full",
+      "birth": 33,
+      "masked_repeat": true,
+      "payment": 108.0,
+      "replan": true,
+      "submitted": true,
+      "variant": "V1"
+    }
+  ],
+  "matched_L": false,
+  "menu": {
+    "index": 23,
+    "original": {
+      "count": 25,
+      "sha256": "0ba1d6f29f0e91a3aaf43076237af74729a6078b4ac1cded48523f95d35f69c3"
+    },
+    "reduced": {
+      "count": 24,
+      "sha256": "1c5180c2ca739a056ae75d964e33f262093dd9f058109fd2e51cc1cd792a1ed2"
+    },
+    "removed": {
+      "city": 5,
+      "currency": "gold",
+      "formation": 0,
+      "type": "buy",
+      "unit": "builder"
+    }
+  },
+  "missing_offer": [
+    {
+      "arm": "scout",
+      "status": "unrun",
+      "variant": "V0"
+    },
+    {
+      "arm": "full",
+      "status": "unrun",
+      "variant": "V0"
+    },
+    {
+      "arm": "scout",
+      "status": "unrun",
+      "variant": "V1"
+    },
+    {
+      "arm": "full",
+      "status": "unrun",
+      "variant": "V1"
+    }
+  ],
+  "prefix": {
+    "refusal": "invalid diplomatic deal",
+    "refused_offset": 3,
+    "sha256": "f87cc10102985462f738c96631ae07fcdd202b385a977be99fc7b9f9742824db",
+    "steps": 5,
+    "through": {
+      "city": 5,
+      "item": {
+        "unit": "scout"
+      },
+      "type": "produce"
+    }
+  },
+  "proposal": {
+    "builder_offset": 5,
+    "count": 10,
+    "sha256": "7a7584362ce2add3b1f3f1b351e40b9cc727e705a7f87eb0e77e8c1a1fda7941"
+  },
+  "receipt_sha256": "c2c81c9a47d710d255f064032b0b32eee553c3dbd8a28b6989e7d1e1bd3fdebb",
+  "scope": "Task 29 pre-data eligibility and historical controls only. No evidence of alternate behavior, actor binding or learner performance.",
+  "scout": {
+    "builder_index_before": 28,
+    "removed": [
+      {
+        "city": 5,
+        "item": {
+          "unit": "builder"
+        },
+        "type": "produce"
+      },
+      {
+        "city": 5,
+        "item": {
+          "unit": "scout"
+        },
+        "type": "produce"
+      },
+      {
+        "city": 5,
+        "item": {
+          "unit": "settler"
+        },
+        "type": "produce"
+      },
+      {
+        "city": 5,
+        "item": {
+          "unit": "slinger"
+        },
+        "type": "produce"
+      },
+      {
+        "city": 5,
+        "item": {
+          "unit": "warrior"
+        },
+        "type": "produce"
+      },
+      {
+        "city": 5,
+        "currency": "gold",
+        "formation": 0,
+        "type": "buy",
+        "unit": "scout"
+      },
+      {
+        "city": 5,
+        "currency": "gold",
+        "formation": 0,
+        "type": "buy",
+        "unit": "slinger"
+      },
+      {
+        "city": 5,
+        "currency": "gold",
+        "formation": 0,
+        "type": "buy",
+        "unit": "warrior"
+      }
+    ]
+  },
+  "target": {
+    "branch": "blocked",
+    "mask": 3,
+    "seat": 0,
+    "seed": 100123,
+    "turn": 58
+  }
+}
