@@ -228,6 +228,7 @@ SOURCES = [
 ]
 AUDITED_ADDITIONS = frozenset({
     "tests/python/test_av2_custody.py",
+    "tests/python/test_av2_fast.py",
     "tests/python/test_av2_gates.py",
 })
 

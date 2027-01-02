@@ -4,10 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::{env, fs};
 
+use civvis::action_space::KINDS;
 use civvis::game::Action;
 use civvis::rules::Rules;
+use civvis_domination::encoder::DominationEncoder;
 use civvis_env::config::{EnvConfig, SeatKind, SeatKind::*};
 use civvis_env::manifest::CIVVIS_COMMIT;
+use civvis_env::plugin::Encoder;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -635,25 +638,36 @@ impl Outcome {
                 3 => summary.winner.is_some(),
                 _ => false,
             };
+            let turns = summary.turn.min(key.max_turns);
             if !consistent
                 || summary.winner.is_some_and(|seat| seat > 1)
                 || summary.turn == 0
                 || summary.turn > key.max_turns + 1
                 || &arm.id != id
                 || arm.end_cause.is_empty()
-                || arm.turns > key.max_turns
+                || arm.turns != turns
                 || !arm.branching.windows(2).all(|pair| pair[0].0 < pair[1].0)
                 || summary.power.iter().any(|p| !p.is_finite() || *p < 0.)
             {
                 return Err("invalid arm summary".into());
             }
             let mut ended = false;
+            let mut last_spend = [0u64; 2];
             for (state, horizon) in arm.snapshots.iter().zip(HORIZONS) {
+                // Live snapshots are captured when `before.turn == horizon` wraps
+                // to an unfinished `after.turn <= max_turns`. A game finishing on
+                // that exact wrap suppresses the live snapshot and carries finish.
+                let wrap_finish =
+                    state.terminal && horizon + 1 == summary.turn && arm.end_cause == "finished";
+                let expected_at_risk = horizon <= turns;
+                let expected_terminal = horizon >= turns || wrap_finish;
                 if state.horizon != horizon
+                    || state.at_risk != expected_at_risk
+                    || state.terminal != expected_terminal
                     || (ended && (!state.terminal || state.at_risk))
                     || state.power.iter().any(|p| !p.is_finite() || *p < 0.)
-                    || (horizon > summary.turn && state.at_risk)
-                    || (!state.at_risk && !state.terminal)
+                    || state.spend[0] < last_spend[0]
+                    || state.spend[1] < last_spend[1]
                     || state.terminal
                         && (state.score != summary.score
                             || state.power != summary.power
@@ -664,6 +678,7 @@ impl Outcome {
                 {
                     return Err("misaligned or inconsistent carried snapshot".into());
                 }
+                last_spend = state.spend;
                 ended = state.terminal;
             }
         }
@@ -776,32 +791,138 @@ pub struct DecisionSample {
     pub terminal: bool,
 }
 
-impl DecisionSample {
+fn state_digest(value: &str) -> bool {
+    hex(value, 64)
+        || value
+            .strip_prefix("fnv1a64:")
+            .is_some_and(|tail| hex(tail, 16))
+}
+
+impl Digests {
     pub fn validate(&self) -> Result<()> {
+        if !state_digest(&self.game) || !state_digest(&self.log) || !hex(&self.visible, 64) {
+            return Err("invalid event state digest".into());
+        }
+        Ok(())
+    }
+}
+
+impl Event {
+    pub fn validate(&self, design: &Design) -> Result<()> {
+        if self.schema != EVENT {
+            return Err("invalid event schema".into());
+        }
+        self.key.config(design)?;
+        if !design.arms.iter().any(|id| id == &self.arm) {
+            return Err("unknown event arm".into());
+        }
+        if self.seat >= design.config.seats.len() {
+            return Err("invalid event seat".into());
+        }
+        if self.turn == 0 || self.turn > self.key.max_turns + 1 {
+            return Err("event turn outside case horizon".into());
+        }
+        if self.index.is_some_and(|i| i >= self.prefix_len) {
+            return Err("invalid event menu index".into());
+        }
+        if self.status.trim().is_empty()
+            || self
+                .end_cause
+                .as_deref()
+                .is_some_and(|cause| cause.trim().is_empty())
+            || self
+                .error
+                .as_deref()
+                .is_some_and(|err| err.trim().is_empty())
+            || self
+                .units
+                .iter()
+                .chain(&self.queues)
+                .chain(&self.resources)
+                .chain(&self.captures)
+                .any(|change| change.field.trim().is_empty())
+        {
+            return Err("invalid event status or change field".into());
+        }
+        self.before.validate()?;
+        self.after.validate()?;
+        Ok(())
+    }
+}
+
+impl DecisionSample {
+    pub fn validate(&self, design: &Design) -> Result<()> {
+        if self.schema != SAMPLE {
+            return Err("invalid public sample schema".into());
+        }
+        self.key.config(design)?;
+        if design.config.height == 0
+            || design.config.width == 0
+            || design.vocabulary.is_empty()
+            || design.vocabulary.iter().any(String::is_empty)
+        {
+            return Err("invalid design observation layout or vocabulary".into());
+        }
+        let obs = DominationEncoder.spec(&design.config);
+        let spatial_len = obs
+            .planes
+            .checked_mul(obs.height)
+            .and_then(|n| n.checked_mul(obs.width))
+            .ok_or("observation layout overflow")?;
         let t = &self.inputs;
         let k = t.mask.len();
-        if self.schema != SAMPLE
-            || self.chosen >= t.count
+        let feats_len = k
+            .checked_mul(obs.feat_dim)
+            .ok_or("candidate feature length overflow")?;
+        if self.chosen >= t.count
             || t.count > k
+            || k > design.config.k_max
             || t.mask
                 .iter()
                 .enumerate()
                 .any(|(i, &live)| live != (i < t.count))
+            || t.spatial.len() != spatial_len
+            || t.global.len() != obs.global
+            || t.cand_feats.len() != feats_len
             || t.cand_kind.len() != k
             || t.cand_id.len() != k
             || t.cand_tiles.len() != k
-            || t.spatial.is_empty()
-            || t.global.is_empty()
-            || t.cand_feats.is_empty()
-            || !t.cand_feats.len().is_multiple_of(k)
             || t.spatial
                 .iter()
                 .chain(&t.global)
                 .chain(&t.cand_feats)
                 .any(|x| !x.is_finite())
         {
-            return Err("invalid public sample or masked choice".into());
+            return Err("invalid public sample shape, mask or values".into());
         }
-        self.key.validate()
+        let height = i32::try_from(obs.height).map_err(|_| "map height out of range")?;
+        let width = i32::try_from(obs.width).map_err(|_| "map width out of range")?;
+        let max_kind = i32::try_from(KINDS.len()).map_err(|_| "kind table overflow")?;
+        let max_id = i32::try_from(design.vocabulary.len()).map_err(|_| "vocab overflow")?;
+        let valid_tile = |r: i32, c: i32| {
+            (r == -1 && c == -1) || ((0..height).contains(&r) && (0..width).contains(&c))
+        };
+        for i in 0..t.count {
+            let tiles = t.cand_tiles[i];
+            if !(0..max_kind).contains(&t.cand_kind[i])
+                || !(0..=max_id).contains(&t.cand_id[i])
+                || !valid_tile(tiles[0], tiles[1])
+                || !valid_tile(tiles[2], tiles[3])
+            {
+                return Err("invalid live candidate kind, id or tile".into());
+            }
+        }
+        for i in t.count..k {
+            if t.cand_kind[i] != -1
+                || t.cand_id[i] != -1
+                || t.cand_tiles[i] != [-1; 4]
+                || t.cand_feats[i * obs.feat_dim..(i + 1) * obs.feat_dim]
+                    .iter()
+                    .any(|&x| x != 0.0)
+            {
+                return Err("invalid padded candidate row".into());
+            }
+        }
+        Ok(())
     }
 }

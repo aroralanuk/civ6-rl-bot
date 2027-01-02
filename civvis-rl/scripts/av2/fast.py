@@ -103,11 +103,36 @@ def plan(doc, complete):
 
 
 def passed(kind, result):
-    if re.search(r"\b[1-9]\d* (?:deselected|filtered out|ignored)\b", result.stdout):
+    if result.returncode != 0:
         return False
-    pattern = (r"^test result: ok\. [1-9]\d* passed; 0 failed\b" if kind == "cargo"
-               else r"\b[1-9]\d* passed\b.* in [\d.]+s")
-    return result.returncode == 0 and bool(re.search(pattern, result.stdout, re.MULTILINE))
+    out = result.stdout or ""
+    if kind == "cargo":
+        summaries = re.findall(r"^test result: (.*)$", out, re.MULTILINE)
+        if not summaries:
+            return False
+        total = 0
+        for summary in summaries:
+            match = re.fullmatch(
+                r"ok\. (\d+) passed; 0 failed(?:; 0 ignored)?(?:; 0 measured)?"
+                r"(?:; 0 filtered out)?(?:; finished in [\d.]+s)?;?",
+                summary.strip(),
+            )
+            if not match:
+                return False
+            total += int(match.group(1))
+        return total > 0
+    if re.search(
+        r"\b[1-9]\d* (?:deselected|errors?|failed|filtered out|ignored|measured|reruns?|skipped|xfailed|xpassed)\b",
+        out,
+    ):
+        return False
+    lines = [line.strip() for line in out.splitlines() if line.strip()]
+    if not lines:
+        return False
+    return bool(re.fullmatch(
+        r"(?:[^,]*[\s=])?[1-9]\d* passed(?:, [1-9]\d* warnings?)? in [\d.]+s(?:\s*\([^)]+\))?[\s=]*",
+        lines[-1],
+    ))
 
 
 def run(checks):

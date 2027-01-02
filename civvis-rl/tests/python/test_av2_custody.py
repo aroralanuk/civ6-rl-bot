@@ -546,6 +546,16 @@ def test_changed_schedules_guard_blocks_otherwise_valid_base_audit(tmp_path, mon
     assert not c._verified({**valid, "changed_schedules": None})
     assert not c._verified({k: v for k, v in valid.items() if k != "changed_schedules"})
 
+    public = c._public_audit(valid, None)
+    approved = {
+        **c.POLICY["approved"],
+        "replay_sha256": public["replay_sha256"],
+        "public_denied_sha256": c._hash(public["denied"]),
+        "development_roles_sha256": c._hash(c.allocate(set(public["denied"]), verified=True)),
+        "controls_roles_sha256": c._hash(c.allocate(set(public["denied"]), verified=False)),
+    }
+    monkeypatch.setitem(c.POLICY, "approved", approved)
+
     monkeypatch.setattr(legacy, "inventory", lambda base, pin: dict(valid))
     clean = c.prepare(tmp_path / "clean")
     assert clean["roles"]["pilot"] and clean["roles"]["screen1"]
@@ -614,6 +624,7 @@ def test_ledger_replay_validates_relinked_plan_and_actual_semantics(tmp_path, ro
     def write_relinked(name, records):
         root = tmp_path / name
         c.prepare(root, fixture=True)
+        ledger = c.Ledger(root, fixture=True)
         path = root / "ledger.jsonl"
         previous = path.read_bytes()
         with path.open("ab") as f:
@@ -626,32 +637,42 @@ def test_ledger_replay_validates_relinked_plan_and_actual_semantics(tmp_path, ro
                 }) + b"\n"
                 f.write(line)
                 previous = line
-        return c.Ledger(root, fixture=True)
+        return root, ledger
 
     # Unauthorized seed in a synthetically hash-relinked plan/actual pair.
     bad_seed = [{"role": "dev", "seed": 100001, "kind": "game", "row": None, "episode": None}]
-    ledger = write_relinked("unauth", [("plan", "case", bad_seed), ("actual", "case", bad_seed)])
+    root, ledger = write_relinked("unauth", [("plan", "case", bad_seed), ("actual", "case", bad_seed)])
     with pytest.raises(ValueError, match="denied"):
         ledger.reconcile()
+    with pytest.raises(ValueError, match="denied"):
+        c.Ledger(root, fixture=True)
 
     # Empty uses list in a relinked plan/actual pair.
-    ledger = write_relinked("empty", [("plan", "case", []), ("actual", "case", [])])
+    root, ledger = write_relinked("empty", [("plan", "case", []), ("actual", "case", [])])
     with pytest.raises(ValueError):
         ledger.reconcile()
+    with pytest.raises(ValueError):
+        c.Ledger(root, fixture=True)
 
     # Boolean row accepted by int-like JSON if not strictly validated on replay.
     bool_row = [{"role": "engineering", "seed": 100001, "kind": "explicit", "row": True, "episode": 0}]
-    ledger = write_relinked("bool-row", [("plan", "case", bool_row), ("actual", "case", bool_row)])
+    root, ledger = write_relinked("bool-row", [("plan", "case", bool_row), ("actual", "case", bool_row)])
     with pytest.raises(ValueError):
         ledger.reconcile()
+    with pytest.raises(ValueError):
+        c.Ledger(root, fixture=True)
 
     # Invalid kind on relinked pair.
     bad_kind = [{"role": "engineering", "seed": 100001, "kind": "bogus", "row": 0, "episode": 0}]
-    ledger = write_relinked("bad-kind", [("plan", "case", bad_kind), ("actual", "case", bad_kind)])
+    root, ledger = write_relinked("bad-kind", [("plan", "case", bad_kind), ("actual", "case", bad_kind)])
     with pytest.raises(ValueError):
         ledger.reconcile()
+    with pytest.raises(ValueError):
+        c.Ledger(root, fixture=True)
 
     # Forged spent event on a HOLD ledger.
-    ledger = write_relinked("forged-spent", [("spent", "0" * 64, [])])
+    root, ledger = write_relinked("forged-spent", [("spent", "0" * 64, [])])
     with pytest.raises(ValueError):
         ledger.reconcile()
+    with pytest.raises(ValueError):
+        c.Ledger(root, fixture=True)

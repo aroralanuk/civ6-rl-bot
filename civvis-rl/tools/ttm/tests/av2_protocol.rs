@@ -148,10 +148,12 @@ fn cap_draw_requires_exact_turn_and_terminal_snapshots_never_reopen() {
     }
     for detail in [&mut result.native_detail, &mut result.ttm_detail] {
         detail.turns = 100;
-        for s in &mut detail.snapshots[..3] {
+        for s in &mut detail.snapshots[..2] {
             s.at_risk = true;
             s.terminal = false;
         }
+        detail.snapshots[2].at_risk = true;
+        detail.snapshots[2].terminal = true;
     }
     result.validate(&key, &spec.design).unwrap();
     for turn in [90, 100] {
@@ -277,13 +279,14 @@ fn examples_separate_public_inputs_from_event_witnesses() {
     let (split, spec) = example();
     let key = spec.keys(&split, spec.seeds[0]).unwrap()[0].clone();
     let mut sample = DecisionSample::example(key.clone());
-    sample.validate().unwrap();
+    sample.validate(&spec.design).unwrap();
     sample.chosen = sample.inputs.count;
-    assert!(sample.validate().is_err());
+    assert!(sample.validate(&spec.design).is_err());
     let mut doc = serde_json::to_value(&sample).unwrap();
     doc["inputs"]["board"] = json!({});
     assert!(serde_json::from_value::<DecisionSample>(doc).is_err());
     let event = Event::example(key);
+    event.validate(&spec.design).unwrap();
     let bytes = serde_json::to_vec(&event).unwrap();
     assert_eq!(
         serde_json::to_vec(&serde_json::from_slice::<Event>(&bytes).unwrap()).unwrap(),
@@ -750,4 +753,188 @@ fn a_sealed_commitment_never_grants_public_confirmation_access() {
     assert!(key.authorize(&split).is_err());
     key.opponent_seed_salt ^= 1;
     assert!(key.validate().is_err());
+}
+
+#[test]
+fn snapshots_reject_future_terminal_state_before_outcome_turn() {
+    let (split, spec) = example();
+    let mut key = spec.keys(&split, spec.seeds[0]).unwrap()[0].clone();
+    key.max_turns = 100;
+    let mut outcome = Outcome::example();
+    for (summary, detail) in [
+        (&mut outcome.native, &mut outcome.native_detail),
+        (&mut outcome.ttm, &mut outcome.ttm_detail),
+    ] {
+        summary.winner = Some(key.seat);
+        summary.verdict = 0;
+        summary.turn = 90;
+        detail.end_cause = "finished".into();
+        detail.turns = 90;
+        for s in &mut detail.snapshots[..2] {
+            s.at_risk = true;
+            s.terminal = false;
+        }
+        for s in &mut detail.snapshots[2..] {
+            s.at_risk = false;
+            s.terminal = true;
+        }
+    }
+    outcome.validate(&key, &spec.design).unwrap();
+
+    // Turn-25 or turn-50 snapshots cannot carry future terminal state for a turn-90 finish.
+    for idx in [0, 1] {
+        let mut bad = outcome.clone();
+        bad.ttm_detail.snapshots[idx].terminal = true;
+        assert!(bad.validate(&key, &spec.design).is_err(), "horizon idx {idx}");
+    }
+    let mut both = outcome.clone();
+    both.ttm_detail.snapshots[0].terminal = true;
+    both.ttm_detail.snapshots[1].terminal = true;
+    assert!(both.validate(&key, &spec.design).is_err());
+
+    // Arm turn count must match summary.turn.min(max_turns).
+    let mut mismatch = outcome.clone();
+    mismatch.ttm_detail.turns = 89;
+    assert!(mismatch.validate(&key, &spec.design).is_err());
+
+    // Finishing during the 25 -> 26 turn wrap permits terminal carry at horizon 25 only.
+    let mut wrap = outcome;
+    wrap.ttm.turn = 26;
+    wrap.ttm_detail.turns = 26;
+    wrap.ttm_detail.snapshots[0].at_risk = true;
+    wrap.ttm_detail.snapshots[0].terminal = true;
+    for s in &mut wrap.ttm_detail.snapshots[1..] {
+        s.at_risk = false;
+        s.terminal = true;
+    }
+    wrap.validate(&key, &spec.design).unwrap();
+}
+
+#[test]
+fn samples_bind_to_observation_layout_vocabulary_and_map_bounds() {
+    let (split, spec) = example();
+    let seed = spec.seeds[0];
+    let key = spec.keys(&split, seed).unwrap()[0].clone();
+    let base = DecisionSample::example(key);
+    base.validate(&spec.design).unwrap();
+
+    // Valid padded trailing row passes.
+    let mut padded = DecisionSample::example(base.key.clone());
+    padded.inputs.mask = vec![true, false];
+    padded.inputs.count = 1;
+    padded.inputs.cand_kind[1] = -1;
+    padded.inputs.cand_id[1] = -1;
+    padded.inputs.cand_tiles[1] = [-1; 4];
+    padded.validate(&spec.design).unwrap();
+
+    let mutations: Vec<(&str, Box<dyn Fn(&mut DecisionSample)>)> = vec![
+        ("spatial len", Box::new(|s| s.inputs.spatial = vec![0.])),
+        ("global len", Box::new(|s| s.inputs.global = vec![0.])),
+        ("cand_feats width", Box::new(|s| s.inputs.cand_feats = vec![0., 1.])),
+        ("negative live kind", Box::new(|s| s.inputs.cand_kind[0] = -1)),
+        ("oob live kind", Box::new(|s| s.inputs.cand_kind[0] = 9999)),
+        ("negative live vocab id", Box::new(|s| s.inputs.cand_id[0] = -1)),
+        ("oob vocab id", Box::new(|s| s.inputs.cand_id[0] = 2)),
+        ("extreme tile row", Box::new(|s| s.inputs.cand_tiles[0] = [999, 0, -1, -1])),
+        ("oob tile col", Box::new(|s| s.inputs.cand_tiles[0] = [0, 28, -1, -1])),
+        ("half-sentinel tile", Box::new(|s| s.inputs.cand_tiles[0] = [-1, 0, -1, -1])),
+        ("dirty padded kind", Box::new(|s| {
+            s.inputs.mask = vec![true, false];
+            s.inputs.count = 1;
+            s.inputs.cand_kind[1] = 0;
+            s.inputs.cand_id[1] = -1;
+            s.inputs.cand_tiles[1] = [-1; 4];
+        })),
+        ("dirty padded feats", Box::new(|s| {
+            s.inputs.mask = vec![true, false];
+            s.inputs.count = 1;
+            s.inputs.cand_kind[1] = -1;
+            s.inputs.cand_id[1] = -1;
+            s.inputs.cand_tiles[1] = [-1; 4];
+            s.inputs.cand_feats[144] = 1.0;
+        })),
+    ];
+    for (label, mutate) in mutations {
+        let mut bad = DecisionSample::example(base.key.clone());
+        mutate(&mut bad);
+        assert!(bad.validate(&spec.design).is_err(), "accepted {label}");
+    }
+
+    // Re-hashed tampered sample on disk is rejected on resume_map.
+    let root = std::env::temp_dir().join(format!("av2-sample-resume-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    publish_map(&root, &spec, &split, seed, |case, _, sink| {
+        sink.sample(&DecisionSample::example(case.clone()))?;
+        Ok(Outcome::example())
+    })
+    .unwrap();
+    let dir = root.join(seed.to_string());
+    let mut bad = DecisionSample::example(base.key);
+    bad.inputs.cand_tiles[0] = [500, 500, -1, -1];
+    let mut row = serde_json::to_vec(&bad).unwrap();
+    row.push(b'\n');
+    fs::write(dir.join("samples.jsonl"), &row).unwrap();
+    let mut sums: std::collections::BTreeMap<String, String> =
+        serde_json::from_slice(&fs::read(dir.join("sha256.json")).unwrap()).unwrap();
+    sums.insert("samples.jsonl".into(), sha256(&row));
+    fs::write(dir.join("sha256.json"), serde_json::to_vec(&sums).unwrap()).unwrap();
+    assert!(resume_map(&root, &spec, &split, seed).is_err());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn events_validate_seat_turn_and_state_digests_on_publish_and_resume() {
+    let (split, spec) = example();
+    let seed = spec.seeds[0];
+    let key = spec.keys(&split, seed).unwrap()[0].clone();
+
+    // Both sha256 and fnv1a64 game/log digests are accepted.
+    let mut fnv = Event::example(key.clone());
+    fnv.before.game = "fnv1a64:0123456789abcdef".into();
+    fnv.after.log = "fnv1a64:fedcba9876543210".into();
+    fnv.validate(&spec.design).unwrap();
+
+    let mutations: Vec<(&str, Box<dyn Fn(&mut Event)>)> = vec![
+        ("invalid seat", Box::new(|e| e.seat = 3)),
+        ("turn zero", Box::new(|e| e.turn = 0)),
+        ("turn past cap", Box::new(|e| e.turn = e.key.max_turns + 2)),
+        ("empty game digest", Box::new(|e| e.before.game.clear())),
+        ("malformed log digest", Box::new(|e| e.after.log = "not-a-digest".into())),
+        ("short fnv digest", Box::new(|e| e.before.game = "fnv1a64:1234".into())),
+        ("uppercase visible digest", Box::new(|e| e.after.visible = "A".repeat(64))),
+        ("empty status", Box::new(|e| e.status = "   ".into())),
+        ("empty end_cause", Box::new(|e| e.end_cause = Some("".into()))),
+        ("empty change field", Box::new(|e| e.units.push(Change {
+            field: "".into(),
+            before: json!(0),
+            after: json!(1),
+        }))),
+    ];
+    for (label, mutate) in mutations {
+        let mut bad = Event::example(key.clone());
+        mutate(&mut bad);
+        assert!(bad.validate(&spec.design).is_err(), "accepted {label}");
+    }
+
+    // Re-hashed invalid event on disk (invalid seat & empty digest) fails resume_map.
+    let root = std::env::temp_dir().join(format!("av2-event-resume-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    publish_map(&root, &spec, &split, seed, |case, _, sink| {
+        sink.event(&Event::example(case.clone()))?;
+        Ok(Outcome::example())
+    })
+    .unwrap();
+    let dir = root.join(seed.to_string());
+    let mut bad = Event::example(key);
+    bad.seat = 99;
+    bad.before.game.clear();
+    let mut row = serde_json::to_vec(&bad).unwrap();
+    row.push(b'\n');
+    fs::write(dir.join("events.jsonl"), &row).unwrap();
+    let mut sums: std::collections::BTreeMap<String, String> =
+        serde_json::from_slice(&fs::read(dir.join("sha256.json")).unwrap()).unwrap();
+    sums.insert("events.jsonl".into(), sha256(&row));
+    fs::write(dir.join("sha256.json"), serde_json::to_vec(&sums).unwrap()).unwrap();
+    assert!(resume_map(&root, &spec, &split, seed).is_err());
+    fs::remove_dir_all(root).unwrap();
 }

@@ -133,14 +133,15 @@ fn line(mut writer: impl Write, record: &impl Serialize) -> Result<()> {
     Ok(())
 }
 
-struct Files {
+struct Files<'a> {
+    design: &'a Design,
     current: Option<CaseKey>,
     uses: File,
     events: BufWriter<File>,
     samples: BufWriter<File>,
 }
 
-impl MapSink for Files {
+impl MapSink for Files<'_> {
     fn begin(&mut self, key: &CaseKey) -> Result<()> {
         self.current = Some(key.clone());
         line(&mut self.uses, key)?;
@@ -149,21 +150,19 @@ impl MapSink for Files {
     }
 }
 
-impl TraceSink for Files {
+impl TraceSink for Files<'_> {
     fn event(&mut self, event: &Event) -> Result<()> {
-        if event.schema != EVENT
-            || self.current.as_ref() != Some(&event.key)
-            || event.index.is_some_and(|i| i >= event.prefix_len)
-        {
-            return Err("invalid event key or index".into());
+        if self.current.as_ref() != Some(&event.key) {
+            return Err("event for wrong case".into());
         }
+        event.validate(self.design)?;
         line(&mut self.events, event)
     }
     fn sample(&mut self, sample: &DecisionSample) -> Result<()> {
         if self.current.as_ref() != Some(&sample.key) {
             return Err("sample for wrong case".into());
         }
-        sample.validate()?;
+        sample.validate(self.design)?;
         line(&mut self.samples, sample)
     }
 }
@@ -197,9 +196,15 @@ pub fn run_map(
     Ok(rows)
 }
 
-pub fn validate_shard(spec: &RunSpec, split: &Split, seed: u64, bytes: &[u8]) -> Result<()> {
+fn validate_shard_turns(
+    spec: &RunSpec,
+    split: &Split,
+    seed: u64,
+    bytes: &[u8],
+) -> Result<Vec<[u32; 2]>> {
     let mut lines = std::str::from_utf8(bytes)?.lines();
     let expected = digest(spec)?;
+    let mut turns = vec![];
     for key in spec.keys(split, seed)? {
         let row: OutcomeRow = serde_json::from_str(lines.next().ok_or("partial map shard")?)?;
         if row.schema != OUTCOME
@@ -211,11 +216,16 @@ pub fn validate_shard(spec: &RunSpec, split: &Split, seed: u64, bytes: &[u8]) ->
             return Err(format!("mismatched shard for {key:?}").into());
         }
         row.outcome.validate(&key, &spec.design)?;
+        turns.push([row.outcome.native.turn, row.outcome.ttm.turn]);
     }
     if lines.next().is_some() || !bytes.ends_with(b"\n") {
         return Err("extra or unterminated row".into());
     }
-    Ok(())
+    Ok(turns)
+}
+
+pub fn validate_shard(spec: &RunSpec, split: &Split, seed: u64, bytes: &[u8]) -> Result<()> {
+    validate_shard_turns(spec, split, seed, bytes).map(|_| ())
 }
 
 /// Validate the same bytes that are hashed, one record at a time. Sample
@@ -257,7 +267,7 @@ fn audit_map(
     seed: u64,
     bytes: &[u8],
 ) -> Result<Vec<u8>> {
-    validate_shard(spec, split, seed, bytes)?;
+    let turns = validate_shard_turns(spec, split, seed, bytes)?;
     let keys = spec.map_keys(split, seed)?;
     let mut sums = BTreeMap::new();
     sums.insert("outcomes.jsonl", sha256(bytes));
@@ -279,17 +289,16 @@ fn audit_map(
         if advance(&mut remaining, &event.key)? {
             next = [0; 2];
         }
+        let case_index = keys.len() - remaining.len();
+        event.validate(&spec.design)?;
         let arm = spec
             .design
             .arms
             .iter()
             .position(|id| *id == event.arm)
             .ok_or("unknown event arm")?;
-        if event.schema != EVENT
-            || event.sequence != next[arm]
-            || event.index.is_some_and(|i| i >= event.prefix_len)
-        {
-            return Err("invalid event schema, sequence or index".into());
+        if event.sequence != next[arm] || event.turn > turns[case_index][arm] {
+            return Err("invalid event sequence or turn".into());
         }
         next[arm] += 1;
         Ok(())
@@ -306,7 +315,7 @@ fn audit_map(
             return Err("duplicate or out-of-order decision sample".into());
         }
         last = Some(sample.step);
-        sample.validate()
+        sample.validate(&spec.design)
     })?;
     sums.insert("samples.jsonl", samples);
     Ok(serde_json::to_vec(&sums)?)
@@ -326,6 +335,7 @@ pub fn publish_map(dir: &Path, spec: &RunSpec, split: &Split, seed: u64, run: Ru
         return Err("map already published".into());
     }
     let mut sink = Files {
+        design: &spec.design,
         current: None,
         uses: File::create_new(tmp.join("uses.jsonl"))?,
         events: BufWriter::new(File::create_new(tmp.join("events.jsonl"))?),
@@ -562,6 +572,9 @@ impl Event {
 
 impl DecisionSample {
     pub fn example(key: CaseKey) -> Self {
+        use civvis_domination::encoder::DominationEncoder;
+        use civvis_env::plugin::Encoder;
+        let obs = DominationEncoder.spec(&EnvConfig::micro_duel());
         Self {
             schema: SAMPLE.into(),
             key,
@@ -572,9 +585,9 @@ impl DecisionSample {
             synthetic: true,
             terminal: false,
             inputs: PublicTensors {
-                spatial: vec![0.],
-                global: vec![0.],
-                cand_feats: vec![0., 1.],
+                spatial: vec![0.; obs.planes * obs.height * obs.width],
+                global: vec![0.; obs.global],
+                cand_feats: vec![0.; 2 * obs.feat_dim],
                 cand_kind: vec![0, 1],
                 cand_id: vec![0, 0],
                 cand_tiles: vec![[-1; 4]; 2],

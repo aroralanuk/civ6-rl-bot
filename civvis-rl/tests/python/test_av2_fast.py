@@ -89,15 +89,38 @@ def test_complete_demands_every_component_and_a_real_check():
 
 @pytest.mark.parametrize("kind,code,output", [
     ("cargo", 0, ""), ("cargo", 0, "test result: ok. 0 passed; 0 failed; 1 ignored"),
+    ("cargo", 0, "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"),
     ("cargo", 1, "test result: ok. 1 passed; 0 failed"),
+    ("cargo", 0, "test result: ok. 1 passed; 0 failed; 0 ignored; 1 measured; 0 filtered out"),
+    ("cargo", 0, "test result: ok. 2 passed; 0 failed; 0 ignored\ntest result: ok. 1 passed; 0 failed; 1 ignored"),
     ("pytest", 0, "1 skipped in 0.11s"), ("pytest", 5, "no tests ran"),
     ("pytest", 0, "0 passed in 0.2s"), ("pytest", 0, "1 xpassed in 0.2s"),
+    ("pytest", 0, "1 passed, 1 skipped in 0.12s"),
+    ("pytest", 0, "1 skipped, 1 passed in 0.12s"),
+    ("pytest", 0, "1 passed, 1 xfailed in 0.12s"),
+    ("pytest", 0, "1 passed, 1 xpassed in 0.12s"),
+    ("pytest", 0, "2 passed, 1 xfailed, 1 xpassed in 0.12s"),
+    ("pytest", 0, "1 passed, 1 error in 0.12s"),
+    ("pytest", 0, "1 passed, 1 rerun in 0.12s"),
+    ("pytest", 0, "1 passed in 0.12s\n1 skipped in 0.12s"),
     ("pytest", 0, "1 passed, 53 deselected in 0.12s"),
     ("pytest", 0, "53 deselected, 1 passed in 0.12s"),
     ("cargo", 0, "test result: ok. 1 passed; 0 failed; 2 ignored; 3 filtered out"),
 ])
 def test_missing_or_empty_runs_cannot_pass(kind, code, output):
     assert not fast.passed(kind, CompletedProcess([], code, output))
+
+
+@pytest.mark.parametrize("kind,output", [
+    ("cargo", "test result: ok. 2 passed; 0 failed;"),
+    ("cargo", "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s"),
+    ("cargo", "test result: ok. 0 passed; 0 failed; 0 ignored\ntest result: ok. 3 passed; 0 failed; 0 ignored"),
+    ("pytest", "12 passed in 0.42s"),
+    ("pytest", "12 passed, 2 warnings in 0.42s"),
+    ("pytest", "======= 12 passed in 62.10s (0:01:02) ======="),
+])
+def test_clean_full_suite_outputs_pass(kind, output):
+    assert fast.passed(kind, CompletedProcess([], 0, output))
 
 
 def test_dispatch_runs_every_declared_check_from_any_cwd(tmp_path, monkeypatch):
