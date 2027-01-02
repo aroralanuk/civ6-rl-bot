@@ -1,0 +1,49 @@
+{
+  "schema": "av2.protocol/1",
+  "base": "f5f79281e73f58de9de0bd2375b855b87bd73bd2",
+  "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "initializer": {
+    "repo_commit": "ad8fc2deb2089469d924d2859104c048fb9c3e72",
+    "clean": true,
+    "civvis_commit": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+    "submodule_clean": true,
+    "cargo_lock_sha256": "0b1bc3e6c752de995b5b8ca148b36212384709ad4aa48a4164c3fc770dd13e42",
+    "civvis_lock_sha256": "e69430762a4ef3fa82e44ff2776d64d420bdd3d7d9caa9f3ff7dbefc1632e57b",
+    "scripts_config_sha256": "a6c335d04b89449819c75b932b4b821217517f99a1809abcb2326d1a25710a7c",
+    "binary_sha256": "fee26775c216d1a08096b9bad9376fe7c6198e146aefb6876ca4fb4f3b3e6b01",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "platform": "aarch64-apple-darwin",
+    "profile": "release",
+    "rustflags": "",
+    "features": [
+      "v2-lab",
+      "civvis-domination/testing",
+      "civvis-env/trace",
+      "civvis/closed-experiments"
+    ],
+    "rules_fingerprint": "fnv1a64:193d6179c1b5efb3"
+  },
+  "records": [
+    "av2.split/1",
+    "av2.run/1",
+    "av2.case/1",
+    "av2.outcome/1",
+    "av2.event/1",
+    "av2.sample/1"
+  ],
+  "commands": [
+    "controls",
+    "reference",
+    "causes",
+    "executor",
+    "interventions",
+    "screen",
+    "samples",
+    "samples-final",
+    "scenarios",
+    "scenarios-final",
+    "registered",
+    "pilot",
+    "confirm"
+  ]
+}

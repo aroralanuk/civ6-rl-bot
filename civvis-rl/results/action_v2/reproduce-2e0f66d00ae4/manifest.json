@@ -1,0 +1,275 @@
+{
+  "confirmation": "HOLD",
+  "deviations": [],
+  "diagnostic": "PASS",
+  "integrated_check": "fdc4a8a0952c67154e2fa174856bb2192e765e68",
+  "ledger_after_sha256": "f8f5e1ed2c2c02cfed599d9cb4837150ff410b62a24a37d8b5b29e36e0a687db",
+  "local_directory": "artifacts/action_v2/2e0f66d00ae472e66d3eb0db0d9c699e7326069444ec0b88a9c1b7826f81b86b",
+  "local_files": 528,
+  "local_inventory_sha256": "dc2364393d224d2d84576d3237d44b852e90113422187dfb58c0e7a0f79b378e",
+  "matches": {
+    "M coverage": 100,
+    "M ttm": 100,
+    "N=U": 100,
+    "fog coverage": 100,
+    "fog native": 100,
+    "fog ttm": 100,
+    "omniscient coverage": 100,
+    "omniscient native": 100,
+    "omniscient ttm": 100,
+    "trace on/off and witness": 1
+  },
+  "original_build_json_sha256": "ab36982605d4ee9a027b4752dd0e20eff126c52eff8b4d1a0d78430d8bf6457d",
+  "original_spec_fields": {
+    "archive_checks": {
+      "counts.txt": "89eebcc51dd3129565aaf9d9464d51812a147165a6a19209cadca673b7790133",
+      "games.csv": "825087a91f9589753fe9758932bbe540263a4b58bda206526f1a2b601af34d5c",
+      "turn-137.txt": "76e8571dfc7f757fdb823d9dbe6faa4fcb2d24785d07143325341ee7d0444370"
+    },
+    "archive_sha256": "7c54fc74fae908392bdd62fb63fed83613f6062f8ea351ddd43a5cc5c52d324d",
+    "base": {
+      "cargo_lock": "2dd137e7452027de1a18e46df49001cdbe8e678f98972b6ffeabf2e12ecf7c68",
+      "dirty": "",
+      "gitlink": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+      "head": "f5f79281e73f58de9de0bd2375b855b87bd73bd2",
+      "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+      "simulator": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+      "simulator_dirty": "",
+      "simulator_lock": "e69430762a4ef3fa82e44ff2776d64d420bdd3d7d9caa9f3ff7dbefc1632e57b"
+    },
+    "binary_sha256": {
+      "baseline-control": "cba53cf207dc494f0487119ecf61c776117c519373beb0938a4faa6128d3df1f",
+      "target/release/civvis-ttm": "104a51d743de01a6143a34a614fbe1f02d17ca9a46ce969c9c149eb5a71de693"
+    },
+    "cargo": "cargo 1.97.1 (c980f4866 2026-06-30)",
+    "cli_build": "02a361e1d41403a2",
+    "driver": {
+      "cargo_lock": "2dd137e7452027de1a18e46df49001cdbe8e678f98972b6ffeabf2e12ecf7c68",
+      "dirty": "",
+      "gitlink": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+      "head": "4cb71109097d33f84b813d9187a104832872a157",
+      "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+      "simulator": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+      "simulator_dirty": "",
+      "simulator_lock": "e69430762a4ef3fa82e44ff2776d64d420bdd3d7d9caa9f3ff7dbefc1632e57b"
+    },
+    "exclusions_sha256": "f92adb7f2c8e530ec929e78b71483d34b53e63896dcacad371bf7f806c6fe666",
+    "history_build": "529c497d6fd247f3",
+    "history_commit": "dac37d07701601445a3973df41c94cad6af4458b",
+    "history_sha256": "a969d5d509ed6fb4ad84b79bf9e08ab84f9eec1afe78839dc0ce2589bb5805ea",
+    "jobs": 3,
+    "ledger_before_sha256": "d31dce6f45e16f8443daa2c03fcf4f6218743100e1d7b32751f0716e5872316e",
+    "numpy": "2.5.5",
+    "rlib_sha256": {
+      "libcivvis-9f01022aa22e65af.rlib": "1520bfc462ef7c69fb60b45a0ad62612cd9a89fd8975f4fb7a83b5a3288e0335",
+      "libcivvis_domination-2d843b8077791d68.rlib": "e6c921ae7d1cfa266cb4a76628b60a90a12fbeeeb393edff465fccadad69fe92",
+      "libcivvis_env-74829b80476fee44.rlib": "492ee4354ccfda112a9349b54119ddf955fc11af1c0fa4981a5b950a65a70280",
+      "libserde-856b84112cdb5b47.rlib": "9bde727eed0457c77aa089a2204405e6a88d03cd5b42c7f7821ae83b81a4fd74",
+      "libserde_json-2e03de878cd4e519.rlib": "b071024be3281c5c1a2e50b302586943dd1a6d2fbe4e4fc6317f0e1fd019f8a4"
+    },
+    "rules_fingerprint": "fnv1a64:193d6179c1b5efb3",
+    "run_id": "reproduce",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)\nbinary: rustc\ncommit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452\ncommit-date: 2026-07-14\nhost: aarch64-apple-darwin\nrelease: 1.97.1\nLLVM version: 22.1.6\n",
+    "settings": {
+      "cli_fog": [
+        false,
+        true
+      ],
+      "conditions": [
+        "native",
+        "control",
+        "without_purchases",
+        "menu_production",
+        "sites_only",
+        "queue_only",
+        "substitute",
+        "trace",
+        "units+buildings+trace",
+        "units+buildings+policy+noauto+trace",
+        "units+buildings+policy+noauto+routes+govs+land+formation+trace"
+      ],
+      "contract": "civvis-rl/2",
+      "driver_fog": [
+        true
+      ],
+      "executor": "L",
+      "fog_memory": true,
+      "free_cities": "Basic",
+      "k_max": 512,
+      "maps": [
+        10000,
+        10001,
+        10002,
+        10003,
+        10004,
+        10005,
+        10006,
+        10007,
+        10008,
+        10009,
+        10010,
+        10011,
+        10012,
+        10013,
+        10014,
+        10015,
+        10016,
+        10017,
+        10018,
+        10019,
+        10020,
+        10021,
+        10022,
+        10023,
+        10024,
+        10025,
+        10026,
+        10027,
+        10028,
+        10029,
+        10030,
+        10031,
+        10032,
+        10033,
+        10034,
+        10035,
+        10036,
+        10037,
+        10038,
+        10039,
+        10040,
+        10041,
+        10042,
+        10043,
+        10044,
+        10045,
+        10046,
+        10047,
+        10048,
+        10049
+      ],
+      "max_decisions": 0,
+      "max_turns": 250,
+      "opponent": "Basic",
+      "order_cap": 64,
+      "profile": "domination",
+      "replicate": 0,
+      "salt": 0,
+      "seats": [
+        0,
+        1
+      ],
+      "study": "C",
+      "teacher": "Advanced",
+      "threads_per_game": 1,
+      "trace_on": [
+        10028,
+        1
+      ],
+      "war_ledger": false
+    },
+    "source_sha256": {
+      "allocations.json": "4becd03cf81c019acf69302789ddc8f77fbf2ad805ffaa790490cc7ddaebef56",
+      "baseline.py": "fe088a8ad7e81d2d06f262d6eeaf79a10cd00fed02b21caa1e52e4f374f916d7",
+      "baseline_control.rs": "3c970d213da03dec46bf653a1e3b103e018c4a329892b291063e65bf1056d57f",
+      "baseline_factors.rs": "cd94869efb306faeb3d479ee7c7ddcd094fa7f15d2c032189fc3803e725e3c6d",
+      "baseline_menu.rs": "7fdb14befbb2cff4f4724e9bd5027d9a3714ca5306800ad7c3bd1df1650493a0",
+      "custody.py": "b460bff243749256682917415dc37b315a32f87ef37ce4f2890a4e591975f0b4",
+      "legacy_seeds.py": "ec06efd2edbf3570c108a7ec3d58b4d8811d71783572a59f79d5aa12e92c4845",
+      "order.rs": "3c553241864a35f07a9eab46f7cf4917fd081c3363566cdb9b7e3bc53b9ea222"
+    },
+    "split_sha256": "5ddbf63969dee66492ece7a56880563c96cd1e35b6b923ce1ed34de4c338ed39",
+    "workers": 4
+  },
+  "original_spec_schema": "av2.baseline/1",
+  "outputs_sha256": {
+    "cases.jsonl": "15c211cc777e0826c1352096a81e2046999fb5504df879828235fb2191095e5e",
+    "compiled.json": "432efbd74e31ea5c8e526d92548f7895706196042b3f846452d6b8c6b0ffa223",
+    "counts.txt": "89eebcc51dd3129565aaf9d9464d51812a147165a6a19209cadca673b7790133",
+    "deltas.md": "27e41208cfbb47cc33abbb07110b7d9896c031d5788e9700ce62c4c40cb0525e",
+    "driver/turn137/10028.jsonl": "11c29bb67f9d22c07c123027dd7e6814336dd86b138b28b9cfd79951e078f900",
+    "games.csv": "825087a91f9589753fe9758932bbe540263a4b58bda206526f1a2b601af34d5c",
+    "pilot.json": "a27a6ce9231e19446c4d265e5fbfb90df86761b1b5f4889af5a3c9395469085a",
+    "ttm_basic_t250.jsonl": "9643d674ead65ded5e4ba5cba84d56ee8b979545f2bd4b53cbb6bc5e8b09226d",
+    "turn-137.txt": "76e8571dfc7f757fdb823d9dbe6faa4fcb2d24785d07143325341ee7d0444370",
+    "turn137.jsonl": "b7eb839a077842d8b747ad24e125c22a37c50e8903a945d27dce5a847192615a"
+  },
+  "public_roles_sha256": "37a48dbcca5d22e790921bf876d6036516f8a9622846dd8ca7dc4eeda531fe83",
+  "run_sha256": "2e0f66d00ae472e66d3eb0db0d9c699e7326069444ec0b88a9c1b7826f81b86b",
+  "starts": 1401,
+  "task": 24,
+  "timings": {
+    "build": {
+      "cpu_seconds": 430.440711,
+      "wall_seconds": 178.83714299998246
+    },
+    "control": {
+      "cpu_seconds": 123.2445339999997,
+      "wall_seconds": 31.663220332935452
+    },
+    "forecast_seconds": 825.3193480000003,
+    "games": {
+      "cpu_seconds": 3476.030774,
+      "wall_seconds": 918.568426416954
+    },
+    "legacy_remaining": {
+      "cpu_seconds": 817.607309,
+      "wall_seconds": 214.482374999905
+    },
+    "menu_production": {
+      "cpu_seconds": 130.470413,
+      "wall_seconds": 33.60822516598273
+    },
+    "pilot_cli": {
+      "cpu_seconds": 15.907531000000063,
+      "wall_seconds": 16.225977499969304
+    },
+    "pilot_driver": {
+      "cpu_seconds": 51.465476999999964,
+      "wall_seconds": 18.425126416026615
+    },
+    "pilot_starts": 29,
+    "queue_only": {
+      "cpu_seconds": 123.00575500000014,
+      "wall_seconds": 31.80354120908305
+    },
+    "remaining_starts": 1372,
+    "sites_only": {
+      "cpu_seconds": 128.88760600000023,
+      "wall_seconds": 33.320948417065665
+    },
+    "substitute": {
+      "cpu_seconds": 126.75518599999987,
+      "wall_seconds": 32.45244966703467
+    },
+    "total": {
+      "cpu_seconds": 3907.749905,
+      "wall_seconds": 1098.9019699580967
+    },
+    "trace": {
+      "cpu_seconds": 338.55933400000004,
+      "wall_seconds": 87.64385224995203
+    },
+    "trace_on": {
+      "cpu_seconds": 1.8167779999999993,
+      "wall_seconds": 1.8177345419535413
+    },
+    "units+buildings+policy+noauto+routes+govs+land+formation+trace": {
+      "cpu_seconds": 633.3210410000002,
+      "wall_seconds": 164.2672110409476
+    },
+    "units+buildings+policy+noauto+trace": {
+      "cpu_seconds": 439.9005400000001,
+      "wall_seconds": 112.43816341704223
+    },
+    "units+buildings+trace": {
+      "cpu_seconds": 347.66329799999994,
+      "wall_seconds": 89.01507375005167
+    },
+    "without_purchases": {
+      "cpu_seconds": 197.425563,
+      "wall_seconds": 51.40395362500567
+    }
+  },
+  "verified_fog_sha256": "98ea1ca4d363a1cc8220ffb4ac41f81b94332c794e5796ebfca0dcadc61d48ed"
+}
