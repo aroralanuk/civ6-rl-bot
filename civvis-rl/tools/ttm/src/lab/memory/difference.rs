@@ -177,6 +177,45 @@ impl Bindings {
         entries!("players.policies", None, a.policies, b.policies);
         fields!("players", None, a, b; research, civic);
         entries!("at_war", None, expected.at_war, g.at_war);
+        if let (Ok(Value::Object(exp)), Ok(Value::Object(obs))) = (
+            self.projected_player_panel(expected, seat, true),
+            Self::observed_player_panel(actual, true),
+        ) {
+            for (k, ev) in &exp {
+                let ov = obs.get(k);
+                if ov != Some(ev) {
+                    return difference(&format!("players.{k}"), None, ev, ov);
+                }
+            }
+            for (k, ov) in &obs {
+                if !exp.contains_key(k) {
+                    return difference(&format!("players.{k}"), None, Value::Null, ov);
+                }
+            }
+        }
+        if !self.same_owned_cities(expected, actual).unwrap_or(false) {
+            for projected in expected.cities.values().filter(|c| c.owner == seat) {
+                let Some(id) = self.cities.get(&projected.id) else {
+                    return difference("cities.binding", Some(projected.id), projected.id, Value::Null);
+                };
+                let Some(observed) = g.cities.get(id) else {
+                    return difference("cities.present", Some(*id), city(projected), Value::Null);
+                };
+                if let (Ok(Value::Object(exp)), Ok(Value::Object(obs))) = (
+                    serde_json::to_value(projected),
+                    serde_json::to_value(observed),
+                ) {
+                    for (k, ev) in &exp {
+                        if k != "id" && obs.get(k) != Some(ev) {
+                            return difference(&format!("cities.{k}"), Some(*id), ev, obs.get(k));
+                        }
+                    }
+                }
+            }
+        }
+        if !self.same_public_world(expected, actual) {
+            return difference("public_world", None, reason, Value::Null);
+        }
         unreachable!("no difference for failed identity check: {reason}")
     }
 }
