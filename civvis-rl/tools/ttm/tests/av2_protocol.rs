@@ -200,6 +200,9 @@ fn reject_impossible_winner_and_verdict_combinations_before_publication() {
 
 #[test]
 fn lab_protocol_requires_trace_provenance() {
+    let _: fn(&mut civvis_env::env::Env, bool) = civvis_env::env::Env::set_trace;
+    let _: fn(&mut civvis_env::env::Env) -> Vec<civvis_env::trace::Event> =
+        civvis_env::env::Env::drain_trace;
     let (_, spec) = example();
     let mut build = spec.build;
     assert!(build.features.iter().any(|f| f == "civvis-env/trace"));

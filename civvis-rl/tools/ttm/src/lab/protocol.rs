@@ -336,6 +336,11 @@ impl BuildStamp {
         "civvis-env/trace",
         "civvis/closed-experiments",
     ];
+    // Bind the declared civvis-env/trace capability to compiled symbols so
+    // dropping the Cargo feature breaks compilation instead of passing tests.
+    const _TRACE_SET: fn(&mut civvis_env::env::Env, bool) = civvis_env::env::Env::set_trace;
+    const _TRACE_DRAIN: fn(&mut civvis_env::env::Env) -> Vec<civvis_env::trace::Event> =
+        civvis_env::env::Env::drain_trace;
 
     pub fn current() -> Result<Self> {
         if env::vars_os().any(|(k, _)| k.as_encoded_bytes().starts_with(b"CIVVIS_")) {
