@@ -254,6 +254,15 @@ def _header(split_hash):
     return _encode({"event": "allocation", "split_sha256": split_hash}) + b"\n"
 
 
+def _validate_use_row(row, roster):
+    if (not isinstance(row, dict)
+            or set(row) != {"role", "seed", "kind", "row", "episode"}
+            or type(row["role"]) is not str
+            or type(row["kind"]) is not str):
+        raise ValueError("invalid ledger use")
+    Use(**row).validate(roster)
+
+
 class Ledger:
     """One reservation per case/shard ID, followed by its ordered observed uses."""
 
@@ -283,16 +292,25 @@ class Ledger:
             spent = False
             for line in f:
                 entry = json.loads(line)
-                if not line.endswith(b"\n") or entry["previous"] != sha256(previous).hexdigest():
+                if (not isinstance(entry, dict)
+                        or set(entry) != {"event", "id", "uses", "previous"}
+                        or line != _encode(entry) + b"\n"
+                        or entry["previous"] != sha256(previous).hexdigest()):
                     raise ValueError("broken ledger chain")
                 previous = line
-                action, name = entry["event"], entry["id"]
-                if action == "plan" and name not in plans and not spent:
-                    plans[name] = entry["uses"]
+                action, name, rows = entry["event"], entry["id"], entry["uses"]
+                if not isinstance(name, str) or not name.strip() or not isinstance(rows, list):
+                    raise ValueError("ledger violation")
+                if action == "plan" and name not in plans and not spent and rows:
+                    for row in rows:
+                        _validate_use_row(row, self.roster)
+                    plans[name] = rows
                 elif (action == "actual" and name in plans and name not in actuals
-                      and _encode(entry["uses"]) == _encode(plans[name]) and not spent):
+                      and _encode(rows) == _encode(plans[name]) and not spent):
                     actuals.add(name)
-                elif action == "spent" and not spent and actuals == plans.keys():
+                elif (action == "spent" and not spent and actuals == plans.keys()
+                      and rows == []
+                      and self.roster.document["confirmation"] == {"state": "SEALED", "digest": name}):
                     spent = True
                 else:
                     raise ValueError("ledger violation")

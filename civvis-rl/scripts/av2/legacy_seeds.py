@@ -214,8 +214,9 @@ def bounded_uses():
     return ids
 
 
-# Restrict the comparison to inherited schedule sources. Newly added v2 files
-# and a workspace lock extension must not silently change a replay generator.
+# Restrict the comparison to inherited schedule sources. Watch entire source
+# directories so newly added generators are detected; only explicitly audited
+# AV2-only test files added since BASE are exempt.
 SOURCES = [
     "crates/env/src/seed.rs", "crates/env/src/vec.rs", "crates/env/src/vec/slot.rs",
     "crates/env/src/config.rs", "crates/env/benches", "crates/env/tests",
@@ -225,6 +226,21 @@ SOURCES = [
     "scripts/rollout_hashes.py", "scripts/determinism.sh", "scripts/portability.sh",
     "scripts/ttm.md", "scripts/bench_scaling.py", "fuzz/FINDINGS.md", "fuzz/fuzz_targets",
 ]
+AUDITED_ADDITIONS = frozenset({
+    "tests/python/test_av2_custody.py",
+    "tests/python/test_av2_gates.py",
+})
+
+
+def _changed_schedules(base, blobs):
+    candidates = set()
+    for args in (
+        ("diff", "--name-only", "--relative", base, "--", *SOURCES),
+        ("diff", "--cached", "--name-only", "--relative", base, "--", *SOURCES),
+        ("ls-files", "--others", "--exclude-standard", "--", *SOURCES),
+    ):
+        candidates.update(_git(*args).decode().splitlines())
+    return sorted(path for path in candidates if path in blobs or path not in AUDITED_ADDITIONS)
 
 
 def inventory(base, pin):
@@ -236,7 +252,7 @@ def inventory(base, pin):
     for entry in _git("ls-tree", "-r", base, "--", *SOURCES).decode().splitlines():
         info, name = entry.split("\t")
         blobs[name] = info.split()[2]
-    changed = _git("diff", "--name-only", "--relative", base, "--", *blobs).decode().splitlines()
+    changed = _changed_schedules(base, blobs)
     if np.__version__ != "2.5.5" or sys.version_info[:2] != (3, 12):
         raise ValueError("use Python 3.12 and numpy==2.5.5")
     with TemporaryDirectory() as work:

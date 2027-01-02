@@ -415,3 +415,129 @@ def test_engineering_evidence_must_be_nonempty_complete_and_reserved(tmp_path):
                 b'{"seed":678901,"allowed":true}\n', b'{"seed":770001,"allowed":true}\n'):
         log.write_bytes(bad)
         assert not legacy.checked_log(log, audit, sha256(bad).hexdigest())
+
+
+def test_changed_schedules_guard_blocks_otherwise_valid_base_audit(tmp_path, monkeypatch):
+    replay = {"base/menu": [100001]}
+    monkeypatch.setattr(legacy, "REPLAY_SHA256", sha256(c._encode(replay)).hexdigest())
+    valid = {
+        "source": "BASE",
+        "changed_schedules": [],
+        "task15": legacy.HISTORICAL,
+        "replay": replay,
+        "denied": sorted(set.union(*c.FIXED.values())),
+    }
+    assert c._verified(valid)
+    assert not c._verified({**valid, "changed_schedules": ["crates/env/tests/new_gen.rs"]})
+    assert not c._verified({**valid, "changed_schedules": None})
+    assert not c._verified({k: v for k, v in valid.items() if k != "changed_schedules"})
+
+    monkeypatch.setattr(legacy, "inventory", lambda base, pin: dict(valid))
+    clean = c.prepare(tmp_path / "clean")
+    assert clean["roles"]["pilot"] and clean["roles"]["screen1"]
+
+    changed = {**valid, "changed_schedules": ["crates/env/tests/new_gen.rs"]}
+    monkeypatch.setattr(legacy, "inventory", lambda base, pin: dict(changed))
+    blocked = c.prepare(tmp_path / "blocked")
+    assert not blocked["roles"]["pilot"] and not blocked["roles"]["screen1"]
+    assert blocked["roles"]["dev"] == list(range(10000, 10050))
+
+
+def test_inventory_detects_added_and_untracked_generators_under_sources(tmp_path, monkeypatch):
+    import subprocess
+
+    repo = tmp_path / "repo"
+    rl = repo / "civvis-rl"
+    (rl / "crates/env/tests").mkdir(parents=True)
+    (rl / "tests/python").mkdir(parents=True)
+    (rl / "crates/env/tests/props.rs").write_text("base\n")
+
+    def git(*args, cwd=rl):
+        return subprocess.check_output(["git", *args], cwd=cwd)
+
+    git("init", "-q", cwd=repo)
+    git("config", "user.email", "test@example.com", cwd=repo)
+    git("config", "user.name", "Test", cwd=repo)
+    git("add", "civvis-rl/crates/env/tests/props.rs", cwd=repo)
+    git("commit", "-q", "-m", "base", cwd=repo)
+    base = git("rev-parse", "HEAD").decode().strip()
+
+    monkeypatch.setattr(legacy, "ROOT", rl)
+    blobs = {"crates/env/tests/props.rs": git("rev-parse", "HEAD:civvis-rl/crates/env/tests/props.rs").decode().strip()}
+    assert legacy._changed_schedules(base, blobs) == []
+
+    # Audited AV2-only test additions stay clean.
+    (rl / "tests/python/test_av2_custody.py").write_text("# audited\n")
+    assert legacy._changed_schedules(base, blobs) == []
+
+    # Untracked new generator under a watched directory must be detected.
+    new_gen = rl / "crates/env/tests/new_seed_gen.rs"
+    new_gen.write_text("// new seeded generator\n")
+    assert legacy._changed_schedules(base, blobs) == ["crates/env/tests/new_seed_gen.rs"]
+
+    # Committed new generator under a watched directory must also be detected.
+    git("add", "crates/env/tests/new_seed_gen.rs")
+    git("commit", "-q", "-m", "add generator")
+    assert legacy._changed_schedules(base, blobs) == ["crates/env/tests/new_seed_gen.rs"]
+
+    # Modifying a BASE file is detected even if someone tries to list it.
+    (rl / "crates/env/tests/props.rs").write_text("changed\n")
+    assert legacy._changed_schedules(base, blobs) == [
+        "crates/env/tests/new_seed_gen.rs",
+        "crates/env/tests/props.rs",
+    ]
+    (rl / "crates/env/tests/props.rs").write_text("base\n")
+
+    # New unreviewed test file under tests/python must also be detected.
+    (rl / "tests/python/test_new_seeded.py").write_text("# unreviewed\n")
+    assert legacy._changed_schedules(base, blobs) == [
+        "crates/env/tests/new_seed_gen.rs",
+        "tests/python/test_new_seeded.py",
+    ]
+
+
+def test_ledger_replay_validates_relinked_plan_and_actual_semantics(tmp_path, roster):
+    def write_relinked(name, records):
+        root = tmp_path / name
+        c.prepare(root, fixture=True)
+        path = root / "ledger.jsonl"
+        previous = path.read_bytes()
+        with path.open("ab") as f:
+            for event, case_id, uses in records:
+                line = c._encode({
+                    "previous": sha256(previous).hexdigest(),
+                    "event": event,
+                    "id": case_id,
+                    "uses": uses,
+                }) + b"\n"
+                f.write(line)
+                previous = line
+        return c.Ledger(root, fixture=True)
+
+    # Unauthorized seed in a synthetically hash-relinked plan/actual pair.
+    bad_seed = [{"role": "dev", "seed": 100001, "kind": "game", "row": None, "episode": None}]
+    ledger = write_relinked("unauth", [("plan", "case", bad_seed), ("actual", "case", bad_seed)])
+    with pytest.raises(ValueError, match="denied"):
+        ledger.reconcile()
+
+    # Empty uses list in a relinked plan/actual pair.
+    ledger = write_relinked("empty", [("plan", "case", []), ("actual", "case", [])])
+    with pytest.raises(ValueError):
+        ledger.reconcile()
+
+    # Boolean row accepted by int-like JSON if not strictly validated on replay.
+    bool_row = [{"role": "engineering", "seed": 100001, "kind": "explicit", "row": True, "episode": 0}]
+    ledger = write_relinked("bool-row", [("plan", "case", bool_row), ("actual", "case", bool_row)])
+    with pytest.raises(ValueError):
+        ledger.reconcile()
+
+    # Invalid kind on relinked pair.
+    bad_kind = [{"role": "engineering", "seed": 100001, "kind": "bogus", "row": 0, "episode": 0}]
+    ledger = write_relinked("bad-kind", [("plan", "case", bad_kind), ("actual", "case", bad_kind)])
+    with pytest.raises(ValueError):
+        ledger.reconcile()
+
+    # Forged spent event on a HOLD ledger.
+    ledger = write_relinked("forged-spent", [("spent", "0" * 64, [])])
+    with pytest.raises(ValueError):
+        ledger.reconcile()
