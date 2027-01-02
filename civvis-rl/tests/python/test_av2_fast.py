@@ -123,6 +123,20 @@ def test_clean_full_suite_outputs_pass(kind, output):
     assert fast.passed(kind, CompletedProcess([], 0, output))
 
 
+def test_task_25_plan_covers_integration_lib_and_python_safeguards():
+    checks, _ = fast.plan(roster(list(range(20, 25)), 25), False)
+    task_25 = [argv for n, argv in checks if n == 25]
+    assert task_25 == [
+        fast.rust_test("controls"),
+        fast.rust_lib(),
+        fast.python_test("controls"),
+    ]
+    registered = {argv[-1] for commands in fast.CHECKS.values() for argv in commands}
+    for path in sorted((ROOT / "tests/python").glob("test_av2_*.py")):
+        rel = str(path.relative_to(ROOT))
+        assert rel in registered, f"unregistered AV2 Python test suite: {rel}"
+
+
 def test_dispatch_runs_every_declared_check_from_any_cwd(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     checks, _ = fast.plan(roster([20, 22]), False)

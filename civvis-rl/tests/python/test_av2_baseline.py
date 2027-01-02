@@ -182,11 +182,31 @@ def test_complete_matrix_and_unfiltered_control_gate():
     assert b.control_deltas(summary(), u)
 
 
+def trace_fixture(monkeypatch):
+    event = dict(turn=137, actual_turn=137, seed=10028, seat=1, offset=42,
+                 line="T137: observed", offered=False, actual_actor_present=False,
+                 request={"attack": {"unit": 130}}, actual_government="test")
+    monkeypatch.setattr(b, "TRACE_SHA", sha256(b"T137: observed\n").hexdigest())
+    monkeypatch.setattr(b, "TRACE_EVENTS_SHA", sha256(b.encode(event) + b"\n").hexdigest())
+    return [event]
+
+
+@pytest.mark.parametrize("field,wrong", [
+    ("actual_turn", 138), ("actual_actor_present", True), ("offered", True),
+    ("request", {"end_turn": {}}), ("offset", 41), ("actual_government", "other"),
+])
+def test_trace_rejects_contradictory_structure_with_identical_text(monkeypatch, field, wrong):
+    events = trace_fixture(monkeypatch)
+    events[0][field] = wrong
+    assert b.trace_deltas({}, {}, events)
+    del events[0][field]
+    assert b.trace_deltas({}, {}, events)
+
+
 def test_trace_observes_without_perturbation(monkeypatch):
     row = dict(condition="trace", seed=10028, seat=1, ttm=summary(),
                coverage=pair()["coverage"], hashes={"menu": "abc", "log": "123"})
-    events = [dict(turn=137, seed=10028, seat=1, line="T137: observed")]
-    monkeypatch.setattr(b, "TRACE_SHA", sha256(b"T137: observed\n").hexdigest())
+    events = trace_fixture(monkeypatch)
     assert b.trace_deltas(row, deepcopy(row), events) == []
     for key in ("ttm", "coverage", "hashes"):
         assert b.trace_deltas(row, {**row, key: {}}, events)
@@ -233,8 +253,7 @@ def test_captured_drift_is_keyed_by_mode_seat_and_field(monkeypatch):
     new[10012, 1, False]["ttm"]["power"][0] += 1e-10
     cases["control", 10002, 0]["refused"] = 1
     cases["trace", 10001, 1]["coverage"]["requested"]["end_turn"] -= 1
-    monkeypatch.setattr(b, "TRACE_SHA", sha256(b"T137: observed\n").hexdigest())
-    events = [dict(turn=137, seed=10028, seat=1, line="T137: observed")]
+    events = trace_fixture(monkeypatch)
     totals, changes = b.compare(new, history, cases, cases["trace", 10028, 1], events)
     assert totals["N=U"] == totals["M coverage"] == totals["omniscient ttm"] == 99
     assert {(c["key"], c["field"]) for c in changes} == {

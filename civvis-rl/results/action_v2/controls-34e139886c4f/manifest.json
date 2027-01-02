@@ -1,0 +1,62 @@
+{
+  "audit_sha256": "5ecc75b7149c17591ece333861bfb317006d4c2ae0931fa4b9d1429cc3c5d534",
+  "base": "f5f79281e73f58de9de0bd2375b855b87bd73bd2",
+  "binary_sha256": "8ea29a5fe35c5cdcc9c16926aaa4c1ec2a934207938b1421acddd49dfba86098",
+  "checked_release": "fcad0038df6847c8e28be5daed9e92ff0966734a",
+  "claim": "Task 25 development controls only",
+  "confirmation": "HOLD",
+  "controls": {
+    "comparison": {
+      "baseline": "f5f79281e73f58de9de0bd2375b855b87bd73bd2",
+      "historical_sha256": "a969d5d509ed6fb4ad84b79bf9e08ab84f9eec1afe78839dc0ce2589bb5805ea",
+      "matches": 100,
+      "mismatches": [],
+      "pairs_sha256": "e7af66c91026e0be2cc8c3b66cf0de43709d44a1fa6e9305e2921dffd463bbe2"
+    },
+    "expected_maps": 50,
+    "keys": 100,
+    "mode": "fog",
+    "resume": {
+      "exit": 0,
+      "files": 280,
+      "inventory": "496ceb7bb92288d0c15f3ec0223f6f3ff367dc3f97a5a9fa9c46e70da08140a1",
+      "same_content": true,
+      "starts": 0,
+      "stdout": "e7af66c91026e0be2cc8c3b66cf0de43709d44a1fa6e9305e2921dffd463bbe2"
+    },
+    "stage_order": [
+      "N0",
+      "N",
+      "U",
+      "replay-N",
+      "replay-U"
+    ],
+    "starts": 500
+  },
+  "diagnostic_resources": {
+    "cpu_seconds": 6187.474481,
+    "memory": 51539607552,
+    "peak_child_rss_bytes": 390381568,
+    "physical_cores": 12,
+    "wall_seconds": 1586.776160166948,
+    "workers": 4
+  },
+  "engineering_development": 119,
+  "engineering_earlier_release": 27,
+  "exclusions_sha256": "4eca0728b5ed40517f175055cd0e419da534f5401e75753051c4079dbce15957",
+  "integrated_source": "cc89c0df7512df0a7cdd16599e087b158f986ca5",
+  "ledger_sha256": "7b3eef5d35167231e7a3220731ab15ac712c3710a5840efbc8f9edfb243cca5e",
+  "local_directory": "artifacts/action_v2/34e139886c4f7ac6385ae4a269bc42e0f0ef9154c37c04bc27928899058521ef",
+  "local_files": 458,
+  "local_inventory_sha256": "ac87a24f1fd7ee2dd4a8f7898a6e5e76c4761a821fd5a3e7e733914d1c90f9e6",
+  "pairs_sha256": "e7af66c91026e0be2cc8c3b66cf0de43709d44a1fa6e9305e2921dffd463bbe2",
+  "pin": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "projected_starts_sha256": "d87f81d6b2f49c61ceba46aee797f6db5ac6cef81526ff36ac9fddfbcba64942",
+  "release_test_starts": 27,
+  "roles_sha256": "37a48dbcca5d22e790921bf876d6036516f8a9622846dd8ca7dc4eeda531fe83",
+  "run_sha256": "34e139886c4f7ac6385ae4a269bc42e0f0ef9154c37c04bc27928899058521ef",
+  "schema": "av2.controls-report/1",
+  "source": "83aea1a1197b2452a2880349f08ae6d7a558a896",
+  "split_sha256": "b27ea41f81635dc7efaed82a86c68cacec6029724af9918773729c7bd318aa75",
+  "witnesses_sha256": "7bc20d7774b8a6bb26ea6df934d60340dedc7bb9765d53347c17a6f6d0d5a591"
+}

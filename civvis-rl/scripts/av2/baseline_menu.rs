@@ -397,6 +397,7 @@ impl Shadow {
         self.game
             .apply(seat, action)
             .expect("shadow prefix diverged");
+        assert_eq!((real.turn, real.current), (137, seat), "stale trace board");
         let offered = replay.menu(137).contains(action);
         let mut event = json!({
             "seed": real.seed, "seat": seat, "turn": 137, "offset": offset,
@@ -436,6 +437,7 @@ impl Shadow {
                 let Some((kind, city)) = self.purchases.get(unit) else {
                     return;
                 };
+                assert!(!offered, "missing actor was offered in the menu");
                 event["actual_actor_present"] = json!(false);
                 format!("T137 bought {kind} id {unit} city {city}, then {action:?} absent in menu")
             }

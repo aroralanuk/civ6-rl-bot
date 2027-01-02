@@ -155,12 +155,15 @@ file = path / "ledger.jsonl"
 saved = file.read_bytes()
 file.write_bytes(saved[:-1] + b" \n")
 compare(path, False)
-file.write_bytes(saved)
-try:
-    ledger.actual("unexpected", uses)
-except ValueError:
-    pass
-compare(path, False)
+for key in ("unexpected", "", "   ", None):
+    file.write_bytes(saved)
+    try:
+        ledger.actual(key, uses)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("accepted an unplanned actual report")
+    compare(path, False)
 compare(install("raw-replay", controls, b'{"source":"unknown","denied":[],"replay":null}\n'), False)
 
 for name, seed, actual, tail in [

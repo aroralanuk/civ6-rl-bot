@@ -27,6 +27,11 @@ def rust_test(name, package="ttm", features="v2-lab"):
             "--features", features, "--test", f"av2_{name}"]
 
 
+def rust_lib(package="ttm", features="v2-lab"):
+    return ["cargo", "test", "--locked", "--release", "-p", f"civvis-{package}",
+            "--features", features, "--lib"]
+
+
 def domain(name):
     return rust_test(name, "domination", "testing")
 
@@ -38,7 +43,7 @@ CHECKS = {
     22: [python_test("gates")],
     23: [rust_test("trace", "env", "trace,audit,testing")],
     24: [python_test("baseline")],
-    25: [rust_test("controls")],
+    25: [rust_test("controls"), rust_lib(), python_test("controls")],
     26: [rust_test("reference")],
     27: [rust_test("causes"), python_test("causes")],
     28: [rust_test("executor")],

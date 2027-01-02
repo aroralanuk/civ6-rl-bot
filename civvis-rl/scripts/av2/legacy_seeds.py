@@ -229,6 +229,7 @@ SOURCES = [
 AUDITED_ADDITIONS = frozenset({
     "crates/env/tests/av2_trace.rs",
     "tests/python/test_av2_baseline.py",
+    "tests/python/test_av2_controls.py",
     "tests/python/test_av2_custody.py",
     "tests/python/test_av2_fast.py",
     "tests/python/test_av2_gates.py",

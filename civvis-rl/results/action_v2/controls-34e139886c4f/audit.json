@@ -1,0 +1,78 @@
+{
+  "confirmation": "HOLD",
+  "controls": 100,
+  "dev_starts": 500,
+  "diagnosis_sha256": "6972164b78ff3d66b074b950aa958b2915e6e656eaee46e40d5017db6c12fc1a",
+  "event_counts": {
+    "N/N0=N": 100,
+    "N/ai_turn": 100,
+    "N/full_log_replay": 100,
+    "U/N_vs_U": 200,
+    "U/ai_turn": 100,
+    "U/full_log_replay": 100,
+    "U/proposal_vs_U": 100
+  },
+  "events": 800,
+  "historical_sha256": "a969d5d509ed6fb4ad84b79bf9e08ab84f9eec1afe78839dc0ce2589bb5805ea",
+  "integration": "fcad0038df6847c8e28be5daed9e92ff0966734a",
+  "military_wins": 14,
+  "mode": "fog",
+  "native_wins": 18,
+  "pairs_sha256": "e7af66c91026e0be2cc8c3b66cf0de43709d44a1fa6e9305e2921dffd463bbe2",
+  "plain_full_log_replay_diagnoses": [
+    {
+      "fog_honest": true,
+      "free_cities": "Basic",
+      "max_turns": 250,
+      "opp": "Basic",
+      "opponent_seed_salt": 0,
+      "replicate": 0,
+      "seat": 0,
+      "seed": 10009,
+      "study": "C"
+    },
+    {
+      "fog_honest": true,
+      "free_cities": "Basic",
+      "max_turns": 250,
+      "opp": "Basic",
+      "opponent_seed_salt": 0,
+      "replicate": 0,
+      "seat": 0,
+      "seed": 10033,
+      "study": "C"
+    }
+  ],
+  "plain_full_log_replay_state_equality": "FAIL",
+  "raw_view_differences_explained_by_notes": {
+    "N/full_log_replay": 99,
+    "U/N_vs_U": 200,
+    "U/proposal_vs_U": 100
+  },
+  "replay_counters": {
+    "N_vs_U_drift_boundaries": 48601,
+    "ai_fallbacks": 0,
+    "ai_turns": 48651,
+    "full_log_game_drift": 1,
+    "full_log_replayed": 100,
+    "full_log_view_drift": 1,
+    "full_log_view_without_notes_drift": 1,
+    "judge_batches": 48651,
+    "opponent_faith_milli": 173940600,
+    "opponent_gold_milli": 1607795400,
+    "proposal_drift_boundaries": 12552,
+    "replay_applied": 830914,
+    "replay_refusals": 0,
+    "replay_requested": 830914,
+    "replay_skips": 0,
+    "successful_orders": 1452936,
+    "teacher_faith_milli": 252635400,
+    "teacher_gold_milli": 1372336000,
+    "teacher_uses_player_observation": 100
+  },
+  "run_sha256": "34e139886c4f7ac6385ae4a269bc42e0f0ef9154c37c04bc27928899058521ef",
+  "separately_checked_starts": 4,
+  "study": "C",
+  "task24_reference_sha256": "98ea1ca4d363a1cc8220ffb4ac41f81b94332c794e5796ebfca0dcadc61d48ed",
+  "witnesses_sha256": "7bc20d7774b8a6bb26ea6df934d60340dedc7bb9765d53347c17a6f6d0d5a591"
+}

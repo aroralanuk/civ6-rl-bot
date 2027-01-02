@@ -1,0 +1,113 @@
+{
+  "attempt": "visibility-01",
+  "binary_sha256": "3dcda4fcb11766705516dce033d2e4ad27c02dd7eab6672f3b441df789a14c8e",
+  "build_sha256": "194d467b594f1fadcbd85ed362318ead601d26fe03d88a1d315e7ab07882b964",
+  "ledger_sha256": "9c3be230ef1e41b1db44a8c275cd49b3eaf9af36c1a4de75a5efbccf7164d18a",
+  "physical_starts": 4,
+  "proofs": [
+    {
+      "boundaries": 500,
+      "fields": [],
+      "first_teacher_change": {
+        "diff": {
+          "count": 1,
+          "examples": [
+            {
+              "field": "/players/0/tourism_pressure/1",
+              "native": 0.0,
+              "replay": 1.137765
+            }
+          ]
+        },
+        "log_len": 292,
+        "turn": 25
+      },
+      "fog_spans": [],
+      "game_spans": [
+        {
+          "actions_sha256": "bbb7af90b993de71947c9c6d74c2540883f90c749e7a0f4010c481e97035169b",
+          "actor": 1,
+          "end_exclusive": 292,
+          "start": 285,
+          "turn": 24
+        }
+      ],
+      "grouped_fog_mismatches": 0,
+      "grouped_game_mismatches": 0,
+      "grouped_teacher_effects": 0,
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 250,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 10009,
+        "study": "C"
+      },
+      "plain_fog_mismatches": 0,
+      "plain_game_mismatches": 453,
+      "plain_teacher_effects": 226,
+      "proof_sha256": "fd1864bfac07fa643eb1ce4bd5ee83848b43e82667fb76dde6ed15ac3167168f",
+      "teacher_frames": 250,
+      "terminal_game": {
+        "count": 1,
+        "examples": [
+          {
+            "field": "/players/0/tourism_pressure/1",
+            "native": 30493.911342374988,
+            "replay": 30495.049107374987
+          }
+        ]
+      },
+      "turn": 251
+    },
+    {
+      "boundaries": 370,
+      "fields": [
+        {
+          "alive": false,
+          "field": "remembered_cities",
+          "seat": 1
+        }
+      ],
+      "first_teacher_change": null,
+      "fog_spans": [
+        {
+          "actions_sha256": "425ddbbdfb5edf82dbf126fd747329ca18b85eba158cecfca4d4235723d95680",
+          "actor": 1,
+          "end_exclusive": 6703,
+          "start": 6675,
+          "turn": 144
+        }
+      ],
+      "game_spans": [],
+      "grouped_fog_mismatches": 0,
+      "grouped_game_mismatches": 0,
+      "grouped_teacher_effects": 0,
+      "key": {
+        "fog_honest": true,
+        "free_cities": "Basic",
+        "max_turns": 250,
+        "opp": "Basic",
+        "opponent_seed_salt": 0,
+        "replicate": 0,
+        "seat": 0,
+        "seed": 10033,
+        "study": "C"
+      },
+      "plain_fog_mismatches": 47,
+      "plain_game_mismatches": 0,
+      "plain_teacher_effects": 0,
+      "proof_sha256": "89c0efac0326dff88b484a1667211c97264e960c267967207a0c925d5aca7792",
+      "teacher_frames": 166,
+      "terminal_game": {
+        "count": 0,
+        "examples": []
+      },
+      "turn": 166
+    }
+  ],
+  "source_sha256": "0be01bd9995ca5107aa84a017515bc726fde6afb2ba7468e55a41aa4195c3078"
+}
