@@ -933,7 +933,7 @@ impl<T: Table> Turn<'_, T> {
                 || !self.active()
                 || reserve_only.is_some()
                     && (reserve_only != r.target
-                        || !same_player(&projection, self.view())?
+                        || !ids.same_player(&projection, self.view())?
                         || !ids.same_owned_economy(&projection, self.view())?)
             {
                 self.report.cancelled += 1;
@@ -997,7 +997,7 @@ impl<T: Table> Turn<'_, T> {
                 // with the pre-strike plan before advancing the projection.
                 let reserve_support = r.target.is_some()
                     && strike_target(&action).is_some()
-                    && same_player(&projection, &before)?
+                    && ids.same_player(&projection, &before)?
                     && ids.same_owned_economy(&projection, &before)?;
                 let applied = if let Some(n) = &mut native {
                     let success = n.replay.apply(seat, &r.action).is_ok();
@@ -1099,7 +1099,7 @@ impl<T: Table> Turn<'_, T> {
             };
             commit = match actual {
                 Some(view) => {
-                    same_player(&projection, view)? && ids.same_owned_economy(&projection, view)?
+                    ids.same_player(&projection, view)? && ids.same_owned_economy(&projection, view)?
                 }
                 None => false,
             };
@@ -1212,7 +1212,7 @@ impl<T: Table> Turn<'_, T> {
             let diverged = |view: &View| -> Result<bool> {
                 Ok(ids.check(&expected, view).is_err()
                     || reserve
-                        && (!same_player(&expected, view)?
+                        && (!ids.same_player(&expected, view)?
                             || !ids.same_owned_economy(&expected, view)?))
             };
             if !applied || diverged(&after)? || self.active() && diverged(self.view())? {
@@ -1287,6 +1287,7 @@ fn unchanged_support(before: &View, after: &View, action: &Action, target: u32) 
     support.apply(before.seat, action).is_ok()
         && same_boundary(&support, after)
         && ids.check(&support, after).is_ok()
+        && matches!(ids.same_owned_economy(&support, after), Ok(true))
 }
 
 // The pin resets every View's RNG from public turn and seat. Look for a

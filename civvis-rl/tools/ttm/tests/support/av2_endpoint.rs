@@ -277,7 +277,14 @@ pub fn check(game: &Game, cfg: &EnvConfig) {
             assert_eq!(expanded.ledger[2].status, "arrival");
             assert_eq!(expanded.ledger[3].status, "cancelled");
             assert_eq!(direct.ledger[2].status, "exact");
-            assert_eq!(direct.ledger[3].status, "exact");
+            assert_eq!(
+                direct.ledger[3].status,
+                if seat == 1 {
+                    "economy_or_relations_changed"
+                } else {
+                    "exact"
+                }
+            );
             assert_eq!(direct.ledger[3].plan, 1);
             assert_eq!(direct.attempts[3].action, direct.ledger[3].action);
             // Same submitted F prefix through the real one-step movement.
@@ -373,8 +380,8 @@ pub fn check(game: &Game, cfg: &EnvConfig) {
             (0, 2, false, 5, 2, 0, false, 1),
             (0, 2, true, 5, 1, 0, false, 0),
             (1, 0, false, 4, 1, 0, false, 0),
-            (1, 0, true, 6, 1, 1, false, 0),
-            (1, 2, false, 7, 3, 1, true, 2),
+            (1, 0, true, 5, 1, 1, false, 0),
+            (1, 2, false, 7, 3, 1, true, 1),
             (1, 2, true, 7, 2, 1, true, 1),
         ]
     );

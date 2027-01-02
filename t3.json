@@ -11,7 +11,7 @@
     },
     {
       "name": "Build AV2 at HEAD (no games)",
-      "command": "set -e\nrev=\"$(git rev-parse --verify HEAD)\"\nmain=\"$(git rev-parse --path-format=absolute --git-common-dir)/..\"\nprintf 'Building committed AV2 revision %s (no games)\\n' \"$rev\"\nbash \"$main/civvis-rl/scripts/av2.sh\" build \"$rev\"",
+      "command": "set -euo pipefail\nrev=\"$(git rev-parse --verify HEAD)\"\ntmp=\"$(mktemp -d \"${TMPDIR:-/tmp}/av2-build-helper.XXXXXXXX\")\"\ntrap 'rm -rf -- \"$tmp\"' EXIT\ngit show \"$rev:civvis-rl/scripts/av2.sh\" >\"$tmp/av2.sh\"\ngit show \"$rev:civvis-rl/scripts/av2_build.py\" >\"$tmp/av2_build.py\"\nprintf 'Building committed AV2 revision %s (no games)\\n' \"$rev\"\nbash \"$tmp/av2.sh\" build \"$rev\"",
       "icon": "build",
       "runOnWorktreeCreate": false
     }

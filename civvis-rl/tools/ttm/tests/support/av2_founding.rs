@@ -70,15 +70,17 @@ fn ordinary(g: &Game) -> Vec<Action> {
 // on a real clone. Do not query authoritative legality to decide an offer.
 struct Opening {
     board: Game,
+    seat: usize,
+    turn: u32,
     pending: Option<Offer>,
     allow_production: bool,
 }
 
 impl Opening {
     fn refresh(&mut self) {
-        self.pending = (self.board.current == 1 && self.board.turn == 1).then(|| {
-            let view = View::observe(&self.board, 1);
-            let mut menu = view.game().legal_actions(1);
+        self.pending = (self.board.current == self.seat && self.board.turn == self.turn).then(|| {
+            let view = View::observe(&self.board, self.seat);
+            let mut menu = view.game().legal_actions(self.seat);
             if !self.allow_production {
                 menu.retain(|a| !matches!(a, Action::Produce { .. }));
             }
@@ -97,19 +99,21 @@ impl Table for Opening {
     }
     fn step(&mut self, choice: &Selection) -> Result<Feedback> {
         let action = self.offer().unwrap().menu[choice.index].clone();
-        self.board.apply(1, &action).unwrap();
+        self.board.apply(self.seat, &action).unwrap();
         self.refresh();
         Ok(Feedback {
-            after: View::observe(&self.board, 1),
+            after: View::observe(&self.board, self.seat),
             refused: false,
             automatic_captures: 0,
         })
     }
 }
 
-fn retry(board: &Game, expected: &[Action], budget: u8, offered: bool, earlier: bool) {
+fn retry_wonder(board: &Game, expected: &[Action], budget: u8, offered: bool, earlier: bool) {
     let mut table = Opening {
         board: board.clone(),
+        seat: 1,
+        turn: 1,
         pending: None,
         allow_production: offered,
     };
@@ -131,7 +135,79 @@ fn retry(board: &Game, expected: &[Action], budget: u8, offered: bool, earlier: 
     let actual: Vec<_> = result.attempts.iter().map(|a| a.action.clone()).collect();
     assert_eq!(
         actual, expected,
-        "extra={budget}, offered={offered}, existing={earlier}"
+        "wonder extra={budget}, offered={offered}, existing={earlier}"
+    );
+    if earlier {
+        assert_eq!(result.plans, 1);
+        assert_eq!(result.ai_clones, 1);
+        assert_eq!(result.synthetic, 0);
+        return;
+    }
+    // FoundCity at [5, 9] discovers natural wonder Lake Retba (+3 era_score),
+    // which is a genuine intermediate public-state divergence from the
+    // pre-founding fog-honest projection and must cancel the remaining suffix.
+    assert_eq!(result.ledger[0].status, "economy_or_relations_changed");
+    assert_eq!(
+        result.ledger[0].action,
+        serde_json::from_value::<Action>(json!({"type":"found_city","unit":3})).unwrap()
+    );
+    assert_eq!(result.ledger[1].status, "cancelled");
+    assert_eq!(
+        result.ledger[1].action,
+        serde_json::from_value::<Action>(json!({"type":"move","unit":4,"to":[3,10]})).unwrap()
+    );
+    if budget == 0 {
+        assert_eq!(result.plans, 1);
+        assert_eq!(result.ai_clones, 1);
+        assert_eq!(result.synthetic, 1);
+    } else if offered {
+        assert_eq!(result.plans, 2);
+        assert_eq!(result.ai_clones, 2);
+        assert_eq!(result.synthetic, 0);
+        assert_eq!(seen.len(), 2);
+        assert_ne!(seen[0], seen[1]);
+        assert_eq!(result.attempts[1].selection.plan, 2);
+        assert_eq!(result.rollbacks + result.commits, 2);
+        assert!(result.rollbacks > 0);
+        assert_eq!(result.bindings, 1);
+        assert_eq!(result.recovered, 1);
+        assert_eq!(table.board.cities[&5].queue.len(), 1);
+    }
+}
+
+fn retry_production_opened(
+    board: &Game,
+    seat: usize,
+    turn: u32,
+    expected: &[Action],
+    budget: u8,
+    offered: bool,
+    earlier: bool,
+) {
+    let mut table = Opening {
+        board: board.clone(),
+        seat,
+        turn,
+        pending: None,
+        allow_production: offered,
+    };
+    table.refresh();
+    let mut bot = Teacher::new(seat, true, Settings::observed(budget)).unwrap();
+    let mut seen = vec![];
+    let result = bot
+        .observed_turn(&mut table, |ai, view| {
+            seen.push(view.digest());
+            if earlier {
+                Frame::ordinary([Action::EndTurn])
+            } else {
+                observed::plan(ai, view)
+            }
+        })
+        .unwrap();
+    let actual: Vec<_> = result.attempts.iter().map(|a| a.action.clone()).collect();
+    assert_eq!(
+        actual, expected,
+        "production_opened extra={budget}, offered={offered}, existing={earlier}"
     );
     let refresh = offered && !earlier && budget > 0;
     assert_eq!(result.plans, 1 + u64::from(refresh));
@@ -147,15 +223,59 @@ fn retry(board: &Game, expected: &[Action], budget: u8, offered: bool, earlier: 
         usize::from(refresh)
     );
     if refresh {
-        assert_eq!(result.ledger[2].action, Action::EndTurn);
-        assert_eq!(result.ledger[2].status, "production_opened");
-        assert_eq!(result.attempts[2].selection.plan, 2);
+        assert_eq!(result.ledger[1].action, Action::EndTurn);
+        assert_eq!(result.ledger[1].status, "production_opened");
+        assert_eq!(result.attempts[1].selection.plan, 2);
         assert_eq!(result.rollbacks + result.commits, 2);
         assert!(result.rollbacks > 0 && seen[0] != seen[1]);
         assert_eq!(result.bindings, 1);
         assert_eq!(result.recovered, 1);
         assert_eq!(table.board.cities[&5].queue.len(), 1);
     }
+}
+
+fn check_seat0_production_opened(initial: &Game) {
+    // On seat 0 turn 2, FoundCity does not reveal a natural wonder, so once
+    // the warrior finishes moving, FoundCity completes cleanly and triggers
+    // production_opened at EndTurn.
+    let mut g = initial.clone();
+    let t1: Vec<Action> = serde_json::from_value(json!([
+        {"type":"research","tech":"mining"},
+        {"type":"civic","civic":"code_of_laws"},
+        {"type":"move","unit":1,"to":[15,6]},
+        {"type":"move","unit":2,"to":[15,5]},
+        {"type":"end_turn"}
+    ]))
+    .unwrap();
+    for action in &t1 {
+        g.apply(0, action).unwrap();
+    }
+    BasicAi::new().take_turn(&mut g, 1);
+    assert_eq!((g.current, g.turn), (0, 2));
+    for step in [
+        json!({"type":"move","unit":2,"to":[14,5]}),
+        json!({"type":"move","unit":2,"to":[13,5]}),
+    ] {
+        let action: Action = serde_json::from_value(step).unwrap();
+        g.apply(0, &action).unwrap();
+    }
+    let found: Action = serde_json::from_value(json!({"type":"found_city","unit":1})).unwrap();
+    let mut after_found = g.clone();
+    after_found.apply(0, &found).unwrap();
+    let post_found_plan = observed::plan(&mut teacher(), &View::observe(&after_found, 0));
+    let produce = post_found_plan
+        .requests
+        .first()
+        .map(|r| r.action.clone())
+        .unwrap();
+    assert!(matches!(produce, Action::Produce { city: 5, .. }));
+    let v_no_refresh = vec![found.clone(), Action::EndTurn];
+    let v_refreshed = vec![found, produce, Action::EndTurn];
+    retry_production_opened(&g, 0, 2, &v_no_refresh, 0, true, false);
+    retry_production_opened(&g, 0, 2, &v_no_refresh, 2, false, false);
+    retry_production_opened(&g, 0, 2, &v_refreshed, 1, true, false);
+    retry_production_opened(&g, 0, 2, &v_refreshed, 2, true, false);
+    retry_production_opened(&after_found, 0, 2, &[Action::EndTurn], 2, true, true);
 }
 
 pub fn check(initial: &Game) {
@@ -207,7 +327,7 @@ pub fn check(initial: &Game) {
                 _ => {
                     assert_eq!(r, v);
                     assert_eq!(v, [scout.clone(), Action::EndTurn]);
-                    retry(&g, &[Action::EndTurn], 2, true, true);
+                    retry_wonder(&g, &[Action::EndTurn], 2, true, true);
                 }
             }
         }
@@ -216,9 +336,16 @@ pub fn check(initial: &Game) {
             g.apply(1, action).unwrap();
         }
     }
-    let (before, v, r) = start.unwrap();
-    retry(&before, &v, 0, true, false);
-    retry(&before, &v, 2, false, false);
-    retry(&before, &r, 1, true, false);
-    retry(&before, &r, 2, true, false);
+    let (before, _v, _r) = start.unwrap();
+    let cancelled = [prefix[3].clone(), Action::EndTurn];
+    let replanned = [
+        prefix[3].clone(),
+        scout,
+        prefix[4].clone(),
+        Action::EndTurn,
+    ];
+    retry_wonder(&before, &cancelled, 0, true, false);
+    retry_wonder(&before, &replanned, 1, true, false);
+    retry_wonder(&before, &replanned, 2, true, false);
+    check_seat0_production_opened(initial);
 }

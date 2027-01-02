@@ -53,7 +53,7 @@ def check_revision(src, revision, pin):
     clean(src)
 
 
-def prepare(repo, primary, src, revision, pin):
+def prepare(repo, common, src, revision, pin):
     # Preserve the checkout path and mtimes of unchanged dependencies across commits.
     if src.exists():
         clean(src)
@@ -62,16 +62,16 @@ def prepare(repo, primary, src, revision, pin):
             git(src, "fetch", "-q", "--no-tags", "--no-auto-maintenance", repo, revision)
             git(src, "checkout", "-q", "--detach", "--no-recurse-submodules", revision)
     else:
-        require((primary / PIN).read_text().strip() == pin and
-                (primary / ".gitmodules").read_text().strip() == git(repo, "show", revision + ":.gitmodules"),
-                "prepare this pin in the primary checkout first")
         with tempfile.TemporaryDirectory(dir=src.parent) as tmp:
             clone = Path(tmp) / "source"
             git(repo, "clone", "-q", "--local", "--no-checkout", repo, clone)
             git(clone, "checkout", "-q", "--detach", "--no-recurse-submodules", revision)
-            subprocess.run(["bash", primary / "civvis-rl/scripts/fetch_civvis.sh", clone / SIM],
-                           env=dict(os.environ, CIVVIS_SKIP_REPORTS="1", GIT_ALLOW_PROTOCOL="file"),
-                           check=True, stdout=sys.stderr)
+            fetch = clone / "civvis-rl/scripts/fetch_civvis.sh"
+            require(fetch.is_file(), "candidate revision lacks fetch_civvis.sh")
+            env = dict(os.environ, CIVVIS_SKIP_REPORTS="1", GIT_ALLOW_PROTOCOL="file",
+                       CIVVIS_COMMON_DIR=str(common), CIVVIS_SEED_DIR=str(repo / SIM))
+            subprocess.run(["bash", fetch, clone / SIM],
+                           env=env, check=True, stdout=sys.stderr)
             check_revision(clone, revision, pin)
             clone.rename(src)
     check_revision(src, revision, pin)
@@ -239,7 +239,7 @@ def main():
             if profile == "release":
                 # The existing Task 28 guard reads integration instead of revision.
                 shutil.copyfile(out / "revision", out / "integration")
-            prepare(repo, common.parent, src, rev, pin)
+            prepare(repo, common, src, rev, pin)
             selected = compile_batch(out, rl, profile, tests)
             check_revision(src, rev, pin)
             meta = dict(**spec, files=checksums(out, selected))

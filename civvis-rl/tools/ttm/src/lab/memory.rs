@@ -117,6 +117,30 @@ impl Bindings {
         self.units.iter().chain(&self.cities).any(|(a, b)| a != b)
     }
 
+    /// Compare every field of every owned city record, without demanding
+    /// freshly recomputed fog-view yield adjustments mid-turn.
+    pub(super) fn same_owned_cities(
+        &self,
+        expected: &Game,
+        actual: &View,
+    ) -> serde_json::Result<bool> {
+        let seat = actual.seat;
+        for projected in expected.cities.values().filter(|c| c.owner == seat) {
+            let Some(id) = self.cities.get(&projected.id) else {
+                return Ok(false);
+            };
+            let Some(observed) = actual.game().cities.get(id) else {
+                return Ok(false);
+            };
+            let mut mapped = projected.clone();
+            mapped.id = *id;
+            if serde_json::to_value(mapped)? != serde_json::to_value(observed)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     /// Compare the owner's economic readings, including corrections from
     /// unseen infrastructure. Never inspect the infrastructure itself.
     /// A city founded in this proposal can still have a local ID.
@@ -145,6 +169,7 @@ impl Bindings {
                     && expected.strategic_resource_rate(seat, name.as_str())
                         != live.strategic_resource_rate(seat, name.as_str())
             })
+            || !self.same_owned_cities(expected, actual)?
         {
             return Ok(false);
         }
@@ -152,14 +177,7 @@ impl Bindings {
             let Some(id) = self.cities.get(&projected.id) else {
                 return Ok(false);
             };
-            let Some(observed) = actual.game().cities.get(id) else {
-                return Ok(false);
-            };
-            let mut mapped = projected.clone();
-            mapped.id = *id;
-            if serde_json::to_value(mapped)? != serde_json::to_value(observed)?
-                || expected.city_yields(projected.id) != live.city_yields(*id)
-            {
+            if expected.city_yields(projected.id) != live.city_yields(*id) {
                 return Ok(false);
             }
         }
@@ -330,13 +348,12 @@ impl Bindings {
                     && a.alliances == b.alliances
             });
 
-        let visible = g.player_visibility(seat);
         let camps_match = expected
             .barb_camps
             .keys()
             .chain(g.barb_camps.keys())
             .all(|&pos| {
-                !visible.contains(&pos) || {
+                !actual.sees(pos) || {
                     let expected_camp = expected.barb_camps.contains_key(&pos)
                         || expected
                             .map
@@ -501,7 +518,7 @@ impl Bindings {
             }
         }
         Self::check_cities(expected, actual, |id| self.cities.get(&id).copied())?;
-        if !self.same_owned_economy(expected, actual).unwrap_or(false) {
+        if !self.same_owned_cities(expected, actual).unwrap_or(false) {
             return Err("city_changed");
         }
         if !self.same_step_player(expected, actual).unwrap_or(false)

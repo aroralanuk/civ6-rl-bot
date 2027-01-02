@@ -163,6 +163,37 @@ test "$(cd "$scratch/worker" && bash -c "$action" | tail -1)" = "$first"
 (cd "$scratch/worker" && run_build build "$rev" "$scratch/parallel" --slot review)
 run_build verify "$rev" "$scratch/parallel"
 run_build verify "$next" "$first"
+
+# A linked worktree must execute its candidate's own helpers and pin without
+# depending on the primary checkout's scripts, pin, or .gitmodules.
+echo 'pub fn check() { let _ = 2; }' >"$scratch/sim/src/lib.rs"
+git -C "$scratch/sim" commit -qam sim2
+sim2="$(git -C "$scratch/sim" rev-parse HEAD)"
+(
+    cd "$scratch/worker"
+    git update-index --cacheinfo "160000,$sim2,third_party/CIVVIS"
+    printf '%s\n' "$sim2" >manifests/civvis_pin.txt
+    printf '\nprintf "candidate-helper-executed\\n" >&2\n' >>civvis-rl/scripts/av2.sh
+    git add manifests/civvis_pin.txt civvis-rl/scripts/av2.sh
+    git commit -qm worker-candidate
+)
+worker_rev="$(git -C "$scratch/worker" rev-parse HEAD)"
+# Break the primary checkout's helper scripts while leaving primary at the old pin.
+for helper in av2.sh av2_build.py fetch_civvis.sh; do
+    printf '#!/usr/bin/env bash\necho "primary helper must not run" >&2\nexit 99\n' \
+        >"civvis-rl/scripts/$helper"
+done
+worker_out="$(cd "$scratch/worker" && bash -c "$action" 2>"$scratch/worker.err" | tail -1)"
+grep -q "candidate-helper-executed" "$scratch/worker.err"
+test "$(cat "$worker_out/revision")" = "$worker_rev"
+test -d "$scratch/repo/.git/civvis-cache/$sim2.git"
+python3 - "$worker_out/build.json" "$sim2" "$worker_rev" <<'PY'
+import json, sys
+meta = json.loads(open(sys.argv[1]).read())
+assert meta["pin"] == sys.argv[2] and meta["revision"] == sys.argv[3]
+PY
+git checkout -- civvis-rl/scripts/av2.sh civvis-rl/scripts/av2_build.py civvis-rl/scripts/fetch_civvis.sh
+
 printf 'changed' >>"$first/bin/av2_causes_probe"
 if bash -c "$action" >"$scratch/tamper.log" 2>&1; then
     echo "manual build silently accepted a modified candidate" >&2

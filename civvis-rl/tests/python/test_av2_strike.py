@@ -320,6 +320,33 @@ def test_no_local_target_cannot_support_a_success_except_a_remote_patrol(kind, b
         verify_order(event, request, data)
 
 
+@pytest.mark.parametrize("kind", DIRECT + BOMBARD)
+@pytest.mark.parametrize("board", [0, 1])
+def test_peaceful_bystander_without_defense_cannot_support_a_success(kind, board):
+    event, request, data = order(kind, owner=2, flags=("partial",))
+    for panel_name in ("prerequisites", "projected_effect", "actual_effect"):
+        data[panel_name] = [{"war": []}, {"war": []}]
+    for entry in event["captures"]:
+        entry["before"].update(
+            units=[[10, 2], [20, 1]],
+            war={"1": False, "2": True},
+            blocking_units=[20],
+            targetable_units=[],
+            defense=None,
+            blocked_by_defense=False,
+            targetable_defense=False,
+        )
+    request["flags"].append("missing_target")
+    if board == 0:
+        request.update(reconstructed=False)
+        del event["captures"][1]
+    else:
+        request.update(choices=[], flags=["missing_target", "declined"])
+        event["captures"][0]["after"] = event["captures"][0]["before"]
+    with pytest.raises(ValueError, match="success without a possible defender"):
+        verify_order(event, request, data)
+
+
 def test_aligned_prestate_cannot_hide_a_target_injury():
     event, request, data = order(flags=("partial",))
     request["links"]["target"] = dict(step=4)

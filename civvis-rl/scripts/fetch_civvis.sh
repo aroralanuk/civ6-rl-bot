@@ -30,9 +30,13 @@ clone_local() {
   local source=$1 target=$2
   shift 2
   git clone --quiet --no-checkout "$@" -- "$source" "$target"
-  git -C "$target" remote set-url origin "$url"
-  git -C "$target" config remote.origin.promisor true
-  git -C "$target" config remote.origin.partialclonefilter tree:0
+  local git_target=(git -C "$target")
+  if [[ " $* " == *" --bare "* ]]; then
+    git_target=(git --git-dir="$target")
+  fi
+  "${git_target[@]}" remote set-url origin "$url"
+  "${git_target[@]}" config remote.origin.promisor true
+  "${git_target[@]}" config remote.origin.partialclonefilter tree:0
 }
 
 (( $# <= 1 )) || die "usage: $0 [DEST]"
@@ -46,6 +50,16 @@ pin="$(tr -d '[:space:]' < "$pin_file")"
 
 url="$(git config -f "$root/.gitmodules" submodule.third_party/CIVVIS.url)" \
   || die "no submodule.third_party/CIVVIS.url in $root/.gitmodules"
+
+common="${CIVVIS_COMMON_DIR:-$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)}"
+if [[ $url == ./* || $url == ../* ]]; then
+  origin_base="$(git -C "$root" config --get remote.origin.url 2>/dev/null || true)"
+  if [[ -n $origin_base && -d $origin_base/$url ]]; then
+    url="$(cd -- "$origin_base" && cd -- "$(dirname -- "$url")" && pwd -P)/$(basename -- "$url")"
+  elif [[ -n $common && -d $common/../$url ]]; then
+    url="$(cd -- "$common/.." && cd -- "$(dirname -- "$url")" && pwd -P)/$(basename -- "$url")"
+  fi
+fi
 
 dest="${1:-$root/third_party/CIVVIS}"
 
@@ -72,11 +86,14 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 checkout="$staging/$name"
 
-common="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
 cache="$common/civvis-cache/$pin.git"
 main="$common/../third_party/CIVVIS"
 seed=""
-if [[ -n $common && ! -e $cache && -e $main/.git && $(git -C "$main" rev-parse --verify HEAD) == "$pin" ]]; then
+if [[ -n $common && -d $cache ]]; then
+  seed="$cache"
+elif [[ -n ${CIVVIS_SEED_DIR:-} && -e $CIVVIS_SEED_DIR/.git && $(git -C "$CIVVIS_SEED_DIR" rev-parse --verify --quiet HEAD 2>/dev/null || true) == "$pin" ]]; then
+  seed="$CIVVIS_SEED_DIR"
+elif [[ -n $common && -e $main/.git && $(git -C "$main" rev-parse --verify --quiet HEAD 2>/dev/null || true) == "$pin" ]]; then
   # Existing installations already have the objects. Ignore all working files.
   seed="$main"
 elif [[ -n $common ]]; then

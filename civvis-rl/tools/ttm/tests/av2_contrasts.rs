@@ -368,7 +368,7 @@ mod starts {
             summary.turn = d.config.max_turns + 1;
             for snapshot in &mut detail.snapshots {
                 snapshot.at_risk = snapshot.horizon <= detail.turns;
-                snapshot.terminal = !snapshot.at_risk;
+                snapshot.terminal = snapshot.horizon >= detail.turns;
             }
         }
         row

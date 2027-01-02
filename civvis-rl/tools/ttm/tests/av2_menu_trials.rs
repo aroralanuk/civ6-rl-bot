@@ -156,20 +156,63 @@ fn both_seats_share_a_native_trace_across_legacy_full_and_observed_menus() {
                 })
                 .collect();
             let terminal = player.iter().find(|e| e["end_cause"].is_string()).unwrap();
-            let path = json!([decisions, terminal["after"], outcome.ttm]);
-            assert_eq!(
-                observed[key.seat].get_or_insert_with(|| path.clone()),
-                &path
-            );
-            if key.seat == 1 {
+            if key.seat == 0 {
+                let path = json!([decisions, terminal["after"], outcome.ttm]);
+                assert_eq!(
+                    observed[key.seat].get_or_insert_with(|| path.clone()),
+                    &path
+                );
+            } else {
+                // On seat 1 turn 1, FoundCity reveals natural wonder Lake Retba
+                // (+3 era_score / discovered_natural_wonders). Fog-honest V
+                // must cancel its remaining suffix immediately after FoundCity
+                // and replan Plan 3 [Produce(scout), Move(4), EndTurn], while
+                // authoritative R already projected Lake Retba in Plan 2.
+                // Both still converge to the identical terminal state and ttm.
+                let end_state = json!([
+                    terminal["after"]["game"],
+                    terminal["after"]["visible"],
+                    outcome.ttm
+                ]);
+                assert_eq!(
+                    observed[key.seat].get_or_insert_with(|| end_state.clone()),
+                    &end_state
+                );
+                if design.executor == "V" {
+                    let move_after = player
+                        .iter()
+                        .find(|e| e["decision"] == 5 && !e["index"].is_null())
+                        .unwrap();
+                    assert_eq!(move_after["turn"], 1);
+                    assert_eq!(move_after["plan"], 3);
+                    assert_eq!(
+                        move_after["action"],
+                        json!({"type":"move","unit":4,"to":[3,10]})
+                    );
+                }
+                let (scout_dec, scout_plan, game_hash, log_hash) = if design.executor == "V" {
+                    (
+                        4,
+                        3,
+                        "fnv1a64:33823956fa199df7",
+                        "fnv1a64:09c96b94a7643e34",
+                    )
+                } else {
+                    (
+                        5,
+                        2,
+                        "fnv1a64:c961f45f51319e63",
+                        "fnv1a64:ddf8cec19a311c44",
+                    )
+                };
                 let scout = player
                     .iter()
-                    .find(|e| e["decision"] == 5 && !e["index"].is_null())
+                    .find(|e| e["decision"] == scout_dec && !e["index"].is_null())
                     .unwrap();
                 assert_eq!(scout["turn"], 1);
-                assert_eq!(scout["plan"], if design.executor == "V" { 3 } else { 2 });
-                assert_eq!(scout["before"]["game"], "fnv1a64:c961f45f51319e63");
-                assert_eq!(scout["before"]["log"], "fnv1a64:ddf8cec19a311c44");
+                assert_eq!(scout["plan"], scout_plan);
+                assert_eq!(scout["before"]["game"], game_hash);
+                assert_eq!(scout["before"]["log"], log_hash);
                 assert_eq!(
                     scout["action"],
                     json!({"type":"produce","city":5,"item":{"unit":"scout"}})
