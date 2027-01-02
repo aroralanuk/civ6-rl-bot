@@ -1,0 +1,111 @@
+{
+  "scope": "engineering",
+  "clearance": "HOLD",
+  "starts": 119,
+  "attempts": [
+    {
+      "directory": "support-red-01/av2_executor",
+      "source": "de15bd1f4daf6e9795a3fd6738e74fb19fa1a94f",
+      "counts": {
+        "100123": 11,
+        "100139": 11
+      },
+      "starts": 22,
+      "exit": 101,
+      "ledger_sha256": "a6192dadb419dc58eb4e3012ee7e2b86079c030d135bbf2bd564d3f29e61dbe6",
+      "stdout": "d6971b5b4fa6e1e6b0c2df8032c6508a71cef398041f15ad82d496fd4db334e9"
+    },
+    {
+      "directory": "support-green-01/av2_executor",
+      "source": "b688ae7c5160671a8000ab7ddb24d7e4c1d8af96",
+      "counts": {
+        "100123": 11,
+        "100139": 11
+      },
+      "starts": 22,
+      "exit": 0,
+      "ledger_sha256": "a6192dadb419dc58eb4e3012ee7e2b86079c030d135bbf2bd564d3f29e61dbe6",
+      "stdout": "96ba59757c971fec10f0121d0e0ce4e7011e302fe9e543854964b231f5df2c6c"
+    },
+    {
+      "directory": "support-matched-01/av2_menu_trials",
+      "source": "b688ae7c5160671a8000ab7ddb24d7e4c1d8af96",
+      "counts": {
+        "100123": 24
+      },
+      "starts": 24,
+      "exit": 0,
+      "ledger_sha256": "7883700d6c20225565f7073be9f95f8b1486d124d9ef90d6086eed5ecb203274",
+      "stdout": "af769a92c032cf2235ff9f3a78bff81b9d16fe8e44ff9efce881426102f8b08c"
+    },
+    {
+      "directory": "faith-test-01/av2_executor",
+      "source": "4b32f4a391222669edfa9259e7ec070a9397a9cc",
+      "counts": {
+        "100123": 1
+      },
+      "starts": 1,
+      "exit": 0,
+      "ledger_sha256": "e36091f60c7c6b39abec3de13cb10825600f2440374d250eff10ba35903c062b",
+      "stdout": "f7f0c56bdc2aa245e05e38f7286074441ac9d6ebbd0fa4e6557603ecf15e3cad"
+    },
+    {
+      "directory": "support-release-01/engineering",
+      "source": "f28e11c7eea7f7d4219077e2fcf72239bb3498a4",
+      "counts": {
+        "100123": 4
+      },
+      "starts": 4,
+      "exit": 0,
+      "ledger_sha256": "8271789efdb59a8dea50f87d5d5008e919aa559b9141621a96a6c0cab29a1199",
+      "stdout": "4af4ac0a4af382923c077c69015007bb86719c8562042a4f957e92a0e3f434ce"
+    },
+    {
+      "directory": "support-release-01/av2_executor",
+      "source": "f28e11c7eea7f7d4219077e2fcf72239bb3498a4",
+      "counts": {
+        "100123": 11,
+        "100139": 11
+      },
+      "starts": 22,
+      "exit": 0,
+      "ledger_sha256": "a6192dadb419dc58eb4e3012ee7e2b86079c030d135bbf2bd564d3f29e61dbe6",
+      "stdout": "f07a0ee095bde51417e3c7cbea6fd422d914e708b92acb516278f40ad966b6c2"
+    },
+    {
+      "directory": "support-release-01/av2_menu_trials",
+      "source": "f28e11c7eea7f7d4219077e2fcf72239bb3498a4",
+      "counts": {
+        "100123": 24
+      },
+      "starts": 24,
+      "exit": 0,
+      "ledger_sha256": "7883700d6c20225565f7073be9f95f8b1486d124d9ef90d6086eed5ecb203274",
+      "stdout": "db6e1a1ce7d50bff3c139a690068fc41778c3a094d264f18cc201abb4caa3842"
+    }
+  ],
+  "menus_sha256": "caf1bd8020575400539fa1b90b440d96cf5517355ca536b086886cb9469f61a9",
+  "manifest_checks": {
+    "debug": {
+      "run": "75f93d582f4880b5b706340b75a142921b78e427f9546d663520fe09e08bcece",
+      "build": "b1232c97e9ccbf959b4664b7bb3e9696a9ca487c",
+      "design": "3eb4b49ba7bee4fc81dd6d584025678fbb3edd9d1927001b22a46e72f3f14d0a"
+    },
+    "release": {
+      "run": "0f0a5887d2bc099c85963f2d599c54aeacf1627215b277ecb8c94d95d5577783",
+      "build": "f28e11c7eea7f7d4219077e2fcf72239bb3498a4",
+      "design": "3eb4b49ba7bee4fc81dd6d584025678fbb3edd9d1927001b22a46e72f3f14d0a"
+    }
+  },
+  "reference": {
+    "cases": 1800,
+    "diagnostics_v1_runs": 9,
+    "first_unlisted_executable": 1600,
+    "first_unlisted_real_apply_ok": 1650,
+    "first_unlisted_refused": 733,
+    "first_unlisted_short": 50,
+    "first_unlisted_view_apply_ok": 1466,
+    "first_unlisted_witnesses": 2383,
+    "scripted": 200
+  }
+}

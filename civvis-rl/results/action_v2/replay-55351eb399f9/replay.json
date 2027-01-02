@@ -1,0 +1,125 @@
+{
+  "deployment": {
+    "arrival": [
+      17,
+      4
+    ],
+    "birth": 6,
+    "deploy": {
+      "to": [
+        17,
+        4
+      ],
+      "type": "move",
+      "unit": 6
+    },
+    "gold_after": 99920.0,
+    "gold_before": 100000.0,
+    "leave": {
+      "to": [
+        17,
+        5
+      ],
+      "type": "move",
+      "unit": 2
+    },
+    "origin": [
+      16,
+      5
+    ],
+    "purchase": {
+      "city": 5,
+      "currency": "gold",
+      "formation": 0,
+      "type": "buy",
+      "unit": "warrior"
+    },
+    "quote": 80.0,
+    "skipped_purchase_refusal": "not your unit",
+    "staged_gold": true
+  },
+  "learnability": "unmeasured",
+  "native_repeats_per_key": 9,
+  "natural_support": "unmeasured",
+  "parity": [
+    {
+      "game": "20b9bc13a4f12703",
+      "log": "e1a4572a7c3b037c",
+      "log_len": 23,
+      "progress": 1,
+      "requests": 11,
+      "seat": 0,
+      "turns": 3
+    },
+    {
+      "game": "035c0ebbc1bd6c49",
+      "log": "a705e3b7a2276c21",
+      "log_len": 23,
+      "progress": 1,
+      "requests": 11,
+      "seat": 1,
+      "turns": 3
+    }
+  ],
+  "promotion": "HOLD",
+  "schema": "av2.replay-fixture/1",
+  "scope": "engineering",
+  "seed": 100123,
+  "unique_keys": 2,
+  "verdicts": [
+    {
+      "game": "e384de11875657c9",
+      "judge_batches": 6,
+      "seat": 0,
+      "spend": [
+        0,
+        0
+      ],
+      "summary": {
+        "cities": [
+          1,
+          1
+        ],
+        "power": [
+          20.0,
+          20.0
+        ],
+        "score": [
+          7,
+          16
+        ],
+        "turn": 4,
+        "verdict": 2,
+        "winner": null
+      },
+      "turns": 3
+    },
+    {
+      "game": "d983e1958234b605",
+      "judge_batches": 6,
+      "seat": 1,
+      "spend": [
+        0,
+        0
+      ],
+      "summary": {
+        "cities": [
+          1,
+          1
+        ],
+        "power": [
+          20.0,
+          20.0
+        ],
+        "score": [
+          10,
+          7
+        ],
+        "turn": 4,
+        "verdict": 2,
+        "winner": null
+      },
+      "turns": 3
+    }
+  ]
+}

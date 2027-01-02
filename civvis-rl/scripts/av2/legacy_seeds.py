@@ -229,10 +229,22 @@ SOURCES = [
 AUDITED_ADDITIONS = frozenset({
     "crates/env/tests/av2_trace.rs",
     "tests/python/test_av2_baseline.py",
+    "tests/python/test_av2_boundary.py",
+    "tests/python/test_av2_causes.py",
+    "tests/python/test_av2_continuations.py",
     "tests/python/test_av2_controls.py",
     "tests/python/test_av2_custody.py",
+    "tests/python/test_av2_execution.py",
+    "tests/python/test_av2_faith.py",
     "tests/python/test_av2_fast.py",
     "tests/python/test_av2_gates.py",
+    "tests/python/test_av2_interventions.py",
+    "tests/python/test_av2_purchase_opening.py",
+    "tests/python/test_av2_reference.py",
+    "tests/python/test_av2_reference_effects.py",
+    "tests/python/test_av2_replay_fixture.py",
+    "tests/python/test_av2_trajectories.py",
+    "tests/python/test_av2_turn_receipts.py",
 })
 
 

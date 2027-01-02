@@ -1,0 +1,1125 @@
+{
+  "batches": {
+    "deferred_visibility": 25,
+    "deferred_visibility_and_gameplay": 1
+  },
+  "build": "37948bafb354c3372c536d36a9c293e9444f8801dfc533000f725efac8099377",
+  "comparisons": {
+    "deferred_visibility": 60,
+    "deferred_visibility_and_gameplay": 2
+  },
+  "confirmation": "HOLD",
+  "events": "becc3c0111d6fedab131bfb861241306cea896f44f1c66584091901e869aecf1",
+  "ledger": "a2ec247f6caf46ddd58b7789c22a928b76196be7777a480884a4c936b8050989",
+  "pairs": "577ef7fa24df2489790cbef96e400f3d944af21f134907fa84794038d49f0a74",
+  "results": [
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 2092,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 2092,
+          "split": 3,
+          "turn": 80
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 1
+        }
+      ],
+      "native_only": [],
+      "orders": 15,
+      "proof": "2ab72314f46656cc70443e2bd1671b493e563f149e5ee5cd7e3e57e15d6e1f57",
+      "reason": "deferred_visibility",
+      "seat": 1,
+      "seed": 10003,
+      "turn": 36
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "fortify",
+          "mechanism": "executable_unlisted",
+          "prefix": 1100,
+          "split": 3,
+          "turn": 52
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "fortify",
+          "mechanism": "executable_unlisted",
+          "prefix": 1100,
+          "split": 3,
+          "turn": 52
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 1
+        }
+      ],
+      "native_only": [],
+      "orders": 18,
+      "proof": "90be67931344357d8297f323c1c19b97d643336fd13607c9e072a33044f5411e",
+      "reason": "deferred_visibility",
+      "seat": 1,
+      "seed": 10005,
+      "turn": 44
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 2201,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 2201,
+          "split": 3,
+          "turn": 80
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 0
+        }
+      ],
+      "native_only": [],
+      "orders": 17,
+      "proof": "3cd168e3d1e3bef145cfdc0a7e79d556a57875fb21c4e416c3d73cfc72eb3b4f",
+      "reason": "deferred_visibility",
+      "seat": 0,
+      "seed": 10007,
+      "turn": 41
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [
+        "/players/1/explored"
+      ],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1919,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1919,
+          "split": 3,
+          "turn": 80
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 1
+        }
+      ],
+      "native_only": [],
+      "orders": 11,
+      "proof": "6cf656c03a79a21a919389192e909024d8bb3c4832ef78d9b07d92c10ffd97ab",
+      "reason": "deferred_visibility_and_gameplay",
+      "seat": 1,
+      "seed": 10007,
+      "turn": 25
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "F+-exact",
+        "E+-expanded",
+        "F+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "fortify",
+          "mechanism": "executable_unlisted",
+          "prefix": 774,
+          "split": 3,
+          "turn": 51
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "fortify",
+          "mechanism": "executable_unlisted",
+          "prefix": 774,
+          "split": 3,
+          "turn": 51
+        },
+        "F+-exact": {
+          "gap": 2,
+          "kind": "trade",
+          "mechanism": "executable_unlisted",
+          "prefix": 282,
+          "split": 3,
+          "turn": 25
+        },
+        "F+-expanded": {
+          "gap": 2,
+          "kind": "trade",
+          "mechanism": "executable_unlisted",
+          "prefix": 282,
+          "split": 3,
+          "turn": 25
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 1
+        }
+      ],
+      "native_only": [],
+      "orders": 10,
+      "proof": "732de61aa0868631f60fc8b06b763296e0dcd6af489ff9b50fe5c261a433d8a5",
+      "reason": "deferred_visibility",
+      "seat": 1,
+      "seed": 10010,
+      "turn": 18
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1658,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1658,
+          "split": 3,
+          "turn": 80
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 1
+        }
+      ],
+      "native_only": [],
+      "orders": 17,
+      "proof": "66fa0880be27a9f9bc5f41f1c42bb199ac8e8538bfcaa573721b94417406a239",
+      "reason": "deferred_visibility",
+      "seat": 1,
+      "seed": 10012,
+      "turn": 40
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1814,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1814,
+          "split": 3,
+          "turn": 80
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 0
+        }
+      ],
+      "native_only": [],
+      "orders": 17,
+      "proof": "2b41adb249c1a77fc8e3c1bea3ce3e6760ae644b9430f876f84a691703497ed2",
+      "reason": "deferred_visibility",
+      "seat": 0,
+      "seed": 10013,
+      "turn": 64
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1743,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1743,
+          "split": 3,
+          "turn": 80
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 1
+        }
+      ],
+      "native_only": [],
+      "orders": 11,
+      "proof": "390c5cd19b07b6c2296b1ab6a4f5c5935b7861443627f316e27b2cdc2d789d52",
+      "reason": "deferred_visibility",
+      "seat": 1,
+      "seed": 10016,
+      "turn": 47
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 2087,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 2087,
+          "split": 3,
+          "turn": 80
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 0
+        }
+      ],
+      "native_only": [],
+      "orders": 8,
+      "proof": "34cd398fd74126830623312ccd563eb382065fe98f6e2d2d1340018e0b7506bf",
+      "reason": "deferred_visibility",
+      "seat": 0,
+      "seed": 10020,
+      "turn": 15
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1888,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1888,
+          "split": 3,
+          "turn": 80
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 1
+        }
+      ],
+      "native_only": [],
+      "orders": 16,
+      "proof": "ab6c9c7da815e2600f4e2ea196f48e4112ffbe2544670580f394bbdc46ea6372",
+      "reason": "deferred_visibility",
+      "seat": 1,
+      "seed": 10020,
+      "turn": 35
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "F+-exact",
+        "E+-expanded",
+        "F+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1797,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1797,
+          "split": 3,
+          "turn": 80
+        },
+        "F+-exact": {
+          "gap": 2,
+          "kind": "trade",
+          "mechanism": "view_unavailable",
+          "prefix": 390,
+          "split": 3,
+          "turn": 31
+        },
+        "F+-expanded": {
+          "gap": 2,
+          "kind": "trade",
+          "mechanism": "view_unavailable",
+          "prefix": 390,
+          "split": 3,
+          "turn": 31
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 1
+        }
+      ],
+      "native_only": [],
+      "orders": 17,
+      "proof": "180b263b51d2fc67c04be07be775c7887446137f1f7c939b44374170402bc205",
+      "reason": "deferred_visibility",
+      "seat": 1,
+      "seed": 10022,
+      "turn": 30
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1886,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1886,
+          "split": 3,
+          "turn": 80
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 0
+        }
+      ],
+      "native_only": [],
+      "orders": 8,
+      "proof": "6644d089e0419a98f0625629150ac01618679d7197f644d3e456cc133dd7354f",
+      "reason": "deferred_visibility",
+      "seat": 0,
+      "seed": 10025,
+      "turn": 17
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "fortify",
+          "mechanism": "executable_unlisted",
+          "prefix": 1871,
+          "split": 3,
+          "turn": 68
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "fortify",
+          "mechanism": "executable_unlisted",
+          "prefix": 1871,
+          "split": 3,
+          "turn": 68
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 0
+        }
+      ],
+      "native_only": [],
+      "orders": 27,
+      "proof": "74a06f12809e652b0fb3402a1e03e0c0ead8cddbfc4e457bbe9e6c8db8624202",
+      "reason": "deferred_visibility",
+      "seat": 0,
+      "seed": 10026,
+      "turn": 63
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 2367,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 2367,
+          "split": 3,
+          "turn": 80
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 1
+        }
+      ],
+      "native_only": [],
+      "orders": 25,
+      "proof": "6313d55297256e0b5fc1526a74756928c7eb1758bbbab3e6ff210d6d0301f743",
+      "reason": "deferred_visibility",
+      "seat": 1,
+      "seed": 10026,
+      "turn": 48
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 2088,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 2088,
+          "split": 3,
+          "turn": 80
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 0
+        }
+      ],
+      "native_only": [],
+      "orders": 38,
+      "proof": "688e513372908cdb310679c7bc509501dd2ae6c328ad5b9633194f46f525d625",
+      "reason": "deferred_visibility",
+      "seat": 0,
+      "seed": 10027,
+      "turn": 75
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1879,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1879,
+          "split": 3,
+          "turn": 80
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 1
+        }
+      ],
+      "native_only": [],
+      "orders": 8,
+      "proof": "15ac3d85b2412dc34890e4ca2bc05322a1633caefdea8f88088f1b7ab3521f78",
+      "reason": "deferred_visibility",
+      "seat": 1,
+      "seed": 10029,
+      "turn": 33
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 2149,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 2149,
+          "split": 3,
+          "turn": 80
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 0
+        }
+      ],
+      "native_only": [],
+      "orders": 22,
+      "proof": "0204e1712fc1cfb57d5299d42bdc89ec86e58935453aec7d6317b1ce2701ee43",
+      "reason": "deferred_visibility",
+      "seat": 0,
+      "seed": 10030,
+      "turn": 32
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1896,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1896,
+          "split": 3,
+          "turn": 80
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 1
+        }
+      ],
+      "native_only": [],
+      "orders": 15,
+      "proof": "bc2b8e429dcde1b008711c899c078a208b2c5bea561365ea0b7e03296c1957a0",
+      "reason": "deferred_visibility",
+      "seat": 1,
+      "seed": 10030,
+      "turn": 36
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "propose_deal",
+          "mechanism": "executable_unlisted",
+          "prefix": 304,
+          "split": 3,
+          "turn": 26
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "propose_deal",
+          "mechanism": "executable_unlisted",
+          "prefix": 304,
+          "split": 3,
+          "turn": 26
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 0
+        }
+      ],
+      "native_only": [],
+      "orders": 8,
+      "proof": "8ad9b992e19162e52f083ce2bd0c758fbd45bfa1cc7915b1b64616fdefa7a64e",
+      "reason": "deferred_visibility",
+      "seat": 0,
+      "seed": 10031,
+      "turn": 15
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "F+-exact",
+        "E+-expanded",
+        "F+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1966,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1966,
+          "split": 3,
+          "turn": 80
+        },
+        "F+-exact": {
+          "gap": 2,
+          "kind": "trade",
+          "mechanism": "executable_unlisted",
+          "prefix": 183,
+          "split": 3,
+          "turn": 18
+        },
+        "F+-expanded": {
+          "gap": 2,
+          "kind": "trade",
+          "mechanism": "executable_unlisted",
+          "prefix": 183,
+          "split": 3,
+          "turn": 18
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 0
+        }
+      ],
+      "native_only": [],
+      "orders": 8,
+      "proof": "f12fa88b9c8516a3cf546dc0c943c1cac0cfbe9791968c0ebaab01f099cf2df6",
+      "reason": "deferred_visibility",
+      "seat": 0,
+      "seed": 10032,
+      "turn": 14
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "F+-exact",
+        "E+-expanded",
+        "F+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 2036,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 2036,
+          "split": 3,
+          "turn": 80
+        },
+        "F+-exact": {
+          "gap": 2,
+          "kind": "trade",
+          "mechanism": "view_unavailable",
+          "prefix": 210,
+          "split": 3,
+          "turn": 19
+        },
+        "F+-expanded": {
+          "gap": 2,
+          "kind": "trade",
+          "mechanism": "view_unavailable",
+          "prefix": 210,
+          "split": 3,
+          "turn": 19
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 1
+        }
+      ],
+      "native_only": [],
+      "orders": 8,
+      "proof": "0c95fea58b22b45d432da717d574b8b2810cb51ddc63e8cc26f05aee64bd14b7",
+      "reason": "deferred_visibility",
+      "seat": 1,
+      "seed": 10032,
+      "turn": 13
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "fortify",
+          "mechanism": "executable_unlisted",
+          "prefix": 1877,
+          "split": 3,
+          "turn": 73
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "fortify",
+          "mechanism": "executable_unlisted",
+          "prefix": 1877,
+          "split": 3,
+          "turn": 73
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 1
+        }
+      ],
+      "native_only": [],
+      "orders": 26,
+      "proof": "5f607c045846ec64388c1ace6604c53af7c4e3804099496fa2d99392c9a7a3c9",
+      "reason": "deferred_visibility",
+      "seat": 1,
+      "seed": 10035,
+      "turn": 56
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1905,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1905,
+          "split": 3,
+          "turn": 80
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 1
+        }
+      ],
+      "native_only": [],
+      "orders": 12,
+      "proof": "accb5dac8fd60ecc0b9e29e0d1ff31e144e4212884a5f47572a0747f25ac781e",
+      "reason": "deferred_visibility",
+      "seat": 1,
+      "seed": 10038,
+      "turn": 38
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1904,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1904,
+          "split": 3,
+          "turn": 80
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 0
+        }
+      ],
+      "native_only": [],
+      "orders": 20,
+      "proof": "dcfa96877a47985fd3b64c43100786b3d14132ca32f8ba88b2c6f0d0f25212aa",
+      "reason": "deferred_visibility",
+      "seat": 0,
+      "seed": 10039,
+      "turn": 40
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "F+-exact",
+        "E+-expanded",
+        "F+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "fortify",
+          "mechanism": "executable_unlisted",
+          "prefix": 1014,
+          "split": 3,
+          "turn": 56
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "fortify",
+          "mechanism": "executable_unlisted",
+          "prefix": 1014,
+          "split": 3,
+          "turn": 56
+        },
+        "F+-exact": {
+          "gap": 2,
+          "kind": "trade",
+          "mechanism": "view_unavailable",
+          "prefix": 281,
+          "split": 3,
+          "turn": 25
+        },
+        "F+-expanded": {
+          "gap": 2,
+          "kind": "trade",
+          "mechanism": "view_unavailable",
+          "prefix": 281,
+          "split": 3,
+          "turn": 25
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 1
+        }
+      ],
+      "native_only": [],
+      "orders": 9,
+      "proof": "8b9a4fa5375867f05e33d4c2cf3f541ff262eda59d9993ed6604c2f2fc5212fb",
+      "reason": "deferred_visibility",
+      "seat": 1,
+      "seed": 10040,
+      "turn": 19
+    },
+    {
+      "arms": [
+        "E+-exact",
+        "E+-expanded"
+      ],
+      "fallback": false,
+      "gameplay": [],
+      "later": {
+        "E+-exact": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1855,
+          "split": 3,
+          "turn": 80
+        },
+        "E+-expanded": {
+          "gap": 2,
+          "kind": "congress_vote",
+          "mechanism": "executable_unlisted",
+          "prefix": 1855,
+          "split": 3,
+          "turn": 80
+        }
+      },
+      "memory": [
+        {
+          "field": "remembered_tiles",
+          "seat": 1
+        }
+      ],
+      "native_only": [],
+      "orders": 13,
+      "proof": "6f3807a693bf997a55d36a91b70909880e0d70742cdf3c03065e66c9e3e69421",
+      "reason": "deferred_visibility",
+      "seat": 1,
+      "seed": 10048,
+      "turn": 37
+    }
+  ],
+  "schema": "av2.boundary/1",
+  "starts": 26
+}

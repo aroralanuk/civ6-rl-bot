@@ -1,0 +1,19 @@
+{
+  "all_pairs": 1800,
+  "archived": "2dd9fbeb83deb7847aeb0dc43972ca7e8bf851bd75e34e3c520728f7dd8d7644",
+  "changed_power_values": {
+    "delta": 5,
+    "lead_delta": 10
+  },
+  "exact_risk": 270,
+  "exact_values": 3780,
+  "horizons": 90,
+  "input": "577ef7fa24df2489790cbef96e400f3d944af21f134907fa84794038d49f0a74",
+  "max_absolute_difference": 2.842170943040401e-14,
+  "modes_and_variants": 18,
+  "oracle": "bdd5148fe8ab02e2bc639f7c2fb4e63d41b34399c18f8ffc01687d31a54cd446",
+  "promotion": "HOLD",
+  "reducer_sha256": "4d1a2d32b859063b62f9f806ff9644e5d48301ee3a3b3908b7739514fe5acce1",
+  "reversed_order_identical": true,
+  "same_registered_output": true
+}

@@ -1,0 +1,18 @@
+{
+  "files": {
+    "capabilities.json": "73a96adf827f53329c1bdf0ab2b2df111b8bf5734e6d56b60513c3a8ef832a14",
+    "first.jsonl": "becc3c0111d6fedab131bfb861241306cea896f44f1c66584091901e869aecf1",
+    "pairs.jsonl": "577ef7fa24df2489790cbef96e400f3d944af21f134907fa84794038d49f0a74"
+  },
+  "ledger_sha256": "804547238bc59e4fb275ded3c5dd7a5de2db67181edb7a5913f686cefad8f547",
+  "starts": 3600,
+  "totals": {
+    "bytes": 47816821,
+    "cases": 1800,
+    "decisions": 12542240,
+    "events": 7646,
+    "identical_logs": 200,
+    "identical_summaries": 308
+  },
+  "zero_start_resume": true
+}

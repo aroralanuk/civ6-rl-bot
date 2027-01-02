@@ -1,0 +1,5171 @@
+{
+  "archived_control_digest_matches": 900,
+  "build": "4a855794770510d227b5188c8ef5ec02435a7ca7223a9870d22cb73ff40cab65",
+  "claim": "Diagnostic reference ladder only. No learner-equivalence or training claim.",
+  "head": "d9e6289cde2b73492fd51ce5d24237a31ff65f3d",
+  "native_summary_matches": 1800,
+  "nu_terminal_differences": {
+    "notes": 200,
+    "visible": 200
+  },
+  "nu_terminal_game_or_log_differences": [],
+  "reference": {
+    "capabilities.json": "73a96adf827f53329c1bdf0ab2b2df111b8bf5734e6d56b60513c3a8ef832a14",
+    "first.jsonl": "becc3c0111d6fedab131bfb861241306cea896f44f1c66584091901e869aecf1",
+    "pairs.jsonl": "577ef7fa24df2489790cbef96e400f3d944af21f134907fa84794038d49f0a74"
+  },
+  "roster": "b27ea41f81635dc7efaed82a86c68cacec6029724af9918773729c7bd318aa75",
+  "schema": "av2.reference-review/1",
+  "variants": {
+    "E+-exact": {
+      "fog": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "PASS",
+          "equivalence": "PASS",
+          "military_count": "PASS"
+        },
+        "civvis": {
+          "candidate": 20,
+          "delta_pp": [
+            2.0,
+            -3.0,
+            7.000000000000001
+          ],
+          "native": 18,
+          "retained": 15,
+          "sign_flip": 0.6908309169083092
+        },
+        "counters": {
+          "ai_turns": 24818,
+          "aligned_orders": 7136,
+          "capture_decisions": 40,
+          "chosen_beyond_512": 4608,
+          "exact_applied": 781398,
+          "log_equal": 0,
+          "menus_above_512": 564769,
+          "move_to_advanced": 2439,
+          "move_to_arrived": 2439,
+          "move_to_moved": 2439,
+          "move_to_short": 97,
+          "notes_drift": 1492,
+          "opponent_faith_milli": 163021000,
+          "opponent_gold_milli": 1581844600,
+          "orders_beyond_64": 26419,
+          "partial_move_to": 97,
+          "requested": 820214,
+          "skipped_exact": 38816,
+          "successful_orders": 1372269,
+          "summary_equal": 12,
+          "teacher_faith_milli": 248550200,
+          "teacher_gold_milli": 1337465000,
+          "unlisted": 38816,
+          "unlisted_executable": 38779,
+          "unlisted_refused": 37
+        },
+        "credited": {
+          "accept_deal": 772,
+          "appoint_governor": 341,
+          "assign_spy": 965,
+          "attack": 844,
+          "buy": 2990,
+          "buy_building": 2890,
+          "buy_district": 1,
+          "buy_plot": 1115,
+          "choose_dedication": 836,
+          "choose_pantheon": 100,
+          "city_strike": 380,
+          "civic": 5283,
+          "coastal_raid": 51,
+          "combine_units": 820,
+          "condemn_heretic": 204,
+          "congress_vote": 329,
+          "declare_war": 18,
+          "declare_war_with_casus_belli": 150,
+          "denounce": 165,
+          "end_turn": 23639,
+          "evangelize_belief": 133,
+          "fortify": 37569,
+          "found_city": 534,
+          "found_religion": 100,
+          "government": 588,
+          "heal_religious": 20,
+          "improve": 8370,
+          "keep_city": 39,
+          "launch_inquisition": 18,
+          "link_units": 449,
+          "move": 572460,
+          "move_to": 2536,
+          "patronize_great_person": 1755,
+          "pillage": 307,
+          "priority_target": 2,
+          "produce": 22989,
+          "promote": 652,
+          "promote_governor": 1275,
+          "promote_spy": 616,
+          "ranged": 1399,
+          "raze_city": 1,
+          "reassign_governor": 89,
+          "recruit_great_person": 764,
+          "reject_deal": 91,
+          "repair_improvement": 1041,
+          "research": 6587,
+          "send_delegation": 97,
+          "send_embassy": 67,
+          "slot_policy": 31967,
+          "spread": 5303,
+          "spy_mission": 3303,
+          "trade": 298,
+          "trade_route": 4142,
+          "unlink_units": 28,
+          "unslot_policy": 30919,
+          "upgrade_unit": 2997
+        },
+        "credited_rate": 0.9526757651052042,
+        "decisions": 781398,
+        "decisions_per_teacher_turn": 33.03310082435003,
+        "events": {
+          "first_log_difference": 100,
+          "notes_drift": 100,
+          "partial_move_to": 10,
+          "unlisted": 110
+        },
+        "exact_accepted_rate": 0.9526757651052042,
+        "examples": {
+          "unlisted.fortify": {
+            "kind": "fortify",
+            "log_length": 57,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10000,
+            "sequence": 1,
+            "turn": 7,
+            "view_accepted": true
+          }
+        },
+        "first_log_difference_expected": {
+          "fortify": 100
+        },
+        "first_recorded_issue_by_kind": {
+          "unlisted.fortify": 100
+        },
+        "first_unlisted": {
+          "fortify.exact_next.applied": 100
+        },
+        "first_unlisted_exact_next": {
+          "fortify": 100
+        },
+        "growth_change": -0.89,
+        "lead_changes": {
+          "cities": [
+            0.0,
+            -0.4,
+            0.4
+          ],
+          "power": [
+            8.535699999999997,
+            -50.79352000000003,
+            65.97292249999998
+          ],
+          "score": [
+            -7.0,
+            -45.281000000000006,
+            28.840249999999997
+          ]
+        },
+        "maps": 50,
+        "max_branching": 3064,
+        "mean_branching": 773.0162247663802,
+        "military": {
+          "candidate": 16,
+          "delta_pp": [
+            2.0,
+            -3.0,
+            7.000000000000001
+          ],
+          "native": 14,
+          "retained": 10,
+          "sign_flip": 0.7325267473252675
+        },
+        "native_verdicts": {
+          "0": 14,
+          "2": 82,
+          "4": 4
+        },
+        "native_winners": {
+          "draw": 82,
+          "teacher": 18
+        },
+        "requested": {
+          "accept_deal": 772,
+          "appoint_governor": 341,
+          "assign_spy": 965,
+          "attack": 844,
+          "buy": 2992,
+          "buy_building": 2891,
+          "buy_district": 1,
+          "buy_plot": 1115,
+          "choose_dedication": 836,
+          "choose_pantheon": 100,
+          "city_strike": 380,
+          "civic": 5283,
+          "coastal_raid": 51,
+          "combine_units": 820,
+          "condemn_heretic": 204,
+          "congress_vote": 9299,
+          "declare_war": 18,
+          "declare_war_with_casus_belli": 150,
+          "denounce": 165,
+          "end_turn": 23639,
+          "evangelize_belief": 133,
+          "fortify": 66356,
+          "found_city": 534,
+          "found_religion": 100,
+          "government": 588,
+          "heal_religious": 20,
+          "improve": 8370,
+          "keep_city": 39,
+          "launch_inquisition": 18,
+          "link_units": 449,
+          "move": 572461,
+          "move_to": 2536,
+          "patronize_great_person": 1755,
+          "pillage": 307,
+          "priority_target": 2,
+          "produce": 22989,
+          "promote": 653,
+          "promote_governor": 1275,
+          "promote_spy": 616,
+          "propose_deal": 924,
+          "ranged": 1399,
+          "raze_city": 1,
+          "reassign_governor": 89,
+          "recruit_great_person": 794,
+          "reject_deal": 91,
+          "repair_improvement": 1041,
+          "research": 6587,
+          "send_delegation": 97,
+          "send_embassy": 67,
+          "slot_policy": 31967,
+          "spread": 5303,
+          "spy_mission": 3303,
+          "trade": 397,
+          "trade_route": 4142,
+          "unlink_units": 28,
+          "unslot_policy": 30919,
+          "upgrade_unit": 2998
+        },
+        "teacher_turns": 23655,
+        "terminal_differences": {
+          "fog_memory": 91,
+          "game": 100,
+          "log": 100,
+          "log_len": 100,
+          "notes": 100,
+          "visible": 100,
+          "without_notes": 100
+        },
+        "ttm_verdicts": {
+          "0": 16,
+          "2": 80,
+          "4": 4
+        },
+        "ttm_winners": {
+          "draw": 80,
+          "teacher": 20
+        }
+      },
+      "full": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "PASS",
+          "equivalence": "PASS",
+          "military_count": "PASS"
+        },
+        "civvis": {
+          "candidate": 13,
+          "delta_pp": [
+            1.0,
+            -2.0,
+            5.0
+          ],
+          "native": 12,
+          "retained": 11,
+          "sign_flip": 1.0
+        },
+        "counters": {
+          "ai_turns": 25570,
+          "aligned_orders": 179919,
+          "capture_decisions": 21,
+          "chosen_beyond_512": 7804,
+          "exact_applied": 841837,
+          "first_board_difference": 26,
+          "log_equal": 0,
+          "menus_above_512": 639085,
+          "move_to_advanced": 2844,
+          "move_to_arrived": 2841,
+          "move_to_moved": 2844,
+          "move_to_short": 37,
+          "notes_drift": 12820,
+          "opponent_faith_milli": 166520000,
+          "opponent_gold_milli": 1574479800,
+          "orders_beyond_64": 21778,
+          "partial_move_to": 37,
+          "requested": 851683,
+          "skipped_exact": 9846,
+          "successful_orders": 1448964,
+          "summary_equal": 26,
+          "teacher_faith_milli": 233206100,
+          "teacher_gold_milli": 1753331500,
+          "unlisted": 9846,
+          "unlisted_executable": 9840,
+          "unlisted_refused": 6
+        },
+        "credited": {
+          "accept_deal": 1106,
+          "appoint_governor": 324,
+          "assign_spy": 645,
+          "attack": 485,
+          "buy": 2935,
+          "buy_building": 3589,
+          "buy_district": 1,
+          "buy_plot": 1361,
+          "choose_dedication": 817,
+          "choose_pantheon": 100,
+          "city_strike": 318,
+          "civic": 5413,
+          "coastal_raid": 14,
+          "combine_units": 916,
+          "condemn_heretic": 80,
+          "congress_vote": 432,
+          "declare_war": 12,
+          "declare_war_with_casus_belli": 100,
+          "denounce": 113,
+          "end_turn": 24128,
+          "evangelize_belief": 125,
+          "fortify": 37872,
+          "found_city": 550,
+          "found_religion": 100,
+          "government": 576,
+          "heal_religious": 32,
+          "improve": 9092,
+          "keep_city": 21,
+          "launch_inquisition": 14,
+          "link_units": 425,
+          "move": 648622,
+          "move_to": 2878,
+          "patronize_great_person": 1817,
+          "pillage": 212,
+          "produce": 23580,
+          "promote": 451,
+          "promote_governor": 1174,
+          "promote_spy": 397,
+          "propose_deal": 438,
+          "ranged": 1082,
+          "reassign_governor": 78,
+          "recruit_great_person": 631,
+          "reject_deal": 61,
+          "repair_improvement": 1029,
+          "research": 6896,
+          "send_delegation": 103,
+          "send_embassy": 76,
+          "slot_policy": 22578,
+          "spread": 5768,
+          "spy_mission": 1661,
+          "trade": 1141,
+          "trade_route": 4459,
+          "unlink_units": 27,
+          "unslot_policy": 21543,
+          "upgrade_unit": 3439
+        },
+        "credited_rate": 0.9884393606541401,
+        "decisions": 841837,
+        "decisions_per_teacher_turn": 34.876004639986746,
+        "events": {
+          "first_board_difference": 26,
+          "first_log_difference": 100,
+          "notes_drift": 100,
+          "partial_move_to": 9,
+          "unlisted": 105
+        },
+        "exact_accepted_rate": 0.9884393606541401,
+        "examples": {
+          "partial_move_to.move_to": {
+            "kind": "move_to",
+            "log_length": 287,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                152
+              ],
+              "view": [
+                null,
+                152
+              ]
+            },
+            "report": "short",
+            "seat": 1,
+            "seed": 10002,
+            "sequence": 1,
+            "turn": 24,
+            "view_accepted": true
+          },
+          "unlisted.congress_vote": {
+            "kind": "congress_vote",
+            "log_length": 2183,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10000,
+            "sequence": 1,
+            "turn": 80,
+            "view_accepted": true
+          },
+          "unlisted.fortify": {
+            "kind": "fortify",
+            "log_length": 1826,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 1,
+            "seed": 10000,
+            "sequence": 1,
+            "turn": 78,
+            "view_accepted": true
+          },
+          "unlisted.propose_deal": {
+            "kind": "propose_deal",
+            "log_length": 924,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10024,
+            "sequence": 1,
+            "turn": 54,
+            "view_accepted": true
+          },
+          "unlisted.trade": {
+            "kind": "trade",
+            "log_length": 1706,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10003,
+            "sequence": 1,
+            "turn": 76,
+            "view_accepted": false
+          }
+        },
+        "first_log_difference_expected": {
+          "congress_vote": 69,
+          "fortify": 21,
+          "propose_deal": 6,
+          "trade": 4
+        },
+        "first_recorded_issue_by_kind": {
+          "partial_move_to.move_to": 1,
+          "unlisted.congress_vote": 68,
+          "unlisted.fortify": 21,
+          "unlisted.propose_deal": 6,
+          "unlisted.trade": 4
+        },
+        "first_unlisted": {
+          "congress_vote.exact_next.applied": 69,
+          "fortify.exact_next.applied": 21,
+          "propose_deal.exact_next.applied": 6,
+          "trade.exact_next.applied": 4
+        },
+        "first_unlisted_exact_next": {
+          "congress_vote": 69,
+          "fortify": 21,
+          "propose_deal": 6,
+          "trade": 4
+        },
+        "growth_change": 0.08,
+        "lead_changes": {
+          "cities": [
+            0.17,
+            -0.08,
+            0.43
+          ],
+          "power": [
+            -6.554699999999992,
+            -49.0028025,
+            33.38701499999999
+          ],
+          "score": [
+            -1.12,
+            -26.36125,
+            24.722249999999967
+          ]
+        },
+        "maps": 50,
+        "max_branching": 3448,
+        "mean_branching": 833.7863541279369,
+        "military": {
+          "candidate": 10,
+          "delta_pp": [
+            1.0,
+            -2.0,
+            5.0
+          ],
+          "native": 9,
+          "retained": 8,
+          "sign_flip": 1.0
+        },
+        "native_verdicts": {
+          "0": 9,
+          "2": 88,
+          "4": 3
+        },
+        "native_winners": {
+          "draw": 88,
+          "teacher": 12
+        },
+        "requested": {
+          "accept_deal": 1106,
+          "appoint_governor": 324,
+          "assign_spy": 645,
+          "attack": 485,
+          "buy": 2936,
+          "buy_building": 3593,
+          "buy_district": 1,
+          "buy_plot": 1361,
+          "choose_dedication": 817,
+          "choose_pantheon": 100,
+          "city_strike": 318,
+          "civic": 5413,
+          "coastal_raid": 14,
+          "combine_units": 916,
+          "condemn_heretic": 80,
+          "congress_vote": 9272,
+          "declare_war": 12,
+          "declare_war_with_casus_belli": 100,
+          "denounce": 113,
+          "end_turn": 24128,
+          "evangelize_belief": 125,
+          "fortify": 38103,
+          "found_city": 550,
+          "found_religion": 100,
+          "government": 576,
+          "heal_religious": 32,
+          "improve": 9092,
+          "keep_city": 21,
+          "launch_inquisition": 14,
+          "link_units": 425,
+          "move": 648622,
+          "move_to": 2878,
+          "patronize_great_person": 1817,
+          "pillage": 212,
+          "produce": 23580,
+          "promote": 451,
+          "promote_governor": 1174,
+          "promote_spy": 397,
+          "propose_deal": 1103,
+          "ranged": 1082,
+          "reassign_governor": 78,
+          "recruit_great_person": 631,
+          "reject_deal": 61,
+          "repair_improvement": 1029,
+          "research": 6896,
+          "send_delegation": 103,
+          "send_embassy": 76,
+          "slot_policy": 22578,
+          "spread": 5768,
+          "spy_mission": 1661,
+          "trade": 1246,
+          "trade_route": 4459,
+          "unlink_units": 27,
+          "unslot_policy": 21543,
+          "upgrade_unit": 3439
+        },
+        "teacher_turns": 24138,
+        "terminal_differences": {
+          "fog_memory": 74,
+          "game": 100,
+          "log": 100,
+          "log_len": 100,
+          "notes": 100,
+          "visible": 100,
+          "without_notes": 100
+        },
+        "ttm_verdicts": {
+          "0": 10,
+          "2": 87,
+          "4": 3
+        },
+        "ttm_winners": {
+          "draw": 87,
+          "teacher": 13
+        }
+      }
+    },
+    "E+-expanded": {
+      "fog": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "PASS",
+          "equivalence": "PASS",
+          "military_count": "PASS"
+        },
+        "civvis": {
+          "candidate": 20,
+          "delta_pp": [
+            2.0,
+            -3.0,
+            7.000000000000001
+          ],
+          "native": 18,
+          "retained": 15,
+          "sign_flip": 0.6908309169083092
+        },
+        "counters": {
+          "ai_turns": 24818,
+          "aligned_orders": 7136,
+          "capture_decisions": 40,
+          "chosen_beyond_512": 4608,
+          "exact_applied": 781398,
+          "log_equal": 0,
+          "menus_above_512": 564769,
+          "move_to_advanced": 2439,
+          "move_to_arrived": 2439,
+          "move_to_moved": 2439,
+          "move_to_short": 97,
+          "notes_drift": 1492,
+          "opponent_faith_milli": 163021000,
+          "opponent_gold_milli": 1581844600,
+          "orders_beyond_64": 26419,
+          "partial_move_to": 97,
+          "requested": 820214,
+          "skipped_exact": 38816,
+          "successful_orders": 1372269,
+          "summary_equal": 12,
+          "teacher_faith_milli": 248550200,
+          "teacher_gold_milli": 1337465000,
+          "unlisted": 38816,
+          "unlisted_executable": 38779,
+          "unlisted_refused": 37
+        },
+        "credited": {
+          "accept_deal": 772,
+          "appoint_governor": 341,
+          "assign_spy": 965,
+          "attack": 844,
+          "buy": 2990,
+          "buy_building": 2890,
+          "buy_district": 1,
+          "buy_plot": 1115,
+          "choose_dedication": 836,
+          "choose_pantheon": 100,
+          "city_strike": 380,
+          "civic": 5283,
+          "coastal_raid": 51,
+          "combine_units": 820,
+          "condemn_heretic": 204,
+          "congress_vote": 329,
+          "declare_war": 18,
+          "declare_war_with_casus_belli": 150,
+          "denounce": 165,
+          "end_turn": 23639,
+          "evangelize_belief": 133,
+          "fortify": 37569,
+          "found_city": 534,
+          "found_religion": 100,
+          "government": 588,
+          "heal_religious": 20,
+          "improve": 8370,
+          "keep_city": 39,
+          "launch_inquisition": 18,
+          "link_units": 449,
+          "move": 572460,
+          "move_to": 2536,
+          "patronize_great_person": 1755,
+          "pillage": 307,
+          "priority_target": 2,
+          "produce": 22989,
+          "promote": 652,
+          "promote_governor": 1275,
+          "promote_spy": 616,
+          "ranged": 1399,
+          "raze_city": 1,
+          "reassign_governor": 89,
+          "recruit_great_person": 764,
+          "reject_deal": 91,
+          "repair_improvement": 1041,
+          "research": 6587,
+          "send_delegation": 97,
+          "send_embassy": 67,
+          "slot_policy": 31967,
+          "spread": 5303,
+          "spy_mission": 3303,
+          "trade": 298,
+          "trade_route": 4142,
+          "unlink_units": 28,
+          "unslot_policy": 30919,
+          "upgrade_unit": 2997
+        },
+        "credited_rate": 0.9526757651052042,
+        "decisions": 781398,
+        "decisions_per_teacher_turn": 33.03310082435003,
+        "events": {
+          "first_log_difference": 100,
+          "notes_drift": 100,
+          "partial_move_to": 10,
+          "unlisted": 110
+        },
+        "exact_accepted_rate": 0.9526757651052042,
+        "examples": {
+          "unlisted.fortify": {
+            "kind": "fortify",
+            "log_length": 57,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10000,
+            "sequence": 1,
+            "turn": 7,
+            "view_accepted": true
+          }
+        },
+        "first_log_difference_expected": {
+          "fortify": 100
+        },
+        "first_recorded_issue_by_kind": {
+          "unlisted.fortify": 100
+        },
+        "first_unlisted": {
+          "fortify.exact_next.applied": 100
+        },
+        "first_unlisted_exact_next": {
+          "fortify": 100
+        },
+        "growth_change": -0.89,
+        "lead_changes": {
+          "cities": [
+            0.0,
+            -0.4,
+            0.4
+          ],
+          "power": [
+            8.535699999999997,
+            -50.79352000000003,
+            65.97292249999998
+          ],
+          "score": [
+            -7.0,
+            -45.281000000000006,
+            28.840249999999997
+          ]
+        },
+        "maps": 50,
+        "max_branching": 3064,
+        "mean_branching": 773.0162247663802,
+        "military": {
+          "candidate": 16,
+          "delta_pp": [
+            2.0,
+            -3.0,
+            7.000000000000001
+          ],
+          "native": 14,
+          "retained": 10,
+          "sign_flip": 0.7325267473252675
+        },
+        "native_verdicts": {
+          "0": 14,
+          "2": 82,
+          "4": 4
+        },
+        "native_winners": {
+          "draw": 82,
+          "teacher": 18
+        },
+        "requested": {
+          "accept_deal": 772,
+          "appoint_governor": 341,
+          "assign_spy": 965,
+          "attack": 844,
+          "buy": 2992,
+          "buy_building": 2891,
+          "buy_district": 1,
+          "buy_plot": 1115,
+          "choose_dedication": 836,
+          "choose_pantheon": 100,
+          "city_strike": 380,
+          "civic": 5283,
+          "coastal_raid": 51,
+          "combine_units": 820,
+          "condemn_heretic": 204,
+          "congress_vote": 9299,
+          "declare_war": 18,
+          "declare_war_with_casus_belli": 150,
+          "denounce": 165,
+          "end_turn": 23639,
+          "evangelize_belief": 133,
+          "fortify": 66356,
+          "found_city": 534,
+          "found_religion": 100,
+          "government": 588,
+          "heal_religious": 20,
+          "improve": 8370,
+          "keep_city": 39,
+          "launch_inquisition": 18,
+          "link_units": 449,
+          "move": 572461,
+          "move_to": 2536,
+          "patronize_great_person": 1755,
+          "pillage": 307,
+          "priority_target": 2,
+          "produce": 22989,
+          "promote": 653,
+          "promote_governor": 1275,
+          "promote_spy": 616,
+          "propose_deal": 924,
+          "ranged": 1399,
+          "raze_city": 1,
+          "reassign_governor": 89,
+          "recruit_great_person": 794,
+          "reject_deal": 91,
+          "repair_improvement": 1041,
+          "research": 6587,
+          "send_delegation": 97,
+          "send_embassy": 67,
+          "slot_policy": 31967,
+          "spread": 5303,
+          "spy_mission": 3303,
+          "trade": 397,
+          "trade_route": 4142,
+          "unlink_units": 28,
+          "unslot_policy": 30919,
+          "upgrade_unit": 2998
+        },
+        "teacher_turns": 23655,
+        "terminal_differences": {
+          "fog_memory": 91,
+          "game": 100,
+          "log": 100,
+          "log_len": 100,
+          "notes": 100,
+          "visible": 100,
+          "without_notes": 100
+        },
+        "ttm_verdicts": {
+          "0": 16,
+          "2": 80,
+          "4": 4
+        },
+        "ttm_winners": {
+          "draw": 80,
+          "teacher": 20
+        }
+      },
+      "full": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "PASS",
+          "equivalence": "PASS",
+          "military_count": "PASS"
+        },
+        "civvis": {
+          "candidate": 13,
+          "delta_pp": [
+            1.0,
+            -2.0,
+            5.0
+          ],
+          "native": 12,
+          "retained": 11,
+          "sign_flip": 1.0
+        },
+        "counters": {
+          "ai_turns": 25570,
+          "aligned_orders": 179919,
+          "capture_decisions": 21,
+          "chosen_beyond_512": 7804,
+          "exact_applied": 841837,
+          "first_board_difference": 26,
+          "log_equal": 0,
+          "menus_above_512": 639085,
+          "move_to_advanced": 2844,
+          "move_to_arrived": 2841,
+          "move_to_moved": 2844,
+          "move_to_short": 37,
+          "notes_drift": 12820,
+          "opponent_faith_milli": 166520000,
+          "opponent_gold_milli": 1574479800,
+          "orders_beyond_64": 21778,
+          "partial_move_to": 37,
+          "requested": 851683,
+          "skipped_exact": 9846,
+          "successful_orders": 1448964,
+          "summary_equal": 26,
+          "teacher_faith_milli": 233206100,
+          "teacher_gold_milli": 1753331500,
+          "unlisted": 9846,
+          "unlisted_executable": 9840,
+          "unlisted_refused": 6
+        },
+        "credited": {
+          "accept_deal": 1106,
+          "appoint_governor": 324,
+          "assign_spy": 645,
+          "attack": 485,
+          "buy": 2935,
+          "buy_building": 3589,
+          "buy_district": 1,
+          "buy_plot": 1361,
+          "choose_dedication": 817,
+          "choose_pantheon": 100,
+          "city_strike": 318,
+          "civic": 5413,
+          "coastal_raid": 14,
+          "combine_units": 916,
+          "condemn_heretic": 80,
+          "congress_vote": 432,
+          "declare_war": 12,
+          "declare_war_with_casus_belli": 100,
+          "denounce": 113,
+          "end_turn": 24128,
+          "evangelize_belief": 125,
+          "fortify": 37872,
+          "found_city": 550,
+          "found_religion": 100,
+          "government": 576,
+          "heal_religious": 32,
+          "improve": 9092,
+          "keep_city": 21,
+          "launch_inquisition": 14,
+          "link_units": 425,
+          "move": 648622,
+          "move_to": 2878,
+          "patronize_great_person": 1817,
+          "pillage": 212,
+          "produce": 23580,
+          "promote": 451,
+          "promote_governor": 1174,
+          "promote_spy": 397,
+          "propose_deal": 438,
+          "ranged": 1082,
+          "reassign_governor": 78,
+          "recruit_great_person": 631,
+          "reject_deal": 61,
+          "repair_improvement": 1029,
+          "research": 6896,
+          "send_delegation": 103,
+          "send_embassy": 76,
+          "slot_policy": 22578,
+          "spread": 5768,
+          "spy_mission": 1661,
+          "trade": 1141,
+          "trade_route": 4459,
+          "unlink_units": 27,
+          "unslot_policy": 21543,
+          "upgrade_unit": 3439
+        },
+        "credited_rate": 0.9884393606541401,
+        "decisions": 841837,
+        "decisions_per_teacher_turn": 34.876004639986746,
+        "events": {
+          "first_board_difference": 26,
+          "first_log_difference": 100,
+          "notes_drift": 100,
+          "partial_move_to": 9,
+          "unlisted": 105
+        },
+        "exact_accepted_rate": 0.9884393606541401,
+        "examples": {
+          "partial_move_to.move_to": {
+            "kind": "move_to",
+            "log_length": 287,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                152
+              ],
+              "view": [
+                null,
+                152
+              ]
+            },
+            "report": "short",
+            "seat": 1,
+            "seed": 10002,
+            "sequence": 1,
+            "turn": 24,
+            "view_accepted": true
+          },
+          "unlisted.congress_vote": {
+            "kind": "congress_vote",
+            "log_length": 2183,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10000,
+            "sequence": 1,
+            "turn": 80,
+            "view_accepted": true
+          },
+          "unlisted.fortify": {
+            "kind": "fortify",
+            "log_length": 1826,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 1,
+            "seed": 10000,
+            "sequence": 1,
+            "turn": 78,
+            "view_accepted": true
+          },
+          "unlisted.propose_deal": {
+            "kind": "propose_deal",
+            "log_length": 924,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10024,
+            "sequence": 1,
+            "turn": 54,
+            "view_accepted": true
+          },
+          "unlisted.trade": {
+            "kind": "trade",
+            "log_length": 1706,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10003,
+            "sequence": 1,
+            "turn": 76,
+            "view_accepted": false
+          }
+        },
+        "first_log_difference_expected": {
+          "congress_vote": 69,
+          "fortify": 21,
+          "propose_deal": 6,
+          "trade": 4
+        },
+        "first_recorded_issue_by_kind": {
+          "partial_move_to.move_to": 1,
+          "unlisted.congress_vote": 68,
+          "unlisted.fortify": 21,
+          "unlisted.propose_deal": 6,
+          "unlisted.trade": 4
+        },
+        "first_unlisted": {
+          "congress_vote.exact_next.applied": 69,
+          "fortify.exact_next.applied": 21,
+          "propose_deal.exact_next.applied": 6,
+          "trade.exact_next.applied": 4
+        },
+        "first_unlisted_exact_next": {
+          "congress_vote": 69,
+          "fortify": 21,
+          "propose_deal": 6,
+          "trade": 4
+        },
+        "growth_change": 0.08,
+        "lead_changes": {
+          "cities": [
+            0.17,
+            -0.08,
+            0.43
+          ],
+          "power": [
+            -6.554699999999992,
+            -49.0028025,
+            33.38701499999999
+          ],
+          "score": [
+            -1.12,
+            -26.36125,
+            24.722249999999967
+          ]
+        },
+        "maps": 50,
+        "max_branching": 3448,
+        "mean_branching": 833.7863541279369,
+        "military": {
+          "candidate": 10,
+          "delta_pp": [
+            1.0,
+            -2.0,
+            5.0
+          ],
+          "native": 9,
+          "retained": 8,
+          "sign_flip": 1.0
+        },
+        "native_verdicts": {
+          "0": 9,
+          "2": 88,
+          "4": 3
+        },
+        "native_winners": {
+          "draw": 88,
+          "teacher": 12
+        },
+        "requested": {
+          "accept_deal": 1106,
+          "appoint_governor": 324,
+          "assign_spy": 645,
+          "attack": 485,
+          "buy": 2936,
+          "buy_building": 3593,
+          "buy_district": 1,
+          "buy_plot": 1361,
+          "choose_dedication": 817,
+          "choose_pantheon": 100,
+          "city_strike": 318,
+          "civic": 5413,
+          "coastal_raid": 14,
+          "combine_units": 916,
+          "condemn_heretic": 80,
+          "congress_vote": 9272,
+          "declare_war": 12,
+          "declare_war_with_casus_belli": 100,
+          "denounce": 113,
+          "end_turn": 24128,
+          "evangelize_belief": 125,
+          "fortify": 38103,
+          "found_city": 550,
+          "found_religion": 100,
+          "government": 576,
+          "heal_religious": 32,
+          "improve": 9092,
+          "keep_city": 21,
+          "launch_inquisition": 14,
+          "link_units": 425,
+          "move": 648622,
+          "move_to": 2878,
+          "patronize_great_person": 1817,
+          "pillage": 212,
+          "produce": 23580,
+          "promote": 451,
+          "promote_governor": 1174,
+          "promote_spy": 397,
+          "propose_deal": 1103,
+          "ranged": 1082,
+          "reassign_governor": 78,
+          "recruit_great_person": 631,
+          "reject_deal": 61,
+          "repair_improvement": 1029,
+          "research": 6896,
+          "send_delegation": 103,
+          "send_embassy": 76,
+          "slot_policy": 22578,
+          "spread": 5768,
+          "spy_mission": 1661,
+          "trade": 1246,
+          "trade_route": 4459,
+          "unlink_units": 27,
+          "unslot_policy": 21543,
+          "upgrade_unit": 3439
+        },
+        "teacher_turns": 24138,
+        "terminal_differences": {
+          "fog_memory": 74,
+          "game": 100,
+          "log": 100,
+          "log_len": 100,
+          "notes": 100,
+          "visible": 100,
+          "without_notes": 100
+        },
+        "ttm_verdicts": {
+          "0": 10,
+          "2": 87,
+          "4": 3
+        },
+        "ttm_winners": {
+          "draw": 87,
+          "teacher": 13
+        }
+      }
+    },
+    "E-exact": {
+      "fog": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "FAIL",
+          "equivalence": "INCONCLUSIVE",
+          "military_count": "FAIL"
+        },
+        "civvis": {
+          "candidate": 3,
+          "delta_pp": [
+            -15.0,
+            -23.0,
+            -8.0
+          ],
+          "native": 18,
+          "retained": 2,
+          "sign_flip": 0.0005999400059994001
+        },
+        "counters": {
+          "ai_turns": 16595,
+          "aligned_orders": 2685,
+          "capture_decisions": 3,
+          "chosen_beyond_512": 2101,
+          "dead_seat_ends": 2,
+          "exact_applied": 388429,
+          "log_equal": 0,
+          "menus_above_512": 15565,
+          "notes_drift": 504,
+          "opponent_faith_milli": 74120000,
+          "opponent_gold_milli": 969225000,
+          "orders_beyond_64": 8973,
+          "refusal": 4,
+          "refused_requests": 4,
+          "requested": 448277,
+          "skipped_exact": 59844,
+          "successful_orders": 744031,
+          "summary_equal": 0,
+          "teacher_faith_milli": 89368200,
+          "teacher_gold_milli": 479177900,
+          "unlisted": 59844,
+          "unlisted_executable": 53740,
+          "unlisted_refused": 6092,
+          "unlisted_short": 12
+        },
+        "credited": {
+          "accept_deal": 534,
+          "appoint_governor": 152,
+          "assign_spy": 334,
+          "attack": 231,
+          "buy": 1222,
+          "buy_building": 1083,
+          "buy_district": 1,
+          "buy_plot": 647,
+          "choose_dedication": 478,
+          "choose_pantheon": 53,
+          "city_strike": 765,
+          "civic": 2357,
+          "coastal_raid": 5,
+          "combine_units": 294,
+          "condemn_heretic": 39,
+          "congress_vote": 83,
+          "declare_war": 3,
+          "declare_war_with_casus_belli": 27,
+          "denounce": 27,
+          "encampment_strike": 71,
+          "end_turn": 15781,
+          "evangelize_belief": 40,
+          "fortify": 19277,
+          "found_city": 252,
+          "found_religion": 50,
+          "government": 306,
+          "heal_religious": 16,
+          "improve": 3616,
+          "keep_city": 3,
+          "launch_inquisition": 7,
+          "link_units": 317,
+          "move": 289901,
+          "patronize_great_person": 610,
+          "pillage": 28,
+          "produce": 7036,
+          "promote": 259,
+          "promote_governor": 471,
+          "promote_spy": 249,
+          "ranged": 1038,
+          "reassign_governor": 50,
+          "recruit_great_person": 258,
+          "reject_deal": 18,
+          "repair_improvement": 473,
+          "research": 2944,
+          "send_delegation": 102,
+          "send_embassy": 42,
+          "slot_policy": 15159,
+          "spread": 2709,
+          "spy_mission": 1120,
+          "trade": 138,
+          "trade_route": 1771,
+          "unlink_units": 22,
+          "unslot_policy": 14641,
+          "upgrade_unit": 1319
+        },
+        "credited_rate": 0.8664932619786426,
+        "decisions": 388433,
+        "decisions_per_teacher_turn": 24.6108471139834,
+        "events": {
+          "first_log_difference": 100,
+          "notes_drift": 35,
+          "refusal": 1,
+          "unlisted": 155
+        },
+        "exact_accepted_rate": 0.8664932619786426,
+        "examples": {
+          "unlisted.fortify": {
+            "kind": "fortify",
+            "log_length": 57,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10000,
+            "sequence": 1,
+            "turn": 7,
+            "view_accepted": true
+          },
+          "unlisted.move_to": {
+            "kind": "move_to",
+            "log_length": 2,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                15
+              ],
+              "view": [
+                null,
+                15
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10001,
+            "sequence": 0,
+            "turn": 1,
+            "view_accepted": true
+          }
+        },
+        "first_log_difference_expected": {
+          "fortify": 31,
+          "move_to": 69
+        },
+        "first_recorded_issue_by_kind": {
+          "unlisted.fortify": 31,
+          "unlisted.move_to": 69
+        },
+        "first_unlisted": {
+          "fortify.exact_next.applied": 31,
+          "move_to.exact_next.applied": 69
+        },
+        "first_unlisted_exact_next": {
+          "fortify": 31,
+          "move_to": 69
+        },
+        "growth_change": -56.27,
+        "lead_changes": {
+          "cities": [
+            -3.86,
+            -4.55,
+            -3.21
+          ],
+          "power": [
+            -402.6179,
+            -477.71649750000006,
+            -328.169685
+          ],
+          "score": [
+            -516.1,
+            -592.431,
+            -441.95875
+          ]
+        },
+        "maps": 50,
+        "max_branching": 1077,
+        "mean_branching": 318.1338995399464,
+        "military": {
+          "candidate": 2,
+          "delta_pp": [
+            -12.0,
+            -19.0,
+            -6.0
+          ],
+          "native": 14,
+          "retained": 1,
+          "sign_flip": 0.0007999200079992001
+        },
+        "native_verdicts": {
+          "0": 14,
+          "2": 82,
+          "4": 4
+        },
+        "native_winners": {
+          "draw": 82,
+          "teacher": 18
+        },
+        "requested": {
+          "accept_deal": 534,
+          "appoint_governor": 152,
+          "assign_spy": 334,
+          "attack": 237,
+          "buy": 1227,
+          "buy_building": 1086,
+          "buy_district": 1,
+          "buy_plot": 652,
+          "choose_dedication": 478,
+          "choose_pantheon": 53,
+          "city_strike": 765,
+          "civic": 2357,
+          "coastal_raid": 5,
+          "combine_units": 294,
+          "condemn_heretic": 39,
+          "congress_vote": 5723,
+          "declare_war": 3,
+          "declare_war_with_casus_belli": 27,
+          "denounce": 27,
+          "encampment_strike": 71,
+          "end_turn": 15781,
+          "evangelize_belief": 40,
+          "fortify": 36806,
+          "found_city": 255,
+          "found_religion": 50,
+          "government": 306,
+          "heal_religious": 16,
+          "improve": 3694,
+          "keep_city": 3,
+          "launch_inquisition": 7,
+          "link_units": 1549,
+          "move": 293932,
+          "move_to": 8352,
+          "patronize_great_person": 610,
+          "pillage": 29,
+          "produce": 27964,
+          "promote": 259,
+          "promote_governor": 471,
+          "promote_spy": 249,
+          "propose_deal": 1236,
+          "ranged": 1039,
+          "reassign_governor": 50,
+          "recruit_great_person": 323,
+          "reject_deal": 18,
+          "repair_improvement": 477,
+          "research": 2944,
+          "send_delegation": 102,
+          "send_embassy": 42,
+          "slot_policy": 15159,
+          "spread": 2728,
+          "spy_mission": 1120,
+          "trade": 267,
+          "trade_route": 2168,
+          "unlink_units": 206,
+          "unslot_policy": 14641,
+          "upgrade_unit": 1319
+        },
+        "teacher_turns": 15783,
+        "terminal_differences": {
+          "fog_memory": 100,
+          "game": 100,
+          "log": 100,
+          "log_len": 100,
+          "notes": 100,
+          "visible": 100,
+          "without_notes": 100
+        },
+        "ttm_verdicts": {
+          "0": 2,
+          "1": 2,
+          "2": 49,
+          "3": 46,
+          "4": 1
+        },
+        "ttm_winners": {
+          "draw": 50,
+          "opponent": 47,
+          "teacher": 3
+        }
+      },
+      "full": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "FAIL",
+          "equivalence": "INCONCLUSIVE",
+          "military_count": "FAIL"
+        },
+        "civvis": {
+          "candidate": 0,
+          "delta_pp": [
+            -12.0,
+            -18.0,
+            -6.0
+          ],
+          "native": 12,
+          "retained": 0,
+          "sign_flip": 0.0007999200079992001
+        },
+        "counters": {
+          "ai_turns": 15478,
+          "aligned_orders": 2056,
+          "chosen_beyond_512": 1452,
+          "dead_seat_ends": 4,
+          "exact_applied": 269192,
+          "log_equal": 0,
+          "menus_above_512": 8964,
+          "notes_drift": 376,
+          "opponent_faith_milli": 44273600,
+          "opponent_gold_milli": 790855000,
+          "orders_beyond_64": 1530,
+          "requested": 303760,
+          "skipped_exact": 34568,
+          "successful_orders": 566062,
+          "summary_equal": 0,
+          "teacher_faith_milli": 54425000,
+          "teacher_gold_milli": 337450000,
+          "unlisted": 34568,
+          "unlisted_executable": 30063,
+          "unlisted_refused": 4482,
+          "unlisted_short": 23
+        },
+        "credited": {
+          "accept_deal": 446,
+          "appoint_governor": 106,
+          "assign_spy": 149,
+          "attack": 162,
+          "buy": 656,
+          "buy_building": 774,
+          "buy_plot": 544,
+          "choose_dedication": 401,
+          "choose_pantheon": 41,
+          "city_strike": 1094,
+          "civic": 1733,
+          "coastal_raid": 2,
+          "combine_units": 182,
+          "condemn_heretic": 35,
+          "congress_vote": 136,
+          "declare_war_with_casus_belli": 7,
+          "denounce": 8,
+          "encampment_strike": 4,
+          "end_turn": 13821,
+          "evangelize_belief": 16,
+          "fortify": 12854,
+          "found_city": 182,
+          "found_religion": 34,
+          "government": 230,
+          "improve": 2222,
+          "launch_inquisition": 6,
+          "link_units": 268,
+          "move": 204608,
+          "patronize_great_person": 393,
+          "pillage": 8,
+          "produce": 4997,
+          "promote": 321,
+          "promote_governor": 318,
+          "promote_spy": 89,
+          "propose_deal": 162,
+          "ranged": 906,
+          "reassign_governor": 36,
+          "recruit_great_person": 130,
+          "reject_deal": 8,
+          "repair_improvement": 306,
+          "research": 2171,
+          "send_delegation": 100,
+          "send_embassy": 28,
+          "slot_policy": 7370,
+          "spread": 1306,
+          "spy_mission": 436,
+          "trade": 276,
+          "trade_route": 1189,
+          "unlink_units": 48,
+          "unslot_policy": 6973,
+          "upgrade_unit": 900
+        },
+        "credited_rate": 0.8861996312878588,
+        "decisions": 269192,
+        "decisions_per_teacher_turn": 19.477027711453584,
+        "events": {
+          "first_log_difference": 100,
+          "notes_drift": 20,
+          "unlisted": 148
+        },
+        "exact_accepted_rate": 0.8861996312878588,
+        "examples": {
+          "unlisted.move_to": {
+            "kind": "move_to",
+            "log_length": 2,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                18
+              ],
+              "view": [
+                null,
+                18
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10000,
+            "sequence": 0,
+            "turn": 1,
+            "view_accepted": true
+          }
+        },
+        "first_log_difference_expected": {
+          "move_to": 100
+        },
+        "first_recorded_issue_by_kind": {
+          "unlisted.move_to": 100
+        },
+        "first_unlisted": {
+          "move_to.exact_next.applied": 100
+        },
+        "first_unlisted_exact_next": {
+          "move_to": 100
+        },
+        "growth_change": -68.47,
+        "lead_changes": {
+          "cities": [
+            -4.33,
+            -4.82,
+            -3.84
+          ],
+          "power": [
+            -561.9400999999999,
+            -642.295895,
+            -488.2357375
+          ],
+          "score": [
+            -615.28,
+            -694.5717500000001,
+            -542.2157500000001
+          ]
+        },
+        "maps": 50,
+        "max_branching": 789,
+        "mean_branching": 305.42382760260335,
+        "military": {
+          "candidate": 0,
+          "delta_pp": [
+            -9.0,
+            -15.0,
+            -4.0
+          ],
+          "native": 9,
+          "retained": 0,
+          "sign_flip": 0.004299570042995701
+        },
+        "native_verdicts": {
+          "0": 9,
+          "2": 88,
+          "4": 3
+        },
+        "native_winners": {
+          "draw": 88,
+          "teacher": 12
+        },
+        "requested": {
+          "accept_deal": 446,
+          "appoint_governor": 106,
+          "assign_spy": 149,
+          "attack": 162,
+          "buy": 656,
+          "buy_building": 774,
+          "buy_plot": 544,
+          "choose_dedication": 401,
+          "choose_pantheon": 41,
+          "city_strike": 1094,
+          "civic": 1733,
+          "coastal_raid": 2,
+          "combine_units": 182,
+          "condemn_heretic": 35,
+          "congress_vote": 4306,
+          "declare_war_with_casus_belli": 7,
+          "denounce": 8,
+          "encampment_strike": 4,
+          "end_turn": 13821,
+          "evangelize_belief": 16,
+          "fortify": 13046,
+          "found_city": 208,
+          "found_religion": 34,
+          "government": 230,
+          "improve": 2325,
+          "launch_inquisition": 6,
+          "link_units": 1156,
+          "move": 207360,
+          "move_to": 8779,
+          "patronize_great_person": 393,
+          "pillage": 8,
+          "produce": 19510,
+          "promote": 321,
+          "promote_governor": 318,
+          "promote_spy": 89,
+          "propose_deal": 2611,
+          "ranged": 907,
+          "reassign_governor": 36,
+          "recruit_great_person": 130,
+          "reject_deal": 8,
+          "repair_improvement": 317,
+          "research": 2171,
+          "send_delegation": 100,
+          "send_embassy": 28,
+          "slot_policy": 7370,
+          "spread": 1330,
+          "spy_mission": 436,
+          "trade": 281,
+          "trade_route": 1674,
+          "unlink_units": 218,
+          "unslot_policy": 6973,
+          "upgrade_unit": 900
+        },
+        "teacher_turns": 13821,
+        "terminal_differences": {
+          "fog_memory": 100,
+          "game": 100,
+          "log": 100,
+          "log_len": 100,
+          "notes": 100,
+          "visible": 100,
+          "without_notes": 100
+        },
+        "ttm_verdicts": {
+          "1": 4,
+          "2": 42,
+          "3": 54
+        },
+        "ttm_winners": {
+          "draw": 44,
+          "opponent": 56
+        }
+      }
+    },
+    "E-expanded": {
+      "fog": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "PASS",
+          "equivalence": "INCONCLUSIVE",
+          "military_count": "PASS"
+        },
+        "civvis": {
+          "candidate": 13,
+          "delta_pp": [
+            -5.0,
+            -13.0,
+            3.0
+          ],
+          "native": 18,
+          "retained": 7,
+          "sign_flip": 0.34196580341965804
+        },
+        "counters": {
+          "ai_turns": 25190,
+          "aligned_orders": 2685,
+          "capture_decisions": 26,
+          "chosen_beyond_512": 3930,
+          "exact_applied": 748261,
+          "expansion_arrivals": 1791,
+          "expansion_requests": 2541,
+          "expansion_steps": 2149,
+          "log_equal": 0,
+          "menus_above_512": 27785,
+          "notes_drift": 504,
+          "opponent_faith_milli": 165337600,
+          "opponent_gold_milli": 1615969200,
+          "orders_beyond_64": 17681,
+          "partial_expansions": 163,
+          "pre_advance_arrivals": 1791,
+          "requested": 834025,
+          "skipped_exact": 85764,
+          "successful_orders": 1379757,
+          "summary_equal": 0,
+          "teacher_faith_milli": 242702100,
+          "teacher_gold_milli": 1081638800,
+          "unlisted": 85764,
+          "unlisted_executable": 81725,
+          "unlisted_refused": 3965,
+          "unlisted_short": 74
+        },
+        "credited": {
+          "accept_deal": 818,
+          "appoint_governor": 289,
+          "assign_spy": 637,
+          "attack": 735,
+          "buy": 2755,
+          "buy_building": 2484,
+          "buy_district": 1,
+          "buy_plot": 1412,
+          "choose_dedication": 813,
+          "choose_pantheon": 100,
+          "city_strike": 418,
+          "civic": 4384,
+          "coastal_raid": 3,
+          "combine_units": 664,
+          "condemn_heretic": 128,
+          "congress_vote": 291,
+          "declare_war": 16,
+          "declare_war_with_casus_belli": 104,
+          "denounce": 122,
+          "end_turn": 24113,
+          "evangelize_belief": 98,
+          "fortify": 35237,
+          "found_city": 518,
+          "found_religion": 100,
+          "government": 559,
+          "heal_religious": 17,
+          "improve": 7076,
+          "keep_city": 25,
+          "launch_inquisition": 8,
+          "link_units": 428,
+          "move": 565014,
+          "move_to": 1791,
+          "patronize_great_person": 1407,
+          "pillage": 170,
+          "produce": 13932,
+          "promote": 505,
+          "promote_governor": 918,
+          "promote_spy": 442,
+          "ranged": 1279,
+          "raze_city": 1,
+          "reassign_governor": 113,
+          "recruit_great_person": 458,
+          "reject_deal": 109,
+          "repair_improvement": 976,
+          "research": 5608,
+          "send_delegation": 97,
+          "send_embassy": 70,
+          "slot_policy": 29604,
+          "spread": 5634,
+          "spy_mission": 2263,
+          "trade": 250,
+          "trade_route": 3841,
+          "unlink_units": 29,
+          "unslot_policy": 28663,
+          "upgrade_unit": 2525
+        },
+        "credited_rate": 0.8993159677467701,
+        "decisions": 750410,
+        "decisions_per_teacher_turn": 31.103788444002323,
+        "events": {
+          "expansion_step": 100,
+          "first_log_difference": 100,
+          "notes_drift": 35,
+          "unlisted": 205
+        },
+        "exact_accepted_rate": 0.8971685501034141,
+        "examples": {
+          "unlisted.fortify": {
+            "kind": "fortify",
+            "log_length": 57,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10000,
+            "sequence": 1,
+            "turn": 7,
+            "view_accepted": true
+          },
+          "unlisted.move_to": {
+            "kind": "move_to",
+            "log_length": 2,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                15
+              ],
+              "view": [
+                null,
+                15
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10001,
+            "sequence": 0,
+            "turn": 1,
+            "view_accepted": true
+          }
+        },
+        "first_log_difference_expected": {
+          "fortify": 31,
+          "move_to": 69
+        },
+        "first_recorded_issue_by_kind": {
+          "unlisted.fortify": 31,
+          "unlisted.move_to": 69
+        },
+        "first_unlisted": {
+          "fortify.exact_next.applied": 31,
+          "move_to.exact_next.applied": 69
+        },
+        "first_unlisted_exact_next": {
+          "fortify": 31,
+          "move_to": 69
+        },
+        "growth_change": -17.04,
+        "lead_changes": {
+          "cities": [
+            -0.84,
+            -1.35,
+            -0.34
+          ],
+          "power": [
+            -210.69899999999996,
+            -272.4796325,
+            -150.67579749999996
+          ],
+          "score": [
+            -425.92,
+            -500.1615,
+            -351.49949999999995
+          ]
+        },
+        "maps": 50,
+        "max_branching": 951,
+        "mean_branching": 340.0323636412095,
+        "military": {
+          "candidate": 13,
+          "delta_pp": [
+            -1.0,
+            -8.0,
+            6.0
+          ],
+          "native": 14,
+          "retained": 7,
+          "sign_flip": 1.0
+        },
+        "native_verdicts": {
+          "0": 14,
+          "2": 82,
+          "4": 4
+        },
+        "native_winners": {
+          "draw": 82,
+          "teacher": 18
+        },
+        "requested": {
+          "accept_deal": 818,
+          "appoint_governor": 289,
+          "assign_spy": 637,
+          "attack": 737,
+          "buy": 2757,
+          "buy_building": 2487,
+          "buy_district": 1,
+          "buy_plot": 1412,
+          "choose_dedication": 813,
+          "choose_pantheon": 100,
+          "city_strike": 418,
+          "civic": 4384,
+          "coastal_raid": 3,
+          "combine_units": 664,
+          "condemn_heretic": 129,
+          "congress_vote": 9773,
+          "declare_war": 16,
+          "declare_war_with_casus_belli": 104,
+          "denounce": 122,
+          "end_turn": 24113,
+          "evangelize_belief": 98,
+          "fortify": 62286,
+          "found_city": 518,
+          "found_religion": 100,
+          "government": 559,
+          "heal_religious": 17,
+          "improve": 7115,
+          "keep_city": 25,
+          "launch_inquisition": 9,
+          "link_units": 432,
+          "move": 568821,
+          "move_to": 2541,
+          "patronize_great_person": 1407,
+          "pillage": 171,
+          "produce": 55662,
+          "promote": 505,
+          "promote_governor": 918,
+          "promote_spy": 442,
+          "propose_deal": 939,
+          "ranged": 1283,
+          "raze_city": 1,
+          "reassign_governor": 113,
+          "recruit_great_person": 481,
+          "reject_deal": 109,
+          "repair_improvement": 978,
+          "research": 5608,
+          "send_delegation": 97,
+          "send_embassy": 70,
+          "slot_policy": 29604,
+          "spread": 5676,
+          "spy_mission": 2263,
+          "trade": 336,
+          "trade_route": 3844,
+          "unlink_units": 29,
+          "unslot_policy": 28663,
+          "upgrade_unit": 2528
+        },
+        "teacher_turns": 24126,
+        "terminal_differences": {
+          "fog_memory": 100,
+          "game": 100,
+          "log": 100,
+          "log_len": 100,
+          "notes": 100,
+          "visible": 100,
+          "without_notes": 100
+        },
+        "ttm_verdicts": {
+          "0": 13,
+          "2": 87
+        },
+        "ttm_winners": {
+          "draw": 87,
+          "teacher": 13
+        }
+      },
+      "full": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "FAIL",
+          "equivalence": "INCONCLUSIVE",
+          "military_count": "FAIL"
+        },
+        "civvis": {
+          "candidate": 6,
+          "delta_pp": [
+            -6.0,
+            -11.0,
+            -1.0
+          ],
+          "native": 12,
+          "retained": 5,
+          "sign_flip": 0.068993100689931
+        },
+        "counters": {
+          "ai_turns": 26351,
+          "aligned_orders": 2056,
+          "capture_decisions": 12,
+          "chosen_beyond_512": 5804,
+          "exact_applied": 778193,
+          "expansion_arrivals": 2034,
+          "expansion_requests": 3028,
+          "expansion_steps": 2616,
+          "log_equal": 0,
+          "menus_above_512": 44467,
+          "notes_drift": 376,
+          "opponent_faith_milli": 139510600,
+          "opponent_gold_milli": 1616081600,
+          "orders_beyond_64": 9451,
+          "partial_expansions": 242,
+          "pre_advance_arrivals": 2034,
+          "requested": 840668,
+          "skipped_exact": 62475,
+          "successful_orders": 1410182,
+          "summary_equal": 0,
+          "teacher_faith_milli": 170603150,
+          "teacher_gold_milli": 1280004200,
+          "unlisted": 62475,
+          "unlisted_executable": 57975,
+          "unlisted_refused": 4423,
+          "unlisted_short": 77
+        },
+        "credited": {
+          "accept_deal": 1076,
+          "appoint_governor": 297,
+          "assign_spy": 523,
+          "attack": 357,
+          "buy": 1983,
+          "buy_building": 2866,
+          "buy_plot": 1605,
+          "choose_dedication": 812,
+          "choose_pantheon": 100,
+          "city_strike": 316,
+          "civic": 4618,
+          "coastal_raid": 8,
+          "combine_units": 671,
+          "condemn_heretic": 81,
+          "congress_vote": 281,
+          "declare_war": 9,
+          "declare_war_with_casus_belli": 83,
+          "denounce": 93,
+          "end_turn": 24550,
+          "evangelize_belief": 80,
+          "fortify": 37012,
+          "found_city": 532,
+          "found_religion": 100,
+          "government": 571,
+          "heal_religious": 20,
+          "improve": 7457,
+          "keep_city": 12,
+          "launch_inquisition": 10,
+          "link_units": 393,
+          "move": 608908,
+          "move_to": 2034,
+          "patronize_great_person": 1490,
+          "pillage": 156,
+          "priority_target": 2,
+          "produce": 14488,
+          "promote": 394,
+          "promote_governor": 924,
+          "promote_spy": 285,
+          "propose_deal": 451,
+          "ranged": 1162,
+          "reassign_governor": 115,
+          "recruit_great_person": 453,
+          "reject_deal": 57,
+          "repair_improvement": 1086,
+          "research": 5973,
+          "send_delegation": 102,
+          "send_embassy": 80,
+          "slot_policy": 21314,
+          "spread": 4391,
+          "spy_mission": 1401,
+          "trade": 931,
+          "trade_route": 4192,
+          "unlink_units": 20,
+          "unslot_policy": 20353,
+          "upgrade_unit": 2949
+        },
+        "credited_rate": 0.9281036033249749,
+        "decisions": 780809,
+        "decisions_per_teacher_turn": 31.798371003868866,
+        "events": {
+          "expansion_step": 100,
+          "first_log_difference": 100,
+          "notes_drift": 20,
+          "unlisted": 209
+        },
+        "exact_accepted_rate": 0.9256840988356878,
+        "examples": {
+          "unlisted.move_to": {
+            "kind": "move_to",
+            "log_length": 2,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                18
+              ],
+              "view": [
+                null,
+                18
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10000,
+            "sequence": 0,
+            "turn": 1,
+            "view_accepted": true
+          }
+        },
+        "first_log_difference_expected": {
+          "move_to": 100
+        },
+        "first_recorded_issue_by_kind": {
+          "unlisted.move_to": 100
+        },
+        "first_unlisted": {
+          "move_to.exact_next.applied": 100
+        },
+        "first_unlisted_exact_next": {
+          "move_to": 100
+        },
+        "growth_change": -14.57,
+        "lead_changes": {
+          "cities": [
+            -0.84,
+            -1.26,
+            -0.43
+          ],
+          "power": [
+            -249.6997,
+            -309.36737249999993,
+            -188.91721250000003
+          ],
+          "score": [
+            -420.64,
+            -483.50075,
+            -355.5295
+          ]
+        },
+        "maps": 50,
+        "max_branching": 962,
+        "mean_branching": 353.670139560379,
+        "military": {
+          "candidate": 5,
+          "delta_pp": [
+            -4.0,
+            -9.0,
+            0.0
+          ],
+          "native": 9,
+          "retained": 4,
+          "sign_flip": 0.2141785821417858
+        },
+        "native_verdicts": {
+          "0": 9,
+          "2": 88,
+          "4": 3
+        },
+        "native_winners": {
+          "draw": 88,
+          "teacher": 12
+        },
+        "requested": {
+          "accept_deal": 1076,
+          "appoint_governor": 297,
+          "assign_spy": 523,
+          "attack": 362,
+          "buy": 1983,
+          "buy_building": 2868,
+          "buy_plot": 1605,
+          "choose_dedication": 812,
+          "choose_pantheon": 100,
+          "city_strike": 316,
+          "civic": 4618,
+          "coastal_raid": 8,
+          "combine_units": 671,
+          "condemn_heretic": 81,
+          "congress_vote": 10084,
+          "declare_war": 9,
+          "declare_war_with_casus_belli": 83,
+          "denounce": 93,
+          "end_turn": 24550,
+          "evangelize_belief": 80,
+          "fortify": 37630,
+          "found_city": 532,
+          "found_religion": 100,
+          "government": 571,
+          "heal_religious": 20,
+          "improve": 7513,
+          "keep_city": 12,
+          "launch_inquisition": 10,
+          "link_units": 393,
+          "move": 613144,
+          "move_to": 3028,
+          "patronize_great_person": 1490,
+          "pillage": 157,
+          "priority_target": 2,
+          "produce": 57963,
+          "promote": 394,
+          "promote_governor": 924,
+          "promote_spy": 285,
+          "propose_deal": 1517,
+          "ranged": 1162,
+          "reassign_governor": 115,
+          "recruit_great_person": 453,
+          "reject_deal": 57,
+          "repair_improvement": 1086,
+          "research": 5973,
+          "send_delegation": 102,
+          "send_embassy": 80,
+          "slot_policy": 21314,
+          "spread": 4399,
+          "spy_mission": 1401,
+          "trade": 1020,
+          "trade_route": 4279,
+          "unlink_units": 20,
+          "unslot_policy": 20353,
+          "upgrade_unit": 2950
+        },
+        "teacher_turns": 24555,
+        "terminal_differences": {
+          "fog_memory": 100,
+          "game": 100,
+          "log": 100,
+          "log_len": 100,
+          "notes": 100,
+          "visible": 100,
+          "without_notes": 100
+        },
+        "ttm_verdicts": {
+          "0": 5,
+          "2": 94,
+          "4": 1
+        },
+        "ttm_winners": {
+          "draw": 94,
+          "teacher": 6
+        }
+      }
+    },
+    "E0": {
+      "fog": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "PASS",
+          "equivalence": "PASS",
+          "military_count": "PASS"
+        },
+        "civvis": {
+          "candidate": 18,
+          "delta_pp": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "native": 18,
+          "retained": 18,
+          "sign_flip": 1.0
+        },
+        "counters": {
+          "ai_turns": 24897,
+          "aligned_orders": 1452936,
+          "capture_decisions": 38,
+          "exact_applied": 830914,
+          "log_equal": 100,
+          "move_to_advanced": 2409,
+          "move_to_arrived": 2409,
+          "move_to_moved": 2409,
+          "move_to_short": 53,
+          "opponent_faith_milli": 173940600,
+          "opponent_gold_milli": 1607795400,
+          "orders_beyond_64": 32348,
+          "requested": 830914,
+          "sentinels": 23754,
+          "successful_orders": 1452936,
+          "summary_equal": 100,
+          "teacher_faith_milli": 252635400,
+          "teacher_gold_milli": 1372336000,
+          "verified_orders": 830914
+        },
+        "credited": {
+          "accept_deal": 820,
+          "appoint_governor": 347,
+          "assign_spy": 968,
+          "attack": 650,
+          "buy": 3067,
+          "buy_building": 2995,
+          "buy_district": 1,
+          "buy_plot": 1148,
+          "choose_dedication": 839,
+          "choose_pantheon": 100,
+          "city_strike": 173,
+          "civic": 5365,
+          "coastal_raid": 12,
+          "combine_units": 795,
+          "condemn_heretic": 153,
+          "congress_vote": 2132,
+          "declare_war": 27,
+          "declare_war_with_casus_belli": 116,
+          "denounce": 138,
+          "end_turn": 23740,
+          "evangelize_belief": 133,
+          "fortify": 63567,
+          "found_city": 533,
+          "found_religion": 100,
+          "government": 578,
+          "heal_religious": 30,
+          "improve": 8671,
+          "keep_city": 38,
+          "launch_inquisition": 17,
+          "link_units": 433,
+          "move": 593302,
+          "move_to": 2462,
+          "patronize_great_person": 1814,
+          "pillage": 294,
+          "produce": 22872,
+          "promote": 522,
+          "promote_governor": 1318,
+          "promote_spy": 612,
+          "propose_deal": 45,
+          "ranged": 1145,
+          "reassign_governor": 79,
+          "recruit_great_person": 780,
+          "reject_deal": 109,
+          "repair_improvement": 1119,
+          "research": 6693,
+          "send_delegation": 102,
+          "send_embassy": 73,
+          "slot_policy": 32011,
+          "spread": 5847,
+          "spy_mission": 3156,
+          "trade": 376,
+          "trade_route": 4339,
+          "unlink_units": 29,
+          "unslot_policy": 30999,
+          "upgrade_unit": 3130
+        },
+        "credited_rate": 1.0,
+        "decisions": 830914,
+        "decisions_per_teacher_turn": 34.9799612696809,
+        "events": {
+          "verified_order": 138
+        },
+        "exact_accepted_rate": 1.0,
+        "examples": {},
+        "first_log_difference_expected": {},
+        "first_recorded_issue_by_kind": {},
+        "first_unlisted": {},
+        "first_unlisted_exact_next": {},
+        "growth_change": 0.0,
+        "lead_changes": {
+          "cities": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "power": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "score": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "maps": 50,
+        "max_branching": 1,
+        "mean_branching": 1.0,
+        "military": {
+          "candidate": 14,
+          "delta_pp": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "native": 14,
+          "retained": 14,
+          "sign_flip": 1.0
+        },
+        "native_verdicts": {
+          "0": 14,
+          "2": 82,
+          "4": 4
+        },
+        "native_winners": {
+          "draw": 82,
+          "teacher": 18
+        },
+        "requested": {
+          "accept_deal": 820,
+          "appoint_governor": 347,
+          "assign_spy": 968,
+          "attack": 650,
+          "buy": 3067,
+          "buy_building": 2995,
+          "buy_district": 1,
+          "buy_plot": 1148,
+          "choose_dedication": 839,
+          "choose_pantheon": 100,
+          "city_strike": 173,
+          "civic": 5365,
+          "coastal_raid": 12,
+          "combine_units": 795,
+          "condemn_heretic": 153,
+          "congress_vote": 2132,
+          "declare_war": 27,
+          "declare_war_with_casus_belli": 116,
+          "denounce": 138,
+          "end_turn": 23740,
+          "evangelize_belief": 133,
+          "fortify": 63567,
+          "found_city": 533,
+          "found_religion": 100,
+          "government": 578,
+          "heal_religious": 30,
+          "improve": 8671,
+          "keep_city": 38,
+          "launch_inquisition": 17,
+          "link_units": 433,
+          "move": 593302,
+          "move_to": 2462,
+          "patronize_great_person": 1814,
+          "pillage": 294,
+          "produce": 22872,
+          "promote": 522,
+          "promote_governor": 1318,
+          "promote_spy": 612,
+          "propose_deal": 45,
+          "ranged": 1145,
+          "reassign_governor": 79,
+          "recruit_great_person": 780,
+          "reject_deal": 109,
+          "repair_improvement": 1119,
+          "research": 6693,
+          "send_delegation": 102,
+          "send_embassy": 73,
+          "slot_policy": 32011,
+          "spread": 5847,
+          "spy_mission": 3156,
+          "trade": 376,
+          "trade_route": 4339,
+          "unlink_units": 29,
+          "unslot_policy": 30999,
+          "upgrade_unit": 3130
+        },
+        "teacher_turns": 23754,
+        "terminal_differences": {},
+        "ttm_verdicts": {
+          "0": 14,
+          "2": 82,
+          "4": 4
+        },
+        "ttm_winners": {
+          "draw": 82,
+          "teacher": 18
+        }
+      },
+      "full": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "PASS",
+          "equivalence": "PASS",
+          "military_count": "PASS"
+        },
+        "civvis": {
+          "candidate": 12,
+          "delta_pp": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "native": 12,
+          "retained": 12,
+          "sign_flip": 1.0
+        },
+        "counters": {
+          "ai_turns": 25806,
+          "aligned_orders": 1477249,
+          "capture_decisions": 17,
+          "exact_applied": 857026,
+          "log_equal": 100,
+          "move_to_advanced": 2665,
+          "move_to_arrived": 2663,
+          "move_to_moved": 2665,
+          "move_to_short": 78,
+          "opponent_faith_milli": 178268600,
+          "opponent_gold_milli": 1569568600,
+          "orders_beyond_64": 24518,
+          "requested": 857026,
+          "sentinels": 24233,
+          "successful_orders": 1477249,
+          "summary_equal": 100,
+          "teacher_faith_milli": 231496100,
+          "teacher_gold_milli": 1816397600,
+          "verified_orders": 857026
+        },
+        "credited": {
+          "accept_deal": 1150,
+          "appoint_governor": 331,
+          "assign_spy": 653,
+          "attack": 378,
+          "buy": 3027,
+          "buy_building": 3663,
+          "buy_district": 1,
+          "buy_plot": 1363,
+          "choose_dedication": 825,
+          "choose_pantheon": 100,
+          "city_strike": 157,
+          "civic": 5472,
+          "coastal_raid": 5,
+          "combine_units": 871,
+          "condemn_heretic": 56,
+          "congress_vote": 2192,
+          "declare_war": 10,
+          "declare_war_with_casus_belli": 90,
+          "denounce": 104,
+          "end_turn": 24224,
+          "evangelize_belief": 128,
+          "fortify": 36015,
+          "found_city": 553,
+          "found_religion": 100,
+          "government": 571,
+          "heal_religious": 30,
+          "improve": 9139,
+          "keep_city": 17,
+          "launch_inquisition": 14,
+          "link_units": 418,
+          "move": 662763,
+          "move_to": 2741,
+          "patronize_great_person": 1837,
+          "pillage": 121,
+          "priority_target": 1,
+          "produce": 23646,
+          "promote": 359,
+          "promote_governor": 1184,
+          "promote_spy": 376,
+          "propose_deal": 487,
+          "ranged": 653,
+          "reassign_governor": 77,
+          "recruit_great_person": 625,
+          "reject_deal": 65,
+          "repair_improvement": 1069,
+          "research": 6950,
+          "send_delegation": 108,
+          "send_embassy": 82,
+          "slot_policy": 23024,
+          "spread": 6240,
+          "spy_mission": 1644,
+          "trade": 1270,
+          "trade_route": 4547,
+          "unlink_units": 21,
+          "unslot_policy": 22000,
+          "upgrade_unit": 3479
+        },
+        "credited_rate": 1.0,
+        "decisions": 857026,
+        "decisions_per_teacher_turn": 35.366071060124625,
+        "events": {
+          "verified_order": 117
+        },
+        "exact_accepted_rate": 1.0,
+        "examples": {},
+        "first_log_difference_expected": {},
+        "first_recorded_issue_by_kind": {},
+        "first_unlisted": {},
+        "first_unlisted_exact_next": {},
+        "growth_change": 0.0,
+        "lead_changes": {
+          "cities": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "power": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "score": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "maps": 50,
+        "max_branching": 1,
+        "mean_branching": 1.0,
+        "military": {
+          "candidate": 9,
+          "delta_pp": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "native": 9,
+          "retained": 9,
+          "sign_flip": 1.0
+        },
+        "native_verdicts": {
+          "0": 9,
+          "2": 88,
+          "4": 3
+        },
+        "native_winners": {
+          "draw": 88,
+          "teacher": 12
+        },
+        "requested": {
+          "accept_deal": 1150,
+          "appoint_governor": 331,
+          "assign_spy": 653,
+          "attack": 378,
+          "buy": 3027,
+          "buy_building": 3663,
+          "buy_district": 1,
+          "buy_plot": 1363,
+          "choose_dedication": 825,
+          "choose_pantheon": 100,
+          "city_strike": 157,
+          "civic": 5472,
+          "coastal_raid": 5,
+          "combine_units": 871,
+          "condemn_heretic": 56,
+          "congress_vote": 2192,
+          "declare_war": 10,
+          "declare_war_with_casus_belli": 90,
+          "denounce": 104,
+          "end_turn": 24224,
+          "evangelize_belief": 128,
+          "fortify": 36015,
+          "found_city": 553,
+          "found_religion": 100,
+          "government": 571,
+          "heal_religious": 30,
+          "improve": 9139,
+          "keep_city": 17,
+          "launch_inquisition": 14,
+          "link_units": 418,
+          "move": 662763,
+          "move_to": 2741,
+          "patronize_great_person": 1837,
+          "pillage": 121,
+          "priority_target": 1,
+          "produce": 23646,
+          "promote": 359,
+          "promote_governor": 1184,
+          "promote_spy": 376,
+          "propose_deal": 487,
+          "ranged": 653,
+          "reassign_governor": 77,
+          "recruit_great_person": 625,
+          "reject_deal": 65,
+          "repair_improvement": 1069,
+          "research": 6950,
+          "send_delegation": 108,
+          "send_embassy": 82,
+          "slot_policy": 23024,
+          "spread": 6240,
+          "spy_mission": 1644,
+          "trade": 1270,
+          "trade_route": 4547,
+          "unlink_units": 21,
+          "unslot_policy": 22000,
+          "upgrade_unit": 3479
+        },
+        "teacher_turns": 24233,
+        "terminal_differences": {},
+        "ttm_verdicts": {
+          "0": 9,
+          "2": 88,
+          "4": 3
+        },
+        "ttm_winners": {
+          "draw": 88,
+          "teacher": 12
+        }
+      }
+    },
+    "F+-exact": {
+      "fog": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "PASS",
+          "equivalence": "PASS",
+          "military_count": "PASS"
+        },
+        "civvis": {
+          "candidate": 20,
+          "delta_pp": [
+            2.0,
+            -3.0,
+            7.000000000000001
+          ],
+          "native": 18,
+          "retained": 15,
+          "sign_flip": 0.6908309169083092
+        },
+        "counters": {
+          "ai_turns": 24877,
+          "aligned_orders": 7136,
+          "capture_decisions": 35,
+          "chosen_beyond_512": 5115,
+          "exact_applied": 785439,
+          "log_equal": 0,
+          "menus_above_512": 566668,
+          "move_to_advanced": 2414,
+          "move_to_arrived": 2413,
+          "move_to_moved": 2414,
+          "move_to_short": 104,
+          "notes_drift": 1492,
+          "opponent_faith_milli": 165288200,
+          "opponent_gold_milli": 1567429600,
+          "orders_beyond_64": 26300,
+          "partial_move_to": 104,
+          "requested": 824478,
+          "skipped_exact": 39039,
+          "successful_orders": 1378485,
+          "summary_equal": 16,
+          "teacher_faith_milli": 251974800,
+          "teacher_gold_milli": 1370134000,
+          "unlisted": 39039,
+          "unlisted_executable": 39035,
+          "unlisted_refused": 4
+        },
+        "credited": {
+          "accept_deal": 782,
+          "appoint_governor": 342,
+          "assign_spy": 956,
+          "attack": 812,
+          "buy": 3025,
+          "buy_building": 2916,
+          "buy_district": 1,
+          "buy_plot": 1117,
+          "choose_dedication": 826,
+          "choose_pantheon": 100,
+          "city_strike": 375,
+          "civic": 5297,
+          "coastal_raid": 51,
+          "combine_units": 841,
+          "condemn_heretic": 199,
+          "congress_vote": 324,
+          "declare_war": 17,
+          "declare_war_with_casus_belli": 147,
+          "denounce": 162,
+          "end_turn": 23685,
+          "evangelize_belief": 135,
+          "fortify": 37564,
+          "found_city": 530,
+          "found_religion": 100,
+          "government": 589,
+          "heal_religious": 20,
+          "improve": 8365,
+          "keep_city": 34,
+          "launch_inquisition": 17,
+          "link_units": 449,
+          "move": 576259,
+          "move_to": 2517,
+          "patronize_great_person": 1754,
+          "pillage": 281,
+          "priority_target": 2,
+          "produce": 22962,
+          "promote": 637,
+          "promote_governor": 1283,
+          "promote_spy": 602,
+          "ranged": 1334,
+          "raze_city": 1,
+          "reassign_governor": 78,
+          "recruit_great_person": 789,
+          "reject_deal": 85,
+          "repair_improvement": 1037,
+          "research": 6587,
+          "send_delegation": 97,
+          "send_embassy": 68,
+          "slot_policy": 32067,
+          "spread": 5407,
+          "spy_mission": 3276,
+          "trade": 339,
+          "trade_route": 4165,
+          "unlink_units": 23,
+          "unslot_policy": 31016,
+          "upgrade_unit": 2995
+        },
+        "credited_rate": 0.9526500403891917,
+        "decisions": 785439,
+        "decisions_per_teacher_turn": 33.14088607594937,
+        "events": {
+          "first_log_difference": 100,
+          "notes_drift": 100,
+          "partial_move_to": 12,
+          "unlisted": 102
+        },
+        "exact_accepted_rate": 0.9526500403891917,
+        "examples": {
+          "unlisted.fortify": {
+            "kind": "fortify",
+            "log_length": 57,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10000,
+            "sequence": 1,
+            "turn": 7,
+            "view_accepted": true
+          }
+        },
+        "first_log_difference_expected": {
+          "fortify": 100
+        },
+        "first_recorded_issue_by_kind": {
+          "unlisted.fortify": 100
+        },
+        "first_unlisted": {
+          "fortify.exact_next.applied": 100
+        },
+        "first_unlisted_exact_next": {
+          "fortify": 100
+        },
+        "growth_change": -0.65,
+        "lead_changes": {
+          "cities": [
+            -0.01,
+            -0.37,
+            0.34
+          ],
+          "power": [
+            23.224300000000014,
+            -28.811494999999987,
+            70.46891
+          ],
+          "score": [
+            0.4,
+            -32.86025,
+            32.36
+          ]
+        },
+        "maps": 50,
+        "max_branching": 3065,
+        "mean_branching": 769.6204963084339,
+        "military": {
+          "candidate": 15,
+          "delta_pp": [
+            1.0,
+            -4.0,
+            6.0
+          ],
+          "native": 14,
+          "retained": 10,
+          "sign_flip": 1.0
+        },
+        "native_verdicts": {
+          "0": 14,
+          "2": 82,
+          "4": 4
+        },
+        "native_winners": {
+          "draw": 82,
+          "teacher": 18
+        },
+        "requested": {
+          "accept_deal": 782,
+          "appoint_governor": 342,
+          "assign_spy": 956,
+          "attack": 812,
+          "buy": 3026,
+          "buy_building": 2916,
+          "buy_district": 1,
+          "buy_plot": 1117,
+          "choose_dedication": 826,
+          "choose_pantheon": 100,
+          "city_strike": 375,
+          "civic": 5297,
+          "coastal_raid": 51,
+          "combine_units": 841,
+          "condemn_heretic": 199,
+          "congress_vote": 9328,
+          "declare_war": 17,
+          "declare_war_with_casus_belli": 147,
+          "denounce": 162,
+          "end_turn": 23685,
+          "evangelize_belief": 135,
+          "fortify": 66658,
+          "found_city": 530,
+          "found_religion": 100,
+          "government": 589,
+          "heal_religious": 20,
+          "improve": 8365,
+          "keep_city": 34,
+          "launch_inquisition": 17,
+          "link_units": 449,
+          "move": 576261,
+          "move_to": 2517,
+          "patronize_great_person": 1754,
+          "pillage": 281,
+          "priority_target": 2,
+          "produce": 22962,
+          "promote": 637,
+          "promote_governor": 1283,
+          "promote_spy": 602,
+          "propose_deal": 924,
+          "ranged": 1334,
+          "raze_city": 1,
+          "reassign_governor": 78,
+          "recruit_great_person": 789,
+          "reject_deal": 85,
+          "repair_improvement": 1037,
+          "research": 6587,
+          "send_delegation": 97,
+          "send_embassy": 68,
+          "slot_policy": 32067,
+          "spread": 5407,
+          "spy_mission": 3276,
+          "trade": 352,
+          "trade_route": 4165,
+          "unlink_units": 23,
+          "unslot_policy": 31016,
+          "upgrade_unit": 2996
+        },
+        "teacher_turns": 23700,
+        "terminal_differences": {
+          "fog_memory": 87,
+          "game": 100,
+          "log": 100,
+          "log_len": 100,
+          "notes": 100,
+          "visible": 100,
+          "without_notes": 100
+        },
+        "ttm_verdicts": {
+          "0": 15,
+          "2": 80,
+          "4": 5
+        },
+        "ttm_winners": {
+          "draw": 80,
+          "teacher": 20
+        }
+      },
+      "full": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "PASS",
+          "equivalence": "PASS",
+          "military_count": "PASS"
+        },
+        "civvis": {
+          "candidate": 11,
+          "delta_pp": [
+            -1.0,
+            -6.0,
+            4.0
+          ],
+          "native": 12,
+          "retained": 8,
+          "sign_flip": 1.0
+        },
+        "counters": {
+          "ai_turns": 25242,
+          "aligned_orders": 31589,
+          "capture_decisions": 27,
+          "chosen_beyond_512": 6769,
+          "exact_applied": 839917,
+          "first_board_difference": 5,
+          "log_equal": 0,
+          "menus_above_512": 637797,
+          "move_to_advanced": 2805,
+          "move_to_arrived": 2798,
+          "move_to_moved": 2805,
+          "move_to_short": 49,
+          "notes_drift": 4749,
+          "opponent_faith_milli": 163497600,
+          "opponent_gold_milli": 1729172000,
+          "orders_beyond_64": 22936,
+          "partial_move_to": 49,
+          "refusal": 22,
+          "refused_requests": 22,
+          "requested": 860093,
+          "skipped_exact": 20154,
+          "successful_orders": 1454852,
+          "summary_equal": 0,
+          "teacher_faith_milli": 224940600,
+          "teacher_gold_milli": 1543355000,
+          "unlisted": 20154,
+          "unlisted_executable": 19733,
+          "unlisted_refused": 421
+        },
+        "credited": {
+          "accept_deal": 930,
+          "appoint_governor": 317,
+          "assign_spy": 659,
+          "attack": 511,
+          "buy": 2701,
+          "buy_building": 3354,
+          "buy_district": 1,
+          "buy_plot": 1278,
+          "choose_dedication": 832,
+          "choose_pantheon": 100,
+          "city_strike": 558,
+          "civic": 5345,
+          "coastal_raid": 2,
+          "combine_units": 804,
+          "condemn_heretic": 108,
+          "congress_vote": 390,
+          "declare_war": 11,
+          "declare_war_with_casus_belli": 106,
+          "denounce": 125,
+          "end_turn": 24003,
+          "evangelize_belief": 123,
+          "fortify": 39127,
+          "found_city": 554,
+          "found_religion": 100,
+          "government": 599,
+          "heal_religious": 12,
+          "improve": 8718,
+          "keep_city": 27,
+          "launch_inquisition": 17,
+          "link_units": 430,
+          "move": 648498,
+          "move_to": 2847,
+          "patronize_great_person": 1814,
+          "pillage": 280,
+          "priority_target": 2,
+          "produce": 23098,
+          "promote": 476,
+          "promote_governor": 1144,
+          "promote_spy": 508,
+          "ranged": 1086,
+          "reassign_governor": 87,
+          "recruit_great_person": 620,
+          "reject_deal": 72,
+          "repair_improvement": 1115,
+          "research": 6720,
+          "send_delegation": 103,
+          "send_embassy": 72,
+          "slot_policy": 22591,
+          "spread": 5439,
+          "spy_mission": 2043,
+          "trade": 262,
+          "trade_route": 4363,
+          "unlink_units": 30,
+          "unslot_policy": 21511,
+          "upgrade_unit": 3294
+        },
+        "credited_rate": 0.9765420716131861,
+        "decisions": 839939,
+        "decisions_per_teacher_turn": 34.97851163952859,
+        "events": {
+          "first_board_difference": 5,
+          "first_log_difference": 100,
+          "notes_drift": 100,
+          "partial_move_to": 11,
+          "refusal": 16,
+          "unlisted": 160
+        },
+        "exact_accepted_rate": 0.9765420716131861,
+        "examples": {
+          "partial_move_to.move_to": {
+            "kind": "move_to",
+            "log_length": 287,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                152
+              ],
+              "view": [
+                null,
+                152
+              ]
+            },
+            "report": "short",
+            "seat": 1,
+            "seed": 10002,
+            "sequence": 1,
+            "turn": 24,
+            "view_accepted": true
+          },
+          "unlisted.congress_vote": {
+            "kind": "congress_vote",
+            "log_length": 2264,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 1,
+            "seed": 10001,
+            "sequence": 1,
+            "turn": 80,
+            "view_accepted": true
+          },
+          "unlisted.trade": {
+            "kind": "trade",
+            "log_length": 266,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                97,
+                97
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10000,
+            "sequence": 1,
+            "turn": 24,
+            "view_accepted": false
+          },
+          "unlisted.trade_route": {
+            "kind": "trade_route",
+            "log_length": 149,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                48,
+                48
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 1,
+            "seed": 10004,
+            "sequence": 1,
+            "turn": 16,
+            "view_accepted": false
+          }
+        },
+        "first_log_difference_expected": {
+          "congress_vote": 2,
+          "trade": 78,
+          "trade_route": 20
+        },
+        "first_recorded_issue_by_kind": {
+          "partial_move_to.move_to": 1,
+          "unlisted.congress_vote": 2,
+          "unlisted.trade": 77,
+          "unlisted.trade_route": 20
+        },
+        "first_unlisted": {
+          "congress_vote.exact_next.applied": 2,
+          "trade.exact_next.applied": 78,
+          "trade_route.exact_next.applied": 20
+        },
+        "first_unlisted_exact_next": {
+          "congress_vote": 2,
+          "trade": 78,
+          "trade_route": 20
+        },
+        "growth_change": -2.43,
+        "lead_changes": {
+          "cities": [
+            0.02,
+            -0.35,
+            0.4
+          ],
+          "power": [
+            -80.87400000000001,
+            -143.6996675,
+            -19.408567500000018
+          ],
+          "score": [
+            -47.21,
+            -83.31125,
+            -11.849750000000004
+          ]
+        },
+        "maps": 50,
+        "max_branching": 3137,
+        "mean_branching": 826.2530755209605,
+        "military": {
+          "candidate": 10,
+          "delta_pp": [
+            1.0,
+            -4.0,
+            6.0
+          ],
+          "native": 9,
+          "retained": 6,
+          "sign_flip": 1.0
+        },
+        "native_verdicts": {
+          "0": 9,
+          "2": 88,
+          "4": 3
+        },
+        "native_winners": {
+          "draw": 88,
+          "teacher": 12
+        },
+        "requested": {
+          "accept_deal": 930,
+          "appoint_governor": 317,
+          "assign_spy": 659,
+          "attack": 511,
+          "buy": 2705,
+          "buy_building": 3359,
+          "buy_district": 1,
+          "buy_plot": 1278,
+          "choose_dedication": 832,
+          "choose_pantheon": 100,
+          "city_strike": 558,
+          "civic": 5345,
+          "coastal_raid": 2,
+          "combine_units": 804,
+          "condemn_heretic": 108,
+          "congress_vote": 9331,
+          "declare_war": 11,
+          "declare_war_with_casus_belli": 106,
+          "denounce": 125,
+          "end_turn": 24003,
+          "evangelize_belief": 123,
+          "fortify": 39331,
+          "found_city": 554,
+          "found_religion": 100,
+          "government": 599,
+          "heal_religious": 12,
+          "improve": 8718,
+          "keep_city": 27,
+          "launch_inquisition": 17,
+          "link_units": 430,
+          "move": 648748,
+          "move_to": 2847,
+          "patronize_great_person": 1814,
+          "pillage": 284,
+          "priority_target": 2,
+          "produce": 23098,
+          "promote": 476,
+          "promote_governor": 1144,
+          "promote_spy": 508,
+          "propose_deal": 1546,
+          "ranged": 1086,
+          "reassign_governor": 87,
+          "recruit_great_person": 632,
+          "reject_deal": 72,
+          "repair_improvement": 1115,
+          "research": 6720,
+          "send_delegation": 103,
+          "send_embassy": 72,
+          "slot_policy": 22591,
+          "spread": 5440,
+          "spy_mission": 9707,
+          "trade": 1349,
+          "trade_route": 4783,
+          "unlink_units": 30,
+          "unslot_policy": 21511,
+          "upgrade_unit": 3332
+        },
+        "teacher_turns": 24013,
+        "terminal_differences": {
+          "fog_memory": 100,
+          "game": 100,
+          "log": 100,
+          "log_len": 100,
+          "notes": 100,
+          "visible": 100,
+          "without_notes": 100
+        },
+        "ttm_verdicts": {
+          "0": 10,
+          "2": 89,
+          "4": 1
+        },
+        "ttm_winners": {
+          "draw": 89,
+          "teacher": 11
+        }
+      }
+    },
+    "F+-expanded": {
+      "fog": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "PASS",
+          "equivalence": "PASS",
+          "military_count": "PASS"
+        },
+        "civvis": {
+          "candidate": 20,
+          "delta_pp": [
+            2.0,
+            -3.0,
+            7.000000000000001
+          ],
+          "native": 18,
+          "retained": 15,
+          "sign_flip": 0.6908309169083092
+        },
+        "counters": {
+          "ai_turns": 24877,
+          "aligned_orders": 7136,
+          "capture_decisions": 35,
+          "chosen_beyond_512": 5115,
+          "exact_applied": 785439,
+          "log_equal": 0,
+          "menus_above_512": 566668,
+          "move_to_advanced": 2414,
+          "move_to_arrived": 2413,
+          "move_to_moved": 2414,
+          "move_to_short": 104,
+          "notes_drift": 1492,
+          "opponent_faith_milli": 165288200,
+          "opponent_gold_milli": 1567429600,
+          "orders_beyond_64": 26300,
+          "partial_move_to": 104,
+          "requested": 824478,
+          "skipped_exact": 39039,
+          "successful_orders": 1378485,
+          "summary_equal": 16,
+          "teacher_faith_milli": 251974800,
+          "teacher_gold_milli": 1370134000,
+          "unlisted": 39039,
+          "unlisted_executable": 39035,
+          "unlisted_refused": 4
+        },
+        "credited": {
+          "accept_deal": 782,
+          "appoint_governor": 342,
+          "assign_spy": 956,
+          "attack": 812,
+          "buy": 3025,
+          "buy_building": 2916,
+          "buy_district": 1,
+          "buy_plot": 1117,
+          "choose_dedication": 826,
+          "choose_pantheon": 100,
+          "city_strike": 375,
+          "civic": 5297,
+          "coastal_raid": 51,
+          "combine_units": 841,
+          "condemn_heretic": 199,
+          "congress_vote": 324,
+          "declare_war": 17,
+          "declare_war_with_casus_belli": 147,
+          "denounce": 162,
+          "end_turn": 23685,
+          "evangelize_belief": 135,
+          "fortify": 37564,
+          "found_city": 530,
+          "found_religion": 100,
+          "government": 589,
+          "heal_religious": 20,
+          "improve": 8365,
+          "keep_city": 34,
+          "launch_inquisition": 17,
+          "link_units": 449,
+          "move": 576259,
+          "move_to": 2517,
+          "patronize_great_person": 1754,
+          "pillage": 281,
+          "priority_target": 2,
+          "produce": 22962,
+          "promote": 637,
+          "promote_governor": 1283,
+          "promote_spy": 602,
+          "ranged": 1334,
+          "raze_city": 1,
+          "reassign_governor": 78,
+          "recruit_great_person": 789,
+          "reject_deal": 85,
+          "repair_improvement": 1037,
+          "research": 6587,
+          "send_delegation": 97,
+          "send_embassy": 68,
+          "slot_policy": 32067,
+          "spread": 5407,
+          "spy_mission": 3276,
+          "trade": 339,
+          "trade_route": 4165,
+          "unlink_units": 23,
+          "unslot_policy": 31016,
+          "upgrade_unit": 2995
+        },
+        "credited_rate": 0.9526500403891917,
+        "decisions": 785439,
+        "decisions_per_teacher_turn": 33.14088607594937,
+        "events": {
+          "first_log_difference": 100,
+          "notes_drift": 100,
+          "partial_move_to": 12,
+          "unlisted": 102
+        },
+        "exact_accepted_rate": 0.9526500403891917,
+        "examples": {
+          "unlisted.fortify": {
+            "kind": "fortify",
+            "log_length": 57,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10000,
+            "sequence": 1,
+            "turn": 7,
+            "view_accepted": true
+          }
+        },
+        "first_log_difference_expected": {
+          "fortify": 100
+        },
+        "first_recorded_issue_by_kind": {
+          "unlisted.fortify": 100
+        },
+        "first_unlisted": {
+          "fortify.exact_next.applied": 100
+        },
+        "first_unlisted_exact_next": {
+          "fortify": 100
+        },
+        "growth_change": -0.65,
+        "lead_changes": {
+          "cities": [
+            -0.01,
+            -0.37,
+            0.34
+          ],
+          "power": [
+            23.224300000000014,
+            -28.811494999999987,
+            70.46891
+          ],
+          "score": [
+            0.4,
+            -32.86025,
+            32.36
+          ]
+        },
+        "maps": 50,
+        "max_branching": 3065,
+        "mean_branching": 769.6204963084339,
+        "military": {
+          "candidate": 15,
+          "delta_pp": [
+            1.0,
+            -4.0,
+            6.0
+          ],
+          "native": 14,
+          "retained": 10,
+          "sign_flip": 1.0
+        },
+        "native_verdicts": {
+          "0": 14,
+          "2": 82,
+          "4": 4
+        },
+        "native_winners": {
+          "draw": 82,
+          "teacher": 18
+        },
+        "requested": {
+          "accept_deal": 782,
+          "appoint_governor": 342,
+          "assign_spy": 956,
+          "attack": 812,
+          "buy": 3026,
+          "buy_building": 2916,
+          "buy_district": 1,
+          "buy_plot": 1117,
+          "choose_dedication": 826,
+          "choose_pantheon": 100,
+          "city_strike": 375,
+          "civic": 5297,
+          "coastal_raid": 51,
+          "combine_units": 841,
+          "condemn_heretic": 199,
+          "congress_vote": 9328,
+          "declare_war": 17,
+          "declare_war_with_casus_belli": 147,
+          "denounce": 162,
+          "end_turn": 23685,
+          "evangelize_belief": 135,
+          "fortify": 66658,
+          "found_city": 530,
+          "found_religion": 100,
+          "government": 589,
+          "heal_religious": 20,
+          "improve": 8365,
+          "keep_city": 34,
+          "launch_inquisition": 17,
+          "link_units": 449,
+          "move": 576261,
+          "move_to": 2517,
+          "patronize_great_person": 1754,
+          "pillage": 281,
+          "priority_target": 2,
+          "produce": 22962,
+          "promote": 637,
+          "promote_governor": 1283,
+          "promote_spy": 602,
+          "propose_deal": 924,
+          "ranged": 1334,
+          "raze_city": 1,
+          "reassign_governor": 78,
+          "recruit_great_person": 789,
+          "reject_deal": 85,
+          "repair_improvement": 1037,
+          "research": 6587,
+          "send_delegation": 97,
+          "send_embassy": 68,
+          "slot_policy": 32067,
+          "spread": 5407,
+          "spy_mission": 3276,
+          "trade": 352,
+          "trade_route": 4165,
+          "unlink_units": 23,
+          "unslot_policy": 31016,
+          "upgrade_unit": 2996
+        },
+        "teacher_turns": 23700,
+        "terminal_differences": {
+          "fog_memory": 87,
+          "game": 100,
+          "log": 100,
+          "log_len": 100,
+          "notes": 100,
+          "visible": 100,
+          "without_notes": 100
+        },
+        "ttm_verdicts": {
+          "0": 15,
+          "2": 80,
+          "4": 5
+        },
+        "ttm_winners": {
+          "draw": 80,
+          "teacher": 20
+        }
+      },
+      "full": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "PASS",
+          "equivalence": "PASS",
+          "military_count": "PASS"
+        },
+        "civvis": {
+          "candidate": 11,
+          "delta_pp": [
+            -1.0,
+            -6.0,
+            4.0
+          ],
+          "native": 12,
+          "retained": 8,
+          "sign_flip": 1.0
+        },
+        "counters": {
+          "ai_turns": 25242,
+          "aligned_orders": 31589,
+          "capture_decisions": 27,
+          "chosen_beyond_512": 6769,
+          "exact_applied": 839917,
+          "first_board_difference": 5,
+          "log_equal": 0,
+          "menus_above_512": 637797,
+          "move_to_advanced": 2805,
+          "move_to_arrived": 2798,
+          "move_to_moved": 2805,
+          "move_to_short": 49,
+          "notes_drift": 4749,
+          "opponent_faith_milli": 163497600,
+          "opponent_gold_milli": 1729172000,
+          "orders_beyond_64": 22936,
+          "partial_move_to": 49,
+          "refusal": 22,
+          "refused_requests": 22,
+          "requested": 860093,
+          "skipped_exact": 20154,
+          "successful_orders": 1454852,
+          "summary_equal": 0,
+          "teacher_faith_milli": 224940600,
+          "teacher_gold_milli": 1543355000,
+          "unlisted": 20154,
+          "unlisted_executable": 19733,
+          "unlisted_refused": 421
+        },
+        "credited": {
+          "accept_deal": 930,
+          "appoint_governor": 317,
+          "assign_spy": 659,
+          "attack": 511,
+          "buy": 2701,
+          "buy_building": 3354,
+          "buy_district": 1,
+          "buy_plot": 1278,
+          "choose_dedication": 832,
+          "choose_pantheon": 100,
+          "city_strike": 558,
+          "civic": 5345,
+          "coastal_raid": 2,
+          "combine_units": 804,
+          "condemn_heretic": 108,
+          "congress_vote": 390,
+          "declare_war": 11,
+          "declare_war_with_casus_belli": 106,
+          "denounce": 125,
+          "end_turn": 24003,
+          "evangelize_belief": 123,
+          "fortify": 39127,
+          "found_city": 554,
+          "found_religion": 100,
+          "government": 599,
+          "heal_religious": 12,
+          "improve": 8718,
+          "keep_city": 27,
+          "launch_inquisition": 17,
+          "link_units": 430,
+          "move": 648498,
+          "move_to": 2847,
+          "patronize_great_person": 1814,
+          "pillage": 280,
+          "priority_target": 2,
+          "produce": 23098,
+          "promote": 476,
+          "promote_governor": 1144,
+          "promote_spy": 508,
+          "ranged": 1086,
+          "reassign_governor": 87,
+          "recruit_great_person": 620,
+          "reject_deal": 72,
+          "repair_improvement": 1115,
+          "research": 6720,
+          "send_delegation": 103,
+          "send_embassy": 72,
+          "slot_policy": 22591,
+          "spread": 5439,
+          "spy_mission": 2043,
+          "trade": 262,
+          "trade_route": 4363,
+          "unlink_units": 30,
+          "unslot_policy": 21511,
+          "upgrade_unit": 3294
+        },
+        "credited_rate": 0.9765420716131861,
+        "decisions": 839939,
+        "decisions_per_teacher_turn": 34.97851163952859,
+        "events": {
+          "first_board_difference": 5,
+          "first_log_difference": 100,
+          "notes_drift": 100,
+          "partial_move_to": 11,
+          "refusal": 16,
+          "unlisted": 160
+        },
+        "exact_accepted_rate": 0.9765420716131861,
+        "examples": {
+          "partial_move_to.move_to": {
+            "kind": "move_to",
+            "log_length": 287,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                152
+              ],
+              "view": [
+                null,
+                152
+              ]
+            },
+            "report": "short",
+            "seat": 1,
+            "seed": 10002,
+            "sequence": 1,
+            "turn": 24,
+            "view_accepted": true
+          },
+          "unlisted.congress_vote": {
+            "kind": "congress_vote",
+            "log_length": 2264,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 1,
+            "seed": 10001,
+            "sequence": 1,
+            "turn": 80,
+            "view_accepted": true
+          },
+          "unlisted.trade": {
+            "kind": "trade",
+            "log_length": 266,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                97,
+                97
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10000,
+            "sequence": 1,
+            "turn": 24,
+            "view_accepted": false
+          },
+          "unlisted.trade_route": {
+            "kind": "trade_route",
+            "log_length": 149,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                48,
+                48
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 1,
+            "seed": 10004,
+            "sequence": 1,
+            "turn": 16,
+            "view_accepted": false
+          }
+        },
+        "first_log_difference_expected": {
+          "congress_vote": 2,
+          "trade": 78,
+          "trade_route": 20
+        },
+        "first_recorded_issue_by_kind": {
+          "partial_move_to.move_to": 1,
+          "unlisted.congress_vote": 2,
+          "unlisted.trade": 77,
+          "unlisted.trade_route": 20
+        },
+        "first_unlisted": {
+          "congress_vote.exact_next.applied": 2,
+          "trade.exact_next.applied": 78,
+          "trade_route.exact_next.applied": 20
+        },
+        "first_unlisted_exact_next": {
+          "congress_vote": 2,
+          "trade": 78,
+          "trade_route": 20
+        },
+        "growth_change": -2.43,
+        "lead_changes": {
+          "cities": [
+            0.02,
+            -0.35,
+            0.4
+          ],
+          "power": [
+            -80.87400000000001,
+            -143.6996675,
+            -19.408567500000018
+          ],
+          "score": [
+            -47.21,
+            -83.31125,
+            -11.849750000000004
+          ]
+        },
+        "maps": 50,
+        "max_branching": 3137,
+        "mean_branching": 826.2530755209605,
+        "military": {
+          "candidate": 10,
+          "delta_pp": [
+            1.0,
+            -4.0,
+            6.0
+          ],
+          "native": 9,
+          "retained": 6,
+          "sign_flip": 1.0
+        },
+        "native_verdicts": {
+          "0": 9,
+          "2": 88,
+          "4": 3
+        },
+        "native_winners": {
+          "draw": 88,
+          "teacher": 12
+        },
+        "requested": {
+          "accept_deal": 930,
+          "appoint_governor": 317,
+          "assign_spy": 659,
+          "attack": 511,
+          "buy": 2705,
+          "buy_building": 3359,
+          "buy_district": 1,
+          "buy_plot": 1278,
+          "choose_dedication": 832,
+          "choose_pantheon": 100,
+          "city_strike": 558,
+          "civic": 5345,
+          "coastal_raid": 2,
+          "combine_units": 804,
+          "condemn_heretic": 108,
+          "congress_vote": 9331,
+          "declare_war": 11,
+          "declare_war_with_casus_belli": 106,
+          "denounce": 125,
+          "end_turn": 24003,
+          "evangelize_belief": 123,
+          "fortify": 39331,
+          "found_city": 554,
+          "found_religion": 100,
+          "government": 599,
+          "heal_religious": 12,
+          "improve": 8718,
+          "keep_city": 27,
+          "launch_inquisition": 17,
+          "link_units": 430,
+          "move": 648748,
+          "move_to": 2847,
+          "patronize_great_person": 1814,
+          "pillage": 284,
+          "priority_target": 2,
+          "produce": 23098,
+          "promote": 476,
+          "promote_governor": 1144,
+          "promote_spy": 508,
+          "propose_deal": 1546,
+          "ranged": 1086,
+          "reassign_governor": 87,
+          "recruit_great_person": 632,
+          "reject_deal": 72,
+          "repair_improvement": 1115,
+          "research": 6720,
+          "send_delegation": 103,
+          "send_embassy": 72,
+          "slot_policy": 22591,
+          "spread": 5440,
+          "spy_mission": 9707,
+          "trade": 1349,
+          "trade_route": 4783,
+          "unlink_units": 30,
+          "unslot_policy": 21511,
+          "upgrade_unit": 3332
+        },
+        "teacher_turns": 24013,
+        "terminal_differences": {
+          "fog_memory": 100,
+          "game": 100,
+          "log": 100,
+          "log_len": 100,
+          "notes": 100,
+          "visible": 100,
+          "without_notes": 100
+        },
+        "ttm_verdicts": {
+          "0": 10,
+          "2": 89,
+          "4": 1
+        },
+        "ttm_winners": {
+          "draw": 89,
+          "teacher": 11
+        }
+      }
+    },
+    "F-exact": {
+      "fog": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "FAIL",
+          "equivalence": "INCONCLUSIVE",
+          "military_count": "FAIL"
+        },
+        "civvis": {
+          "candidate": 4,
+          "delta_pp": [
+            -14.000000000000002,
+            -22.0,
+            -7.000000000000001
+          ],
+          "native": 18,
+          "retained": 3,
+          "sign_flip": 0.000999900009999
+        },
+        "counters": {
+          "ai_turns": 16621,
+          "aligned_orders": 2685,
+          "capture_decisions": 3,
+          "chosen_beyond_512": 2152,
+          "dead_seat_ends": 2,
+          "exact_applied": 385898,
+          "log_equal": 0,
+          "menus_above_512": 13564,
+          "notes_drift": 504,
+          "opponent_faith_milli": 73420000,
+          "opponent_gold_milli": 949638000,
+          "orders_beyond_64": 8529,
+          "refusal": 4,
+          "refused_requests": 4,
+          "requested": 444971,
+          "skipped_exact": 59069,
+          "successful_orders": 741737,
+          "summary_equal": 0,
+          "teacher_faith_milli": 89188200,
+          "teacher_gold_milli": 466755900,
+          "unlisted": 59069,
+          "unlisted_executable": 53392,
+          "unlisted_refused": 5666,
+          "unlisted_short": 11
+        },
+        "credited": {
+          "accept_deal": 532,
+          "appoint_governor": 151,
+          "assign_spy": 339,
+          "attack": 233,
+          "buy": 1191,
+          "buy_building": 1070,
+          "buy_district": 1,
+          "buy_plot": 650,
+          "choose_dedication": 478,
+          "choose_pantheon": 53,
+          "city_strike": 712,
+          "civic": 2362,
+          "coastal_raid": 5,
+          "combine_units": 287,
+          "condemn_heretic": 40,
+          "congress_vote": 83,
+          "declare_war": 3,
+          "declare_war_with_casus_belli": 27,
+          "denounce": 27,
+          "encampment_strike": 93,
+          "end_turn": 15781,
+          "evangelize_belief": 40,
+          "fortify": 19420,
+          "found_city": 249,
+          "found_religion": 50,
+          "government": 305,
+          "heal_religious": 13,
+          "improve": 3627,
+          "keep_city": 3,
+          "launch_inquisition": 7,
+          "link_units": 309,
+          "move": 287597,
+          "patronize_great_person": 616,
+          "pillage": 44,
+          "produce": 6989,
+          "promote": 250,
+          "promote_governor": 472,
+          "promote_spy": 246,
+          "ranged": 896,
+          "reassign_governor": 53,
+          "recruit_great_person": 263,
+          "reject_deal": 20,
+          "repair_improvement": 478,
+          "research": 2939,
+          "send_delegation": 102,
+          "send_embassy": 42,
+          "slot_policy": 15099,
+          "spread": 2648,
+          "spy_mission": 1152,
+          "trade": 183,
+          "trade_route": 1746,
+          "unlink_units": 23,
+          "unslot_policy": 14581,
+          "upgrade_unit": 1318
+        },
+        "credited_rate": 0.8672430338156869,
+        "decisions": 385902,
+        "decisions_per_teacher_turn": 24.450484698726477,
+        "events": {
+          "first_log_difference": 100,
+          "notes_drift": 35,
+          "refusal": 1,
+          "unlisted": 155
+        },
+        "exact_accepted_rate": 0.8672430338156869,
+        "examples": {
+          "unlisted.fortify": {
+            "kind": "fortify",
+            "log_length": 57,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10000,
+            "sequence": 1,
+            "turn": 7,
+            "view_accepted": true
+          },
+          "unlisted.move_to": {
+            "kind": "move_to",
+            "log_length": 2,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                15
+              ],
+              "view": [
+                null,
+                15
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10001,
+            "sequence": 0,
+            "turn": 1,
+            "view_accepted": true
+          }
+        },
+        "first_log_difference_expected": {
+          "fortify": 31,
+          "move_to": 69
+        },
+        "first_recorded_issue_by_kind": {
+          "unlisted.fortify": 31,
+          "unlisted.move_to": 69
+        },
+        "first_unlisted": {
+          "fortify.exact_next.applied": 31,
+          "move_to.exact_next.applied": 69
+        },
+        "first_unlisted_exact_next": {
+          "fortify": 31,
+          "move_to": 69
+        },
+        "growth_change": -56.16,
+        "lead_changes": {
+          "cities": [
+            -3.85,
+            -4.54,
+            -3.2
+          ],
+          "power": [
+            -392.6741,
+            -470.00609749999995,
+            -314.9457175
+          ],
+          "score": [
+            -511.6,
+            -588.85125,
+            -436.098
+          ]
+        },
+        "maps": 50,
+        "max_branching": 1168,
+        "mean_branching": 314.61286025985873,
+        "military": {
+          "candidate": 2,
+          "delta_pp": [
+            -12.0,
+            -19.0,
+            -6.0
+          ],
+          "native": 14,
+          "retained": 1,
+          "sign_flip": 0.0007999200079992001
+        },
+        "native_verdicts": {
+          "0": 14,
+          "2": 82,
+          "4": 4
+        },
+        "native_winners": {
+          "draw": 82,
+          "teacher": 18
+        },
+        "requested": {
+          "accept_deal": 532,
+          "appoint_governor": 151,
+          "assign_spy": 339,
+          "attack": 239,
+          "buy": 1195,
+          "buy_building": 1083,
+          "buy_district": 1,
+          "buy_plot": 656,
+          "choose_dedication": 478,
+          "choose_pantheon": 53,
+          "city_strike": 712,
+          "civic": 2362,
+          "coastal_raid": 5,
+          "combine_units": 287,
+          "condemn_heretic": 40,
+          "congress_vote": 5723,
+          "declare_war": 3,
+          "declare_war_with_casus_belli": 27,
+          "denounce": 27,
+          "encampment_strike": 93,
+          "end_turn": 15781,
+          "evangelize_belief": 40,
+          "fortify": 36970,
+          "found_city": 256,
+          "found_religion": 50,
+          "government": 305,
+          "heal_religious": 13,
+          "improve": 3695,
+          "keep_city": 3,
+          "launch_inquisition": 7,
+          "link_units": 1512,
+          "move": 291332,
+          "move_to": 8187,
+          "patronize_great_person": 616,
+          "pillage": 45,
+          "produce": 27838,
+          "promote": 250,
+          "promote_governor": 472,
+          "promote_spy": 246,
+          "propose_deal": 1236,
+          "ranged": 897,
+          "reassign_governor": 53,
+          "recruit_great_person": 263,
+          "reject_deal": 20,
+          "repair_improvement": 483,
+          "research": 2939,
+          "send_delegation": 102,
+          "send_embassy": 42,
+          "slot_policy": 15099,
+          "spread": 2670,
+          "spy_mission": 1152,
+          "trade": 183,
+          "trade_route": 2097,
+          "unlink_units": 212,
+          "unslot_policy": 14581,
+          "upgrade_unit": 1318
+        },
+        "teacher_turns": 15783,
+        "terminal_differences": {
+          "fog_memory": 100,
+          "game": 100,
+          "log": 100,
+          "log_len": 100,
+          "notes": 100,
+          "visible": 100,
+          "without_notes": 100
+        },
+        "ttm_verdicts": {
+          "0": 2,
+          "1": 2,
+          "2": 48,
+          "3": 46,
+          "4": 2
+        },
+        "ttm_winners": {
+          "draw": 49,
+          "opponent": 47,
+          "teacher": 4
+        }
+      },
+      "full": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "FAIL",
+          "equivalence": "INCONCLUSIVE",
+          "military_count": "FAIL"
+        },
+        "civvis": {
+          "candidate": 0,
+          "delta_pp": [
+            -12.0,
+            -18.0,
+            -6.0
+          ],
+          "native": 12,
+          "retained": 0,
+          "sign_flip": 0.0007999200079992001
+        },
+        "counters": {
+          "ai_turns": 15333,
+          "aligned_orders": 2056,
+          "chosen_beyond_512": 1479,
+          "dead_seat_ends": 4,
+          "exact_applied": 267124,
+          "log_equal": 0,
+          "menus_above_512": 11290,
+          "notes_drift": 376,
+          "opponent_faith_milli": 43675400,
+          "opponent_gold_milli": 794012700,
+          "orders_beyond_64": 2613,
+          "refusal": 1,
+          "refused_requests": 1,
+          "requested": 305613,
+          "skipped_exact": 38488,
+          "successful_orders": 578377,
+          "summary_equal": 0,
+          "teacher_faith_milli": 57781300,
+          "teacher_gold_milli": 345633000,
+          "unlisted": 38488,
+          "unlisted_executable": 31356,
+          "unlisted_refused": 7122,
+          "unlisted_short": 10
+        },
+        "credited": {
+          "accept_deal": 405,
+          "appoint_governor": 109,
+          "assign_spy": 170,
+          "attack": 150,
+          "buy": 628,
+          "buy_building": 817,
+          "buy_plot": 501,
+          "choose_dedication": 406,
+          "choose_pantheon": 41,
+          "city_strike": 987,
+          "civic": 1723,
+          "combine_units": 204,
+          "condemn_heretic": 23,
+          "congress_vote": 129,
+          "declare_war": 1,
+          "declare_war_with_casus_belli": 7,
+          "denounce": 8,
+          "end_turn": 13821,
+          "evangelize_belief": 17,
+          "fortify": 13526,
+          "found_city": 185,
+          "found_religion": 33,
+          "government": 230,
+          "heal_religious": 4,
+          "improve": 2296,
+          "launch_inquisition": 2,
+          "link_units": 265,
+          "move": 202060,
+          "patronize_great_person": 429,
+          "pillage": 11,
+          "produce": 5032,
+          "promote": 271,
+          "promote_governor": 322,
+          "promote_spy": 126,
+          "ranged": 686,
+          "reassign_governor": 31,
+          "recruit_great_person": 118,
+          "reject_deal": 17,
+          "repair_improvement": 358,
+          "research": 2181,
+          "send_delegation": 101,
+          "send_embassy": 28,
+          "slot_policy": 7476,
+          "spread": 1396,
+          "spy_mission": 480,
+          "trade": 44,
+          "trade_route": 1238,
+          "unlink_units": 51,
+          "unslot_policy": 7076,
+          "upgrade_unit": 904
+        },
+        "credited_rate": 0.8740596767807652,
+        "decisions": 267125,
+        "decisions_per_teacher_turn": 19.32747268649157,
+        "events": {
+          "first_log_difference": 100,
+          "notes_drift": 20,
+          "refusal": 1,
+          "unlisted": 146
+        },
+        "exact_accepted_rate": 0.8740596767807652,
+        "examples": {
+          "unlisted.move_to": {
+            "kind": "move_to",
+            "log_length": 2,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                18
+              ],
+              "view": [
+                null,
+                18
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10000,
+            "sequence": 0,
+            "turn": 1,
+            "view_accepted": true
+          }
+        },
+        "first_log_difference_expected": {
+          "move_to": 100
+        },
+        "first_recorded_issue_by_kind": {
+          "unlisted.move_to": 100
+        },
+        "first_unlisted": {
+          "move_to.exact_next.applied": 100
+        },
+        "first_unlisted_exact_next": {
+          "move_to": 100
+        },
+        "growth_change": -68.48,
+        "lead_changes": {
+          "cities": [
+            -4.26,
+            -4.79,
+            -3.74
+          ],
+          "power": [
+            -590.8001,
+            -667.2895824999999,
+            -520.1153775
+          ],
+          "score": [
+            -618.0,
+            -701.24025,
+            -539.86875
+          ]
+        },
+        "maps": 50,
+        "max_branching": 751,
+        "mean_branching": 304.23806457650915,
+        "military": {
+          "candidate": 0,
+          "delta_pp": [
+            -9.0,
+            -15.0,
+            -4.0
+          ],
+          "native": 9,
+          "retained": 0,
+          "sign_flip": 0.004299570042995701
+        },
+        "native_verdicts": {
+          "0": 9,
+          "2": 88,
+          "4": 3
+        },
+        "native_winners": {
+          "draw": 88,
+          "teacher": 12
+        },
+        "requested": {
+          "accept_deal": 405,
+          "appoint_governor": 109,
+          "assign_spy": 170,
+          "attack": 150,
+          "buy": 631,
+          "buy_building": 822,
+          "buy_plot": 501,
+          "choose_dedication": 406,
+          "choose_pantheon": 41,
+          "city_strike": 987,
+          "civic": 1723,
+          "combine_units": 204,
+          "condemn_heretic": 23,
+          "congress_vote": 4328,
+          "declare_war": 1,
+          "declare_war_with_casus_belli": 7,
+          "denounce": 8,
+          "end_turn": 13821,
+          "evangelize_belief": 17,
+          "fortify": 13865,
+          "found_city": 213,
+          "found_religion": 33,
+          "government": 230,
+          "heal_religious": 4,
+          "improve": 2310,
+          "launch_inquisition": 2,
+          "link_units": 1191,
+          "move": 206754,
+          "move_to": 8224,
+          "patronize_great_person": 429,
+          "pillage": 11,
+          "produce": 19222,
+          "promote": 272,
+          "promote_governor": 322,
+          "promote_spy": 126,
+          "propose_deal": 2594,
+          "ranged": 686,
+          "reassign_governor": 31,
+          "recruit_great_person": 129,
+          "reject_deal": 17,
+          "repair_improvement": 359,
+          "research": 2181,
+          "send_delegation": 101,
+          "send_embassy": 28,
+          "slot_policy": 7476,
+          "spread": 1426,
+          "spy_mission": 1973,
+          "trade": 333,
+          "trade_route": 2536,
+          "unlink_units": 190,
+          "unslot_policy": 7076,
+          "upgrade_unit": 915
+        },
+        "teacher_turns": 13821,
+        "terminal_differences": {
+          "fog_memory": 100,
+          "game": 100,
+          "log": 100,
+          "log_len": 100,
+          "notes": 100,
+          "visible": 100,
+          "without_notes": 100
+        },
+        "ttm_verdicts": {
+          "1": 4,
+          "2": 42,
+          "3": 54
+        },
+        "ttm_winners": {
+          "draw": 44,
+          "opponent": 56
+        }
+      }
+    },
+    "F-expanded": {
+      "fog": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "FAIL",
+          "equivalence": "INCONCLUSIVE",
+          "military_count": "PASS"
+        },
+        "civvis": {
+          "candidate": 12,
+          "delta_pp": [
+            -6.0,
+            -14.000000000000002,
+            1.0
+          ],
+          "native": 18,
+          "retained": 7,
+          "sign_flip": 0.2176782321767823
+        },
+        "counters": {
+          "ai_turns": 25288,
+          "aligned_orders": 2685,
+          "capture_decisions": 26,
+          "chosen_beyond_512": 4334,
+          "exact_applied": 750157,
+          "expansion_arrivals": 1894,
+          "expansion_requests": 2622,
+          "expansion_steps": 2278,
+          "log_equal": 0,
+          "menus_above_512": 31689,
+          "notes_drift": 504,
+          "opponent_faith_milli": 164006400,
+          "opponent_gold_milli": 1627694000,
+          "orders_beyond_64": 17317,
+          "partial_expansions": 176,
+          "pre_advance_arrivals": 1894,
+          "requested": 835617,
+          "skipped_exact": 85460,
+          "successful_orders": 1380423,
+          "summary_equal": 0,
+          "teacher_faith_milli": 239299400,
+          "teacher_gold_milli": 1076788000,
+          "unlisted": 85460,
+          "unlisted_executable": 81606,
+          "unlisted_refused": 3779,
+          "unlisted_short": 75
+        },
+        "credited": {
+          "accept_deal": 818,
+          "appoint_governor": 288,
+          "assign_spy": 642,
+          "attack": 752,
+          "buy": 2718,
+          "buy_building": 2501,
+          "buy_district": 1,
+          "buy_plot": 1407,
+          "choose_dedication": 820,
+          "choose_pantheon": 100,
+          "city_strike": 406,
+          "civic": 4398,
+          "coastal_raid": 5,
+          "combine_units": 644,
+          "condemn_heretic": 125,
+          "congress_vote": 283,
+          "declare_war": 17,
+          "declare_war_with_casus_belli": 103,
+          "denounce": 125,
+          "end_turn": 24142,
+          "evangelize_belief": 103,
+          "fortify": 35334,
+          "found_city": 526,
+          "found_religion": 100,
+          "government": 554,
+          "heal_religious": 14,
+          "improve": 7166,
+          "keep_city": 25,
+          "launch_inquisition": 9,
+          "link_units": 432,
+          "move": 566748,
+          "move_to": 1894,
+          "patronize_great_person": 1400,
+          "pillage": 156,
+          "produce": 14115,
+          "promote": 509,
+          "promote_governor": 924,
+          "promote_spy": 436,
+          "ranged": 1280,
+          "raze_city": 1,
+          "reassign_governor": 122,
+          "recruit_great_person": 467,
+          "reject_deal": 112,
+          "repair_improvement": 1028,
+          "research": 5630,
+          "send_delegation": 97,
+          "send_embassy": 70,
+          "slot_policy": 29452,
+          "spread": 5577,
+          "spy_mission": 2224,
+          "trade": 301,
+          "trade_route": 3858,
+          "unlink_units": 25,
+          "unslot_policy": 28514,
+          "upgrade_unit": 2553
+        },
+        "credited_rate": 0.8999948541018193,
+        "decisions": 752435,
+        "decisions_per_teacher_turn": 31.151569098285997,
+        "events": {
+          "expansion_step": 100,
+          "first_log_difference": 100,
+          "notes_drift": 35,
+          "unlisted": 203
+        },
+        "exact_accepted_rate": 0.8977282654613298,
+        "examples": {
+          "unlisted.fortify": {
+            "kind": "fortify",
+            "log_length": 57,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                null
+              ],
+              "view": [
+                null,
+                null
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10000,
+            "sequence": 1,
+            "turn": 7,
+            "view_accepted": true
+          },
+          "unlisted.move_to": {
+            "kind": "move_to",
+            "log_length": 2,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                15
+              ],
+              "view": [
+                null,
+                15
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10001,
+            "sequence": 0,
+            "turn": 1,
+            "view_accepted": true
+          }
+        },
+        "first_log_difference_expected": {
+          "fortify": 31,
+          "move_to": 69
+        },
+        "first_recorded_issue_by_kind": {
+          "unlisted.fortify": 31,
+          "unlisted.move_to": 69
+        },
+        "first_unlisted": {
+          "fortify.exact_next.applied": 31,
+          "move_to.exact_next.applied": 69
+        },
+        "first_unlisted_exact_next": {
+          "fortify": 31,
+          "move_to": 69
+        },
+        "growth_change": -16.52,
+        "lead_changes": {
+          "cities": [
+            -0.8,
+            -1.31,
+            -0.3
+          ],
+          "power": [
+            -200.37949999999998,
+            -263.10174,
+            -141.69610250000002
+          ],
+          "score": [
+            -423.42,
+            -494.91175000000004,
+            -352.94925
+          ]
+        },
+        "maps": 50,
+        "max_branching": 936,
+        "mean_branching": 339.7031172127825,
+        "military": {
+          "candidate": 12,
+          "delta_pp": [
+            -2.0,
+            -9.0,
+            5.0
+          ],
+          "native": 14,
+          "retained": 7,
+          "sign_flip": 0.7914208579142086
+        },
+        "native_verdicts": {
+          "0": 14,
+          "2": 82,
+          "4": 4
+        },
+        "native_winners": {
+          "draw": 82,
+          "teacher": 18
+        },
+        "requested": {
+          "accept_deal": 818,
+          "appoint_governor": 288,
+          "assign_spy": 642,
+          "attack": 753,
+          "buy": 2718,
+          "buy_building": 2503,
+          "buy_district": 1,
+          "buy_plot": 1407,
+          "choose_dedication": 820,
+          "choose_pantheon": 100,
+          "city_strike": 406,
+          "civic": 4398,
+          "coastal_raid": 5,
+          "combine_units": 644,
+          "condemn_heretic": 126,
+          "congress_vote": 9854,
+          "declare_war": 17,
+          "declare_war_with_casus_belli": 103,
+          "denounce": 125,
+          "end_turn": 24142,
+          "evangelize_belief": 103,
+          "fortify": 62414,
+          "found_city": 526,
+          "found_religion": 100,
+          "government": 554,
+          "heal_religious": 14,
+          "improve": 7205,
+          "keep_city": 25,
+          "launch_inquisition": 10,
+          "link_units": 435,
+          "move": 570405,
+          "move_to": 2622,
+          "patronize_great_person": 1400,
+          "pillage": 156,
+          "produce": 55662,
+          "promote": 509,
+          "promote_governor": 924,
+          "promote_spy": 436,
+          "propose_deal": 873,
+          "ranged": 1286,
+          "raze_city": 1,
+          "reassign_governor": 122,
+          "recruit_great_person": 467,
+          "reject_deal": 112,
+          "repair_improvement": 1030,
+          "research": 5630,
+          "send_delegation": 97,
+          "send_embassy": 70,
+          "slot_policy": 29452,
+          "spread": 5609,
+          "spy_mission": 2224,
+          "trade": 314,
+          "trade_route": 3867,
+          "unlink_units": 25,
+          "unslot_policy": 28514,
+          "upgrade_unit": 2554
+        },
+        "teacher_turns": 24154,
+        "terminal_differences": {
+          "fog_memory": 100,
+          "game": 100,
+          "log": 100,
+          "log_len": 100,
+          "notes": 100,
+          "visible": 100,
+          "without_notes": 100
+        },
+        "ttm_verdicts": {
+          "0": 12,
+          "2": 88
+        },
+        "ttm_winners": {
+          "draw": 88,
+          "teacher": 12
+        }
+      },
+      "full": {
+        "cases": 100,
+        "checks": {
+          "civvis_count": "FAIL",
+          "equivalence": "INCONCLUSIVE",
+          "military_count": "FAIL"
+        },
+        "civvis": {
+          "candidate": 5,
+          "delta_pp": [
+            -7.000000000000001,
+            -12.0,
+            -3.0
+          ],
+          "native": 12,
+          "retained": 5,
+          "sign_flip": 0.014998500149985002
+        },
+        "counters": {
+          "ai_turns": 26156,
+          "aligned_orders": 2056,
+          "capture_decisions": 17,
+          "chosen_beyond_512": 4994,
+          "exact_applied": 760137,
+          "expansion_arrivals": 2049,
+          "expansion_requests": 3289,
+          "expansion_steps": 2615,
+          "log_equal": 0,
+          "menus_above_512": 34102,
+          "notes_drift": 376,
+          "opponent_faith_milli": 133233200,
+          "opponent_gold_milli": 1707914600,
+          "orders_beyond_64": 9225,
+          "partial_expansions": 259,
+          "pre_advance_arrivals": 2049,
+          "refusal": 16,
+          "refused_requests": 16,
+          "requested": 829567,
+          "skipped_exact": 69414,
+          "successful_orders": 1400453,
+          "summary_equal": 0,
+          "teacher_faith_milli": 161987800,
+          "teacher_gold_milli": 1140819000,
+          "unlisted": 69414,
+          "unlisted_executable": 64525,
+          "unlisted_refused": 4847,
+          "unlisted_short": 42
+        },
+        "credited": {
+          "accept_deal": 933,
+          "appoint_governor": 292,
+          "assign_spy": 524,
+          "attack": 400,
+          "buy": 1897,
+          "buy_building": 2674,
+          "buy_plot": 1549,
+          "choose_dedication": 808,
+          "choose_pantheon": 100,
+          "city_strike": 571,
+          "civic": 4477,
+          "coastal_raid": 4,
+          "combine_units": 613,
+          "condemn_heretic": 110,
+          "congress_vote": 365,
+          "declare_war": 8,
+          "declare_war_with_casus_belli": 86,
+          "denounce": 106,
+          "end_turn": 24462,
+          "evangelize_belief": 84,
+          "fortify": 36790,
+          "found_city": 529,
+          "found_religion": 100,
+          "government": 575,
+          "heal_religious": 3,
+          "improve": 7121,
+          "keep_city": 17,
+          "launch_inquisition": 7,
+          "link_units": 419,
+          "move": 595267,
+          "move_to": 2049,
+          "patronize_great_person": 1506,
+          "pillage": 153,
+          "produce": 14534,
+          "promote": 404,
+          "promote_governor": 887,
+          "promote_spy": 372,
+          "ranged": 1278,
+          "reassign_governor": 113,
+          "recruit_great_person": 449,
+          "reject_deal": 67,
+          "repair_improvement": 1002,
+          "research": 5856,
+          "send_delegation": 104,
+          "send_embassy": 75,
+          "slot_policy": 20310,
+          "spread": 4056,
+          "spy_mission": 1653,
+          "trade": 175,
+          "trade_route": 4047,
+          "unlink_units": 33,
+          "unslot_policy": 19364,
+          "upgrade_unit": 2808
+        },
+        "credited_rate": 0.9187756986476078,
+        "decisions": 762768,
+        "decisions_per_teacher_turn": 31.176653314804216,
+        "events": {
+          "expansion_step": 100,
+          "first_log_difference": 100,
+          "notes_drift": 20,
+          "refusal": 7,
+          "unlisted": 208
+        },
+        "exact_accepted_rate": 0.9163057354017217,
+        "examples": {
+          "unlisted.move_to": {
+            "kind": "move_to",
+            "log_length": 2,
+            "prefix": "exact_next",
+            "ranks": {
+              "real": [
+                null,
+                18
+              ],
+              "view": [
+                null,
+                18
+              ]
+            },
+            "report": "applied",
+            "seat": 0,
+            "seed": 10000,
+            "sequence": 0,
+            "turn": 1,
+            "view_accepted": true
+          }
+        },
+        "first_log_difference_expected": {
+          "move_to": 100
+        },
+        "first_recorded_issue_by_kind": {
+          "unlisted.move_to": 100
+        },
+        "first_unlisted": {
+          "move_to.exact_next.applied": 100
+        },
+        "first_unlisted_exact_next": {
+          "move_to": 100
+        },
+        "growth_change": -18.61,
+        "lead_changes": {
+          "cities": [
+            -0.97,
+            -1.44,
+            -0.53
+          ],
+          "power": [
+            -308.33590000000004,
+            -384.88723999999996,
+            -231.10163250000002
+          ],
+          "score": [
+            -460.42,
+            -525.09075,
+            -394.82
+          ]
+        },
+        "maps": 50,
+        "max_branching": 965,
+        "mean_branching": 345.47085221194385,
+        "military": {
+          "candidate": 4,
+          "delta_pp": [
+            -5.0,
+            -10.0,
+            0.0
+          ],
+          "native": 9,
+          "retained": 3,
+          "sign_flip": 0.12518748125187482
+        },
+        "native_verdicts": {
+          "0": 9,
+          "2": 88,
+          "4": 3
+        },
+        "native_winners": {
+          "draw": 88,
+          "teacher": 12
+        },
+        "requested": {
+          "accept_deal": 933,
+          "appoint_governor": 292,
+          "assign_spy": 524,
+          "attack": 433,
+          "buy": 1902,
+          "buy_building": 2695,
+          "buy_plot": 1549,
+          "choose_dedication": 808,
+          "choose_pantheon": 100,
+          "city_strike": 578,
+          "civic": 4477,
+          "coastal_raid": 7,
+          "combine_units": 613,
+          "condemn_heretic": 117,
+          "congress_vote": 9709,
+          "declare_war": 8,
+          "declare_war_with_casus_belli": 142,
+          "denounce": 106,
+          "end_turn": 24462,
+          "evangelize_belief": 84,
+          "fortify": 37471,
+          "found_city": 529,
+          "found_religion": 100,
+          "government": 575,
+          "heal_religious": 3,
+          "improve": 7144,
+          "keep_city": 17,
+          "launch_inquisition": 7,
+          "link_units": 419,
+          "move": 599764,
+          "move_to": 3289,
+          "patronize_great_person": 1506,
+          "pillage": 160,
+          "produce": 56751,
+          "promote": 405,
+          "promote_governor": 887,
+          "promote_spy": 372,
+          "propose_deal": 2026,
+          "ranged": 1356,
+          "reassign_governor": 113,
+          "recruit_great_person": 485,
+          "reject_deal": 67,
+          "repair_improvement": 1003,
+          "research": 5856,
+          "send_delegation": 104,
+          "send_embassy": 75,
+          "slot_policy": 20310,
+          "spread": 4076,
+          "spy_mission": 7490,
+          "trade": 1228,
+          "trade_route": 4210,
+          "unlink_units": 33,
+          "unslot_policy": 19364,
+          "upgrade_unit": 2833
+        },
+        "teacher_turns": 24466,
+        "terminal_differences": {
+          "fog_memory": 100,
+          "game": 100,
+          "log": 100,
+          "log_len": 100,
+          "notes": 100,
+          "visible": 100,
+          "without_notes": 100
+        },
+        "ttm_verdicts": {
+          "0": 4,
+          "1": 1,
+          "2": 94,
+          "4": 1
+        },
+        "ttm_winners": {
+          "draw": 94,
+          "opponent": 1,
+          "teacher": 5
+        }
+      }
+    }
+  }
+}

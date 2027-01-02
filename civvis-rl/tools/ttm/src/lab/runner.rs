@@ -360,13 +360,13 @@ pub fn resume_map(dir: &Path, spec: &RunSpec, split: &Split, seed: u64) -> Resul
     Ok(bytes)
 }
 
-/// Replay the CLI in each process, binding private worker arguments to an
-/// already published parent specification. No caller can supply a raw case.
-pub fn dispatch(input: Inputs, worker: Option<(String, u64)>) -> Result<()> {
+// Keep the game-free check, parent and worker on the same input validation
+// path. Building a plan neither publishes a directory nor invokes its Run.
+fn resolve_plans(input: &Inputs) -> Result<BTreeMap<String, (RunSpec, Run)>> {
     let build = BuildStamp::current()?;
     build.validate()?;
     input.protocol.validate()?;
-    let plans = handler(&input.command)?.require()?(&input)?;
+    let plans = handler(&input.command)?.require()?(input)?;
     if plans.is_empty() {
         return Err("empty lab handler".into());
     }
@@ -378,6 +378,34 @@ pub fn dispatch(input: Inputs, worker: Option<(String, u64)>) -> Result<()> {
             return Err("duplicate plan".into());
         }
     }
+    Ok(runs)
+}
+
+/// Resolve the exact digest a subsequent Task 27 dispatch would publish.
+pub fn check_causes(input: &Inputs) -> Result<String> {
+    digest(&causes_spec(input)?)
+}
+
+/// Return the same manifest the coordinator would publish as run.json.
+/// Keep the callback private and never invoke it during a preview.
+pub fn causes_spec(input: &Inputs) -> Result<RunSpec> {
+    if input.command != "causes" || input.workers != 1 {
+        return Err("expected single-worker attribution".into());
+    }
+    let runs = resolve_plans(input)?;
+    if runs.len() != 1 {
+        return Err("expected one attribution plan".into());
+    }
+    runs.into_values()
+        .next()
+        .map(|(spec, _)| spec)
+        .ok_or_else(|| "missing attribution plan".into())
+}
+
+/// Replay the CLI in each process, binding private worker arguments to an
+/// already published parent specification. No caller can supply a raw case.
+pub fn dispatch(input: Inputs, worker: Option<(String, u64)>) -> Result<()> {
+    let runs = resolve_plans(&input)?;
     let root = input.root.join(&input.command);
     if let Some((id, seed)) = worker {
         let (spec, run) = runs.get(&id).ok_or("unknown or stale worker plan")?;

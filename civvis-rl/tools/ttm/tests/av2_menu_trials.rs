@@ -1,0 +1,116 @@
+//! Three-turn smoke test of the real scalar F/M menus and the common judge.
+//! The treatment templates identify controls only. No screen maps are used.
+#![cfg(feature = "v2-lab")]
+
+use civvis_env::config::SeatKind::Basic;
+use civvis_ttm::lab::protocol::{CaseKey, DecisionSample, Event, OutcomeRow, Study, OUTCOME};
+use civvis_ttm::lab::runner::TraceSink;
+use civvis_ttm::lab::{contrasts, executor, handler, Result};
+use serde_json::{json, Value};
+
+#[derive(Default)]
+struct Trace(Vec<Value>);
+
+impl TraceSink for Trace {
+    fn event(&mut self, event: &Event) -> Result<()> {
+        self.0.push(json!(event));
+        Ok(())
+    }
+    fn sample(&mut self, _: &DecisionSample) -> Result<()> {
+        panic!("teacher comparisons must never emit learner samples")
+    }
+}
+
+#[test]
+fn both_seats_share_a_native_trace_across_legacy_full_and_observed_menus() {
+    let designs = contrasts::templates(include_bytes!("fixtures/av2_screen1.json")).unwrap();
+    assert!(handler("interventions").unwrap().require().is_err());
+    let mut cases = vec![];
+    for seat in 0..2 {
+        let key = CaseKey {
+            study: Study::Engineering,
+            opp: Basic,
+            max_turns: 3,
+            seat,
+            seed: 100_123,
+            fog_honest: true,
+            replicate: 0,
+            opponent_seed_salt: 0,
+            free_cities: Basic,
+        };
+
+        for label in [
+            "M",
+            "F",
+            "F-V-2-checkpoint",
+            "F-V-0-checkpoint",
+            "F-R-2-checkpoint",
+            "F-R-0-checkpoint",
+        ] {
+            let design = designs
+                .iter()
+                .find(|d| d.variant == label && d.config.seats[1] == Basic)
+                .unwrap();
+            let mut events = Trace::default();
+            let mut changed = design.clone();
+            changed.config.width += 1;
+            assert!(executor::menu_fixture(&key, &changed, &mut events).is_err());
+            let wrong = CaseKey {
+                max_turns: 4,
+                ..key.clone()
+            };
+            assert!(executor::menu_fixture(&wrong, design, &mut events).is_err());
+            assert!(events.0.is_empty());
+            let result = executor::menu_fixture(&key, design, &mut events);
+            cases.push((key.clone(), label, design, events, result));
+        }
+    }
+    // Compare only after collecting the fixed schedule for both seats.
+    let mut paths = [None, None];
+    for (key, label, design, events, result) in cases {
+        let native = &mut paths[key.seat];
+        let outcome = result.unwrap();
+        outcome.validate(&key, design).unwrap();
+        let n: Vec<_> = events.0.iter().filter(|e| e["arm"] == "N").collect();
+        let player: Vec<_> = events
+            .0
+            .iter()
+            .filter(|e| e["arm"] == design.executor)
+            .collect();
+        assert_eq!(n.len() + player.len(), events.0.len());
+        assert_eq!(n[0]["before"], player[0]["before"]);
+        for arm in [&n, &player] {
+            assert!(arm
+                .iter()
+                .enumerate()
+                .all(|(i, e)| e["sequence"] == i && e["key"] == json!(key)));
+            assert_eq!(arm.iter().filter(|e| !e["end_cause"].is_null()).count(), 1);
+        }
+        let path = json!([outcome.native, n]);
+        assert_eq!(native.get_or_insert_with(|| path.clone()), &path);
+        let count = outcome.coverage.decisions;
+        assert!(count > 0);
+        assert_eq!(
+            player.iter().filter(|e| !e["index"].is_null()).count() as u64,
+            count
+        );
+        let labels = if label == "M" {
+            "labels_checked"
+        } else {
+            "unencoded_choices"
+        };
+        assert_eq!(outcome.ttm_detail.counters[labels], count);
+        let row = OutcomeRow {
+            schema: OUTCOME.into(),
+            key: key.clone(),
+            variant: label.into(),
+            executor: design.executor.clone(),
+            run_sha256: "engineering-fixture".into(),
+            outcome,
+        };
+        eprintln!(
+            "av2_menu_trials case {}",
+            json!({"row":row,"events":events.0})
+        );
+    }
+}

@@ -1,0 +1,420 @@
+{
+  "confirmation": "HOLD",
+  "ledger": "3ddac04660846f684306504727583d3f2c0d363edb3be962ebfbb0b27041e90e",
+  "release": {
+    "binary_sha256": "0a45974357c70ff3109c2983b746194b80bbb9c31403f7cc83d711f1f46361db",
+    "cargo_lock_sha256": "0b1bc3e6c752de995b5b8ca148b36212384709ad4aa48a4164c3fc770dd13e42",
+    "civvis_commit": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+    "civvis_lock_sha256": "e69430762a4ef3fa82e44ff2776d64d420bdd3d7d9caa9f3ff7dbefc1632e57b",
+    "clean": true,
+    "features": [
+      "v2-lab",
+      "civvis-domination/testing",
+      "civvis-env/trace",
+      "civvis/closed-experiments"
+    ],
+    "platform": "aarch64-apple-darwin",
+    "profile": "release",
+    "repo_commit": "a14ebc190c02feea6e7e674368326556916181bf",
+    "rules_fingerprint": "fnv1a64:193d6179c1b5efb3",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "rustflags": "",
+    "scripts_config_sha256": "85596cad439754425993a70b9acf20a14e9be47b981784c1f7468192e7116a89",
+    "submodule_clean": true
+  },
+  "report": {
+    "cases": 36,
+    "counters": {
+      "ai_clones": 138,
+      "ambiguous": 0,
+      "ambiguous_labels": 0,
+      "arrivals": 29,
+      "bindings": 32,
+      "cancelled": 134,
+      "captures": 0,
+      "commits": 12,
+      "expansions": 29,
+      "forgotten_moves": 120,
+      "labels_checked": 337,
+      "native_mismatches": 19,
+      "native_refreshes": 65,
+      "original_requests": 400,
+      "overflows": 0,
+      "partial": 0,
+      "planning_ns": 139172965,
+      "plans": 138,
+      "prevented": 6,
+      "recovered": 24,
+      "replan_decisions": 42,
+      "replan_ns": 24222919,
+      "replan_requests": 75,
+      "reversals": 6,
+      "rollbacks": 126,
+      "skipped_conditions": 0,
+      "synthetic": 14,
+      "turns_with_1_plans": 78,
+      "turns_with_2_plans": 30,
+      "unchanged": 12,
+      "unusable": 12,
+      "wall_ns": 2501223293
+    },
+    "events": 890,
+    "gameplay_and_reports_sha256": "aad787fd6efa9667f3af1a63a9da8f9c562e8514ce44c69a5e6fff92d45f2e66",
+    "matched_controls_26": 18,
+    "matched_e0": 9,
+    "observed_starts": 72,
+    "profile": "release",
+    "review_deltas": [
+      {
+        "case": [
+          "M-V-0-checkpoint",
+          100123,
+          1
+        ],
+        "first_changed_event": 21,
+        "new_sha256": "5640cd10f4bd71d66967bdddad4627c7b5323958fa8f87ba7097e4042de787f6",
+        "old_sha256": "fc5660446ed3305d6cd11eaa2cc162fa9068f360ffa83b7b725ae479670cf123",
+        "row_fields": [
+          "coverage"
+        ]
+      },
+      {
+        "case": [
+          "M-V-0-checkpoint",
+          100139,
+          1
+        ],
+        "first_changed_event": 13,
+        "new_sha256": "38d08cade02bae9d5333cbf8c1b0004fde9e643340c9ed7db55b5c2eaae987ca",
+        "old_sha256": "bb0f76261f117bdd6816825be6888e9f4fff612881f97246b91ba1a5bc9a59a0",
+        "row_fields": [
+          "coverage",
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-R-0-checkpoint",
+          100123,
+          0
+        ],
+        "first_changed_event": 22,
+        "new_sha256": "645996be7c72b48ad8ad4e48752b35f2f34429960dc332aad97f6be7dd428342",
+        "old_sha256": "9ce74f3640d52b6774f063da99f8ea6c9f506bfe97625162a3d85b4d1e1836b0",
+        "row_fields": [
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-R-0-checkpoint",
+          100139,
+          0
+        ],
+        "first_changed_event": 22,
+        "new_sha256": "9d37549cede6c4b9f59aa3069fd793e69caa06137e3f156ee8308e0921d0bf41",
+        "old_sha256": "783c73941451d2d1301eaa2668ba5a240e6316e5ce1ac0a99f80cb252f6aefa5",
+        "row_fields": [
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-R-0-checkpoint",
+          100139,
+          1
+        ],
+        "first_changed_event": 18,
+        "new_sha256": "d908dc049b8b526faddf385f9cda38a0130ed5e4ce18232222962b9f83cfa77a",
+        "old_sha256": "62c4fff1e90a6dfaab5a7108620169e19f100f465fa879377dbb45077d69ea72",
+        "row_fields": [
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-V-2-checkpoint",
+          100123,
+          0
+        ],
+        "first_changed_event": 15,
+        "new_sha256": "181419f799aa550e0f027e9d3b32174caad7cc9526afa19869888b3f4af4ef01",
+        "old_sha256": "c573cd91f504136affd1b6e427083e6f71198ee722d95ab7da767b2df873f6e1",
+        "row_fields": [
+          "coverage",
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-V-2-checkpoint",
+          100123,
+          1
+        ],
+        "first_changed_event": 14,
+        "new_sha256": "589bc890d21695b2dfd72c66bbadb096cf9301822b740d1aac45b975026323c9",
+        "old_sha256": "a58d63f5cdbb7dc8ef12f229198c04c3d56d2a18fe9f773107e292535ee1ec3d",
+        "row_fields": [
+          "coverage"
+        ]
+      },
+      {
+        "case": [
+          "M-V-2-checkpoint",
+          100139,
+          1
+        ],
+        "first_changed_event": 13,
+        "new_sha256": "327442c1a1d915cc6e5fe930b087014e8a97e2b18807f5c1ed326e71964198ac",
+        "old_sha256": "9651d68d6bff97e7366c0d0581e46ab2b5f2b9c7243804f364be27cc979178fd",
+        "row_fields": [
+          "coverage",
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-R-2-fresh",
+          100123,
+          0
+        ],
+        "first_changed_event": 15,
+        "new_sha256": "f20eddc5eeea02c5cc581cc55f371db09f6e6ae0b7bf47b9282296c34d2480fc",
+        "old_sha256": "30bbcbb453c491b09636b7dfb227cfa46a2c2cf067acf2cbe1a543e27bfb9939",
+        "row_fields": [
+          "coverage",
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-R-2-fresh",
+          100123,
+          1
+        ],
+        "first_changed_event": 19,
+        "new_sha256": "33534093d8a839949b4b188322e4066dff992fb1d38cdd871b4dcdb2a2d1bd9b",
+        "old_sha256": "76556228747d112f10dac48ab009d54484908619c4394176520ae02aa4736c09",
+        "row_fields": [
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-R-2-fresh",
+          100139,
+          0
+        ],
+        "first_changed_event": 23,
+        "new_sha256": "14f1354fdccb0bf795a60b7920130406ac2503f096bce215552774c6128921c2",
+        "old_sha256": "23bd3af865936b6694c1c4ff1f054984be5c15ee869cf8afe74f15606d4d1e14",
+        "row_fields": [
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-R-2-fresh",
+          100139,
+          1
+        ],
+        "first_changed_event": 18,
+        "new_sha256": "d88dd63a546dda635969febba3ae0233ceb9bd4aad4345cbcc4c10fb5c4f8b9d",
+        "old_sha256": "94095e70b18d1211c569e1518993e7840700edf43834318989389bc05d454d70",
+        "row_fields": [
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-R-1-checkpoint",
+          100123,
+          0
+        ],
+        "first_changed_event": 15,
+        "new_sha256": "23e823c13beefcf8563ecf37e8ab7216da6fc44a6539c040b80001f27675655d",
+        "old_sha256": "cda1f2e963d5ce8ab6a7df2a13c9bf0d93bbfc9491fef70bffbfa92139c803f6",
+        "row_fields": [
+          "coverage",
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-R-1-checkpoint",
+          100123,
+          1
+        ],
+        "first_changed_event": 19,
+        "new_sha256": "50dbc62a6ef180bd9a4cf5d8ae026cfdb0eac008839140524519537d72038420",
+        "old_sha256": "721550019807d60eecb7fd7fbc6e130248e0fd41a47adf9fcd4d8c465fe2ec8f",
+        "row_fields": [
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-R-1-checkpoint",
+          100139,
+          0
+        ],
+        "first_changed_event": 23,
+        "new_sha256": "a5d21fe1cbc1dcf9c71b6a43a37b7ae920480f1935a9e2d1af419e65abf510e6",
+        "old_sha256": "f6001468bc0a7dac130ee8cefb0bb21e881e3ec14a2e4e7c80b66824a8a1fa0c",
+        "row_fields": [
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-R-1-checkpoint",
+          100139,
+          1
+        ],
+        "first_changed_event": 18,
+        "new_sha256": "dfdd061f50d02b0904c5d5d1df9601ab106c5717c161aee117075cd0997874b0",
+        "old_sha256": "cdbf1360166f87813e407d796d584cb5c692479763a7b960b0542803a74e22fa",
+        "row_fields": [
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-V-1-checkpoint",
+          100123,
+          0
+        ],
+        "first_changed_event": 15,
+        "new_sha256": "06ddd33d536cc30354e503dc11d573f37fe84fd8fc497e7ce5556a610ef60dae",
+        "old_sha256": "f3bbd683a8eb67f89df434dca5ddf552106f6e496d62e78981b61f6e002fd13c",
+        "row_fields": [
+          "coverage",
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-V-1-checkpoint",
+          100123,
+          1
+        ],
+        "first_changed_event": 14,
+        "new_sha256": "0fad584ecf5721aabdacfc15a1796ce335430430a03a3bbb37ac9343c3dd587c",
+        "old_sha256": "eb42cd469a13b57d7e17841f4add07bb7519b5da7541af7e9140e485cb6889a9",
+        "row_fields": [
+          "coverage"
+        ]
+      },
+      {
+        "case": [
+          "M-V-1-checkpoint",
+          100139,
+          1
+        ],
+        "first_changed_event": 13,
+        "new_sha256": "ec55571e08d8f1dfa2113b65d6fb194f195d5e440523a1c18609e06d024e1a09",
+        "old_sha256": "386bc9358096e1417ad6b5a20de7b318b84a3b8e02e1007b39c3d5fede6e97b0",
+        "row_fields": [
+          "coverage",
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-V-2-fresh",
+          100123,
+          0
+        ],
+        "first_changed_event": 15,
+        "new_sha256": "c4e3570cc5e09b6759abede2be3429a59e7b52b91dabfe1121ffda05ca75741b",
+        "old_sha256": "dd90ec2482d51c0b258d7f74bf5bf75dbd8c82c2afed885b2c562b024e81564f",
+        "row_fields": [
+          "coverage",
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-V-2-fresh",
+          100123,
+          1
+        ],
+        "first_changed_event": 14,
+        "new_sha256": "50616ab606492c4faf1777d629a60b063c07e240653d8ca298cbcc37df6a1442",
+        "old_sha256": "6a17cf105f6861e3eb22e9189bc126fdac90c77c624dd006fd10f2d80abac2bf",
+        "row_fields": [
+          "coverage"
+        ]
+      },
+      {
+        "case": [
+          "M-V-2-fresh",
+          100139,
+          1
+        ],
+        "first_changed_event": 13,
+        "new_sha256": "a3b80aa1efa6b5d33367b68f6742b3e29c7590e2bd271639c93501c3aecfaaf9",
+        "old_sha256": "b90c1c837061cc542a1a21401b5ff809ced866ea6caebb9b2dd19328e9b4ab08",
+        "row_fields": [
+          "coverage",
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-R-2-checkpoint",
+          100123,
+          0
+        ],
+        "first_changed_event": 15,
+        "new_sha256": "8b138e7f8e7711006adee04eb7b35622debbfd19d3ee83e82d66d19d9b14826f",
+        "old_sha256": "41a24f7acc4103acf69219b8ffc5200af4ba2e47c495c5db0732e69e8b9326b8",
+        "row_fields": [
+          "coverage",
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-R-2-checkpoint",
+          100123,
+          1
+        ],
+        "first_changed_event": 19,
+        "new_sha256": "7526417551b07e37106d0836a9b5c8a8fad5c77bbd8671a57696faae69c1fb72",
+        "old_sha256": "18e30018e27efa3341be194a806616bd00bb321cd0a70b143b1742d1c3753fe8",
+        "row_fields": [
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-R-2-checkpoint",
+          100139,
+          0
+        ],
+        "first_changed_event": 23,
+        "new_sha256": "37832890d0ceeffb7fcbd7b36f5994b65cac26b51ebecee34f8b25b724dcc90c",
+        "old_sha256": "3e3da6a415ddc6f5df23831e34e58315e31a983abbb78245216936d09173c776",
+        "row_fields": [
+          "ttm_detail"
+        ]
+      },
+      {
+        "case": [
+          "M-R-2-checkpoint",
+          100139,
+          1
+        ],
+        "first_changed_event": 18,
+        "new_sha256": "51ad195fb5b2c6b8c516d2ab56f0b0c4e437da16acbfa395a790b8edad6c572c",
+        "old_sha256": "8df95fcd32349cf5d514f1a6b6c26e4d314342bcf310f56205bc19335ddddf5c",
+        "row_fields": [
+          "ttm_detail"
+        ]
+      }
+    ],
+    "role": "engineering"
+  },
+  "resume_starts": 0
+}

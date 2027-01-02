@@ -17,14 +17,14 @@ use civvis_env::seed::splitmix64;
 use civvis_env::trace::{Event, Source};
 use serde_json::json;
 
-use super::protocol::{digest, Arm, CaseKey, Coverage, Snapshot, Study, Summary, HORIZONS};
+use super::protocol::{digest, Arm, CaseKey, Coverage, Design, Snapshot, Study, Summary, HORIZONS};
 use super::Result;
 
 type Controller = Box<dyn Ai + Send>;
 
 /// The dispatcher authorizes every CaseKey against its campaign split.
 /// Standalone calls have the same fixed C panel and just two CI fixtures.
-fn config(case: &CaseKey) -> Result<EnvConfig> {
+pub(super) fn config(case: &CaseKey) -> Result<EnvConfig> {
     case.validate()?;
     match case.study {
         Study::C => (),
@@ -34,6 +34,12 @@ fn config(case: &CaseKey) -> Result<EnvConfig> {
     if std::env::vars_os().any(|(name, _)| name.as_encoded_bytes().starts_with(b"CIVVIS_")) {
         return Err("unset CIVVIS_ overrides before native controls".into());
     }
+    Ok(teacher_config(case))
+}
+
+// Only called after validating seat, opponent, horizon, fog and C5 salt.
+// Build N from the original world. Never inherit an experimental K or cap.
+fn teacher_config(case: &CaseKey) -> EnvConfig {
     let mut cfg = EnvConfig {
         seats: vec![SeatKind::Advanced, case.opp, case.free_cities],
         max_turns: case.max_turns,
@@ -42,7 +48,28 @@ fn config(case: &CaseKey) -> Result<EnvConfig> {
         ..EnvConfig::micro_duel()
     };
     cfg.seats.swap(0, case.seat);
-    Ok(cfg)
+    cfg
+}
+
+/// Resolve (N, treatment) for an exact screen1 comparison without authorizing
+/// any map. The standalone control constructors remain restricted to C and CI.
+pub fn screen_configs(case: &CaseKey, design: &Design) -> Result<(EnvConfig, EnvConfig)> {
+    if case.study != Study::Screen1 || !case.fog_honest {
+        return Err("comparison requires a fog-honest screen1 case".into());
+    }
+    super::contrasts::validate_treatment(design)?;
+    let treatment = case.config(design)?;
+    let native = teacher_config(case);
+    let mut expected = native.clone();
+    if design.profile != "U" {
+        expected.seats[case.seat] = SeatKind::Learner;
+        expected.k_max = treatment.k_max;
+        expected.order_cap = treatment.order_cap;
+    }
+    if treatment != expected {
+        return Err("comparison changed the native matchup or world".into());
+    }
+    Ok((native, treatment))
 }
 
 // Keep the guard at both construction sites, even for sibling lab callers.
@@ -68,7 +95,7 @@ pub(super) fn start(case: &CaseKey, arm: &str) {
     );
 }
 
-fn controllers(case: &CaseKey, cfg: &EnvConfig) -> Result<Vec<Controller>> {
+pub(super) fn controllers(case: &CaseKey, cfg: &EnvConfig) -> Result<Vec<Controller>> {
     cfg.seats
         .iter()
         .enumerate()
@@ -98,6 +125,8 @@ pub struct Fingerprint {
     pub game: u64,
     pub log: u64,
     pub log_len: usize,
+    /// Digest of the serialized diagnostic view. This includes the allocator
+    /// and may include AI notes. Compare learner tensors separately.
     pub visible: String,
     pub view_without_notes: String,
     pub notes: String,
@@ -110,6 +139,16 @@ impl Fingerprint {
     }
 
     fn read(game: &Game, teacher: usize, log: u64) -> Self {
+        Self::with_view(game, log, game.player_decision_view(teacher))
+    }
+
+    /// The reference probe already operates on a disposable player view.
+    /// Projecting it again would lose public facts about redacted rivals.
+    pub(super) fn of_projected(view: &Game) -> Self {
+        Self::with_view(view, hash::log_hash(view), view.clone())
+    }
+
+    fn with_view(game: &Game, log: u64, mut view: Game) -> Self {
         let notes: Vec<_> = game.players.iter().map(|p| p.counters.notes()).collect();
         let fog: Vec<_> = game
             .players
@@ -123,7 +162,6 @@ impl Fingerprint {
                 )
             })
             .collect();
-        let mut view = game.player_decision_view(teacher);
         let visible = digest(&view).expect("serializable view");
         // Only this disposable view is edited. A serialized player view can
         // contain the observer's own AI notes even though C14 excludes them.
@@ -152,7 +190,7 @@ impl Fingerprint {
 
     // hash::log_hash is a chained FNV-1a over (previous LE, entry JSON).
     // Extend it over the delta only. Recheck the full chain at termination.
-    fn next(&self, game: &Game, teacher: usize) -> Self {
+    pub(super) fn next(&self, game: &Game, teacher: usize) -> Self {
         let log = game.log.since(self.log_len).fold(self.log, |prev, entry| {
             let bytes = serde_json::to_vec(entry).expect("serializable log");
             prev.to_le_bytes()
@@ -347,16 +385,63 @@ pub fn provenance(facts: &EpisodeFacts) -> String {
 }
 
 #[derive(Default)]
-struct Spending {
+pub(super) struct Economy {
+    snapshots: Vec<Snapshot>,
     gold: [u64; 2],
     faith: [u64; 2],
 }
 
-impl Spending {
+impl Economy {
+    /// The observer feeds one ordered successful batch. A turn boundary
+    /// includes incoming upkeep and all debits realized in that batch.
+    pub(super) fn observe(
+        &mut self,
+        before: &Game,
+        after: &Game,
+        seat: usize,
+        batch: &[(usize, Action)],
+    ) -> Result<()> {
+        self.debits(before, batch)?;
+        if after.turn > before.turn
+            && !after.is_finished()
+            && after.turn <= after.max_turns
+            && HORIZONS.contains(&before.turn)
+        {
+            let live = snapshot(after, seat, self, before.turn, false);
+            self.snapshots.push(live);
+        }
+        Ok(())
+    }
+
+    /// The caller supplies the board after the terminal finalizer.
+    pub(super) fn finish(
+        &self,
+        game: &Game,
+        seat: usize,
+    ) -> (Snapshot, [Snapshot; HORIZONS.len()]) {
+        let end = snapshot(game, seat, self, game.turn, true);
+        let panel = self.horizons(&end, game.max_turns);
+        (end, panel)
+    }
+
+    fn horizons(&self, end: &Snapshot, limit: u32) -> [Snapshot; HORIZONS.len()] {
+        HORIZONS.map(|horizon| {
+            self.snapshots
+                .iter()
+                .find(|s| s.horizon == horizon)
+                .cloned()
+                .unwrap_or_else(|| Snapshot {
+                    horizon,
+                    at_risk: horizon <= end.horizon.min(limit),
+                    ..end.clone()
+                })
+        })
+    }
+
     // AI internals are opaque. Reconstruct only successful prefixes up to
     // the last purchase on a disposable board. Measure actual debits, not
     // BuyPlot's quoted cost or net end-turn income. Store thousandths.
-    fn observe(&mut self, before: &Game, batch: &[(usize, Action)]) -> Result<()> {
+    fn debits(&mut self, before: &Game, batch: &[(usize, Action)]) -> Result<()> {
         let purchase = |action: &Action| {
             matches!(
                 action,
@@ -385,7 +470,7 @@ impl Spending {
     }
 }
 
-fn snapshot(game: &Game, seat: usize, spend: &Spending, horizon: u32, terminal: bool) -> Snapshot {
+fn snapshot(game: &Game, seat: usize, spend: &Economy, horizon: u32, terminal: bool) -> Snapshot {
     let players = [seat, 1 - seat];
     Snapshot {
         horizon,
@@ -406,30 +491,30 @@ fn snapshot(game: &Game, seat: usize, spend: &Spending, horizon: u32, terminal: 
     }
 }
 
-struct Observer<'a> {
+pub(super) struct Observer<'a> {
     case: &'a CaseKey,
     judge: DominationState,
+    judged_batches: u64,
     turns: Vec<Turn>,
-    spend: Spending,
-    snapshots: Vec<Snapshot>,
+    economy: Economy,
     coverage: Coverage,
 }
 
 impl<'a> Observer<'a> {
-    fn new(case: &'a CaseKey, game: &Game) -> Self {
+    pub(super) fn new(case: &'a CaseKey, game: &Game) -> Self {
         let mut judge = DominationJudge::default().start_episode(game);
         judge.observe(game, &game.log.iter().cloned().collect::<Vec<_>>());
         Self {
             case,
             judge,
+            judged_batches: 0,
             turns: vec![],
-            spend: Spending::default(),
-            snapshots: vec![],
+            economy: Economy::default(),
             coverage: Coverage::default(),
         }
     }
 
-    fn entering(&mut self, before: &Game, traced: bool) -> Result<Fingerprint> {
+    pub(super) fn entering(&mut self, before: &Game, traced: bool) -> Result<Fingerprint> {
         if self.judge.end(before, EndCause::Continuing).is_some() {
             return Err("unexpected early DominationJudge outcome".into());
         }
@@ -452,13 +537,15 @@ impl<'a> Observer<'a> {
         }
     }
 
-    fn observe(&mut self, before: &Game, after: &Game, turn: Turn) -> Result<()> {
+    pub(super) fn observe(&mut self, before: &Game, after: &Game, turn: Turn) -> Result<()> {
         if !after.log.continues(&before.log) || turn.after.log_len != after.log.len() {
             return Err("non-continuing AI log".into());
         }
         let batch: Vec<_> = after.log.since(before.log.len()).cloned().collect();
         self.judge.observe(after, &batch);
-        self.spend.observe(before, &batch)?;
+        self.judged_batches += 1;
+        self.economy
+            .observe(before, after, self.case.seat, &batch)?;
         if turn.proposal.is_some() {
             self.coverage.turns += 1;
             for order in &turn.orders {
@@ -481,31 +568,24 @@ impl<'a> Observer<'a> {
                 }
             }
         }
-        // End of a completed world turn, after the last seat. The terminal
-        // horizon is always taken after the C3 finalizer, then carried.
-        if after.turn > turn.turn
-            && !after.is_finished()
-            && after.turn <= after.max_turns
-            && HORIZONS.contains(&turn.turn)
-        {
-            self.snapshots.push(snapshot(
-                after,
-                self.case.seat,
-                &self.spend,
-                turn.turn,
-                false,
-            ));
-        }
         self.turns.push(turn);
         Ok(())
     }
 
-    fn finish(
+    fn finish(self, game: &Game, cause: EndCause, id: &str, started: Instant) -> Result<Episode> {
+        self.finish_recorded(game, cause, id, started, None)
+    }
+
+    // Filtered trials have two different order streams. Their request and
+    // attempt counts come from the replay driver. The judge, actual log,
+    // terminal fingerprint and economic horizons are identical to N/U.
+    pub(super) fn finish_recorded(
         mut self,
         game: &Game,
         cause: EndCause,
         id: &str,
         started: Instant,
+        trial: Option<(Coverage, BTreeMap<String, u64>)>,
     ) -> Result<Episode> {
         if !game.is_finished() || !matches!(cause, EndCause::TurnCap | EndCause::Finished) {
             return Err("control missing native terminal result".into());
@@ -525,32 +605,32 @@ impl<'a> Observer<'a> {
         {
             return Err("AI log differs from terminal chain".into());
         }
-        let end = snapshot(game, seat, &self.spend, game.turn, true);
-        let snapshots = HORIZONS.map(|horizon| {
-            self.snapshots
-                .iter()
-                .find(|s| s.horizon == horizon)
-                .cloned()
-                .unwrap_or_else(|| Snapshot {
-                    horizon,
-                    at_risk: horizon <= game.turn.min(game.max_turns),
-                    ..end.clone()
-                })
-        });
+        let (end, snapshots) = self.economy.finish(game, seat);
         let mut counters = BTreeMap::from([
             ("ai_turns".into(), self.turns.len() as u64),
-            ("judge_batches".into(), self.turns.len() as u64),
+            ("judge_batches".into(), self.judged_batches),
             (
                 "ai_fallbacks".into(),
                 self.turns.iter().filter(|t| t.fallback).count() as u64,
             ),
             ("successful_orders".into(), game.log.len() as u64),
-            ("teacher_gold_milli".into(), self.spend.gold[seat]),
-            ("teacher_faith_milli".into(), self.spend.faith[seat]),
-            ("opponent_gold_milli".into(), self.spend.gold[1 - seat]),
-            ("opponent_faith_milli".into(), self.spend.faith[1 - seat]),
+            ("teacher_gold_milli".into(), self.economy.gold[seat]),
+            ("teacher_faith_milli".into(), self.economy.faith[seat]),
+            ("opponent_gold_milli".into(), self.economy.gold[1 - seat]),
+            ("opponent_faith_milli".into(), self.economy.faith[1 - seat]),
         ]);
-        if id == "U" {
+        if let Some((coverage, tally)) = trial {
+            if id != "U"
+                || self.coverage.turns != coverage.turns
+                || tally.keys().any(|k| counters.contains_key(k))
+            {
+                return Err(
+                    "trial disagrees with observed batches or overwrites native counts".into(),
+                );
+            }
+            self.coverage = coverage;
+            counters.extend(tally);
+        } else if id == "U" {
             let requested: u64 = self
                 .turns
                 .iter()
@@ -796,4 +876,52 @@ pub(super) fn env_episode(case: &CaseKey, cfg: EnvConfig) -> Result<Episode> {
         }
     }
     Err("missing AI terminal trace".into())
+}
+
+#[cfg(test)]
+mod economy_tests {
+    use super::*;
+    use crate::lab::protocol::Outcome;
+
+    #[test]
+    fn live_snapshot_is_not_replaced_by_later_capture_or_spending() {
+        let mut live = Outcome::example().native_detail.snapshots[0].clone();
+        live.at_risk = true;
+        live.terminal = false;
+        live.spend = [120_000, 0];
+        let mut end = live.clone();
+        end.horizon = 50;
+        end.terminal = true;
+        end.cities = [2, 0];
+        end.alive = [true, false];
+        end.spend = [200_000, 0];
+        let history = Economy {
+            snapshots: vec![live.clone()],
+            ..Default::default()
+        };
+        let panel = history.horizons(&end, 250);
+        assert_eq!(json!(panel[0]), json!(live));
+        for point in &panel[1..] {
+            assert_eq!(point.at_risk, point.horizon == 50);
+            assert_eq!(
+                json!(point),
+                json!(Snapshot {
+                    horizon: point.horizon,
+                    at_risk: point.horizon == 50,
+                    ..end.clone()
+                })
+            );
+        }
+        // Turn-cap finalization happens at max_turns+1. Keep the final
+        // at-risk observation, and carry the terminal facts beyond it.
+        end.horizon = 101;
+        let capped = history.horizons(&end, 100);
+        assert!(capped[2].terminal && capped[2].at_risk);
+        assert!(capped[3].terminal && !capped[3].at_risk);
+        end.horizon = 4;
+        assert!(Economy::default()
+            .horizons(&end, 3)
+            .iter()
+            .all(|s| s.terminal && !s.at_risk));
+    }
 }

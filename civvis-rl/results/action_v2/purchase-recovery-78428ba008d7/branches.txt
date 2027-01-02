@@ -1,0 +1,18 @@
+av2_faith_continuation Offered gold=false extra=0 decisions=4 recovered=0 deployed=true
+av2_faith_continuation Offered gold=false extra=1 decisions=4 recovered=0 deployed=true
+av2_faith_legacy Offered gold=false decisions=4 movement=applied deployed=true
+av2_faith_continuation Offered gold=true extra=0 decisions=4 recovered=0 deployed=true
+av2_faith_continuation Offered gold=true extra=1 decisions=4 recovered=0 deployed=true
+av2_faith_legacy Offered gold=true decisions=4 movement=applied deployed=true
+av2_faith_continuation Omitted gold=false extra=0 decisions=2 recovered=0 deployed=false
+av2_faith_continuation Omitted gold=false extra=1 decisions=2 recovered=0 deployed=false
+av2_faith_legacy Omitted gold=false decisions=2 movement=unoffered deployed=false
+av2_faith_continuation Omitted gold=true extra=0 decisions=2 recovered=0 deployed=false
+av2_faith_continuation Omitted gold=true extra=1 decisions=4 recovered=1 deployed=true
+av2_faith_legacy Omitted gold=true decisions=2 movement=unoffered deployed=false
+av2_faith_continuation Refused gold=false extra=0 decisions=3 recovered=0 deployed=false
+av2_faith_continuation Refused gold=false extra=1 decisions=3 recovered=0 deployed=false
+av2_faith_legacy Refused gold=false decisions=3 movement=unoffered deployed=false
+av2_faith_continuation Refused gold=true extra=0 decisions=3 recovered=0 deployed=false
+av2_faith_continuation Refused gold=true extra=1 decisions=5 recovered=1 deployed=true
+av2_faith_legacy Refused gold=true decisions=3 movement=unoffered deployed=false

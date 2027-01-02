@@ -1,8 +1,10 @@
 //! The registry is fixed. Each owner replaces only its own plan factory.
 pub mod attribution;
+pub mod contrasts;
 pub mod controls;
 mod custody;
 pub mod executor;
+pub mod faith;
 pub mod interventions;
 pub mod memory;
 pub mod native;

@@ -1,0 +1,144 @@
+//! Execute the successful suffix of one freshly forked teacher turn.
+//! This lab-only control intentionally retains the speculative tail after
+//! omissions. The caller retains the teacher fork, runs finish_seat and
+//! observes the whole batch once. No opponent or fallback is replayed here.
+
+use civvis::game::{Action, Game};
+use civvis_env::plugin::TurnState;
+
+use super::replay::{ReplayFilter, Selection};
+use crate::lab::{
+    native,
+    reference::{movement_between, Movement},
+    Result,
+};
+
+#[derive(Debug)]
+pub struct Attempt {
+    pub action: Action,
+    pub error: Option<String>,
+}
+
+#[derive(Debug)]
+pub struct Request {
+    pub requested: Action,
+    /// Selection reason or the final stop reason for an expansion.
+    /// Only a successful logged attempt establishes execution.
+    pub reason: &'static str,
+    pub attempts: Vec<Attempt>,
+    pub movement: Option<Movement>,
+}
+
+#[derive(Debug)]
+pub struct Batch {
+    pub history: TurnState,
+    pub requests: Vec<Request>,
+}
+
+impl ReplayFilter {
+    /// A protocol error invalidates the case. Never continue a failed batch.
+    pub fn apply_batch(&self, game: &mut Game, proposal: &Game, seat: usize) -> Result<Batch> {
+        let start = game.log.len();
+        if game.current != seat
+            || game.is_finished()
+            || game.turn > game.max_turns
+            || !proposal.log.continues(&game.log)
+        {
+            return Err("replay requires a proposal from this active seat and prefix".into());
+        }
+        // Check the entire proposal first so a foreign order cannot result
+        // in a partial replay or be silently dropped from the denominator.
+        let mut ended = false;
+        for (issuer, request) in proposal.log.since(start) {
+            if *issuer != seat || ended {
+                return Err("proposal crosses the teacher batch boundary".into());
+            }
+            ended = *request == Action::EndTurn;
+        }
+        let mut history = TurnState {
+            seat,
+            turn: game.turn,
+            ..Default::default()
+        };
+        let mut requests = Vec::with_capacity(proposal.log.len() - start);
+        let strict = self.is_unrestricted();
+        for (_, request) in proposal.log.since(start) {
+            // Snapshot the actor on the actual board. A stale ID may be
+            // absent and a successful MoveTo can stop short of its target.
+            let origin = match *request {
+                Action::MoveTo { unit, to } => {
+                    Some((unit, to, game.units.get(&unit).map(|u| u.pos)))
+                }
+                _ => None,
+            };
+            let mut attempts = Vec::new();
+            let mut selection = self.select(game, &history, request);
+            while let Some(action) = selection.action() {
+                let result = submit(game, &mut history, action, strict)?;
+                attempts.push(Attempt {
+                    action: action.clone(),
+                    error: result.clone().err(),
+                });
+                let Selection::Step { next, .. } = selection else {
+                    break;
+                };
+                selection = next.after(game, &history, &result);
+            }
+            requests.push(Request {
+                requested: request.clone(),
+                reason: selection.reason(),
+                attempts,
+                movement: origin.map(|(unit, target, from)| {
+                    movement_between(game, from, game.units.get(&unit).map(|u| u.pos), target)
+                }),
+            });
+        }
+        if strict {
+            native::check_replay(game, proposal, start)?;
+        }
+        Ok(Batch { history, requests })
+    }
+}
+
+fn submit(
+    game: &mut Game,
+    history: &mut TurnState,
+    action: &Action,
+    strict: bool,
+) -> Result<std::result::Result<(), String>> {
+    let seat = history.seat;
+    if (game.current, game.turn) != (seat, history.turn) || game.is_finished() {
+        return Err("attempt outside the replay seat-turn".into());
+    }
+    let index = game.log.len();
+    history.orders = history
+        .orders
+        .checked_add(1)
+        .ok_or("replay order counter overflow")?;
+    // On untreated U a refusal stops the entire case. For interventions,
+    // verify C10 before permitting the next request to see this board.
+    let before = (!strict).then(|| game.clone());
+    let result = game.apply(seat, action);
+    if let Err(error) = &result {
+        let Some(before) = before else {
+            return Err(format!("untreated U refused {action:?}: {error}").into());
+        };
+        if game.log.len() != index || serde_json::to_vec(game)? != serde_json::to_vec(&before)? {
+            return Err(format!("refusal changed replay state for {action:?}").into());
+        }
+        history.refused.push(action.clone());
+    } else {
+        if game.log.len() != index + 1
+            || !game
+                .log
+                .last()
+                .is_some_and(|(actor, logged)| *actor == seat && logged == action)
+        {
+            return Err("successful replay action missing from the log".into());
+        }
+        if let Action::Produce { city, .. } = action {
+            history.produced.push(*city);
+        }
+    }
+    Ok(result)
+}
