@@ -20,3 +20,6 @@ private_eval_seeds/
 
 # Keep local third-party files out of Git. The CIVVIS gitlink is tracked.
 /third_party/
+
+# Local task checklists
+/tasks/todo.md

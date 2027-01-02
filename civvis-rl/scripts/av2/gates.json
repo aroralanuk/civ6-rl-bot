@@ -1,0 +1,58 @@
+{
+  "version": "av2-gates/1",
+  "contract": "civvis-rl/3",
+  "civvis_commit": "0e087d42e7e21ccba2bf941a528bf305fc9da50f",
+  "historical": {
+    "contract": "civvis-rl/2",
+    "repo_commit": "dac37d07701601445a3973df41c94cad6af4458b",
+    "build": "529c497d6fd247f3",
+    "files": {
+      "A": ["ttm_random.jsonl", "9cd1b4d59013aecba6d19e625c06685c3993a438536cdb1f396553d1eac941a2"],
+      "B": ["ttm_basic_t100.jsonl", "620da51d9287fe6f8a9e6744c61fad1ee6c2d837adb403fba4cfa4e82a6d0d11"],
+      "C": ["ttm_basic_t250.jsonl", "a969d5d509ed6fb4ad84b79bf9e08ab84f9eec1afe78839dc0ce2589bb5805ea"],
+      "D": ["ttm_basic_t250_cal200.jsonl", "55d59a0538a6966f351a7fe4efaad7b42d0f55b5027db4c824359c13339afd14"]
+    }
+  },
+  "studies": {
+    "A": {"opp": "Random", "max_turns": 100, "replicates": 6, "maps": 50},
+    "B": {"opp": "Basic", "max_turns": 100, "replicates": 1, "maps": 50},
+    "C": {"opp": "Basic", "max_turns": 250, "replicates": 1, "maps": 50},
+    "D": {"opp": "Basic", "max_turns": 250, "replicates": 1, "maps": 200}
+  },
+  "comparisons": ["full/X-L", "fog/X-L", "fog/X-V"],
+  "diagnostic_executor": "X-R",
+  "design": "Both teacher seats. Basic Free Cities. max_decisions=0. Basic salt 0. A uses replicate. P-A and H-A use domain bytes 0xB2 and 0xB3.",
+  "estimands": "Through minus native. CIVVIS winner == teacher seat. Military verdict == 0. Numeric map, seat, replicate within each comparison. Never pool modes.",
+  "bootstrap": {
+    "seed": 0,
+    "resamples": 10000,
+    "quantiles": [0.025, 0.975],
+    "method": "ttm_stats.interval on whole-map integer sums divided by original pair count. Separate 95% intervals, no simultaneous coverage claim."
+  },
+  "margin_pp": 10,
+  "aspirations_only": {"max_gap_pp": 5, "min_military_ratio": 0.9},
+  "registered": "A and C must PASS strictly inside both margins. Entirely at or beyond either margin is FAIL. Only an INCONCLUSIVE C uses D. Separately require D PASS in every comparison.",
+  "diagnostic": "B only. Warn if upper score lead change < -15% of native mean teacher score. Zero-win counterfactual warnings and unclustered diagnostics never affect labels.",
+  "count_percent": 70,
+  "count_rule": "A, C, D and confirmation require at least one candidate win and the point floor for each endpoint. No native wins is INCONCLUSIVE. Zero against positive support always fails.",
+  "confirmation": {
+    "maps": 500,
+    "native_maps": 20,
+    "candidate_maps": 10,
+    "retention": "For both endpoints require lower CI of mean(2*N*T-N)/2 > 0 within pair. Also require lower military difference > -10 pp. Upper <= threshold fails.",
+    "support": "Count distinct winning maps per endpoint. Sparse native support is INCONCLUSIVE. Candidate map floor applies with sufficient native support. Keep hard point failures.",
+    "zero_discordance": "If no maps have any discordant pair, report one-sided 95% upper bound 1 - 0.05^(1/maps), assuming independent maps."
+  },
+  "power": {
+    "pilot_maps": 100,
+    "panels": 2000,
+    "seed": 17,
+    "competent": 0.9,
+    "degraded": 0.5,
+    "min_joint_pass": 0.8,
+    "min_degraded_non_pass": 0.9,
+    "precision": "Report paired map SD (ddof=1) and approximate 95% half-width 1.96*SD/sqrt(500). Projected native support below 20 winning maps on 500 is sparse.",
+    "controls": "Perfect pairing, empirical, competent, degraded, zero, and each single comparison degraded among competent peers. No all-zero passes allowed. Inadequate power is INCONCLUSIVE.",
+    "draws": "PCG64. Draw all joint pilot indices in panel then occurrence order. Then one uniform per occurrence and pair, ordered by A/C, full/fog, seat, replicate. Share across endpoints, variants and thinning levels. Bootstrap occurrences separately."
+  }
+}
